@@ -1,0 +1,2463 @@
+{
+  "command_line": {
+    "commands": {
+      "channels": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--counts": {
+            "values": 1
+          },
+          "--draws": {
+            "values": 1
+          },
+          "--figure": {
+            "values": 1
+          },
+          "--out": {
+            "values": 1
+          },
+          "--prior": {
+            "values": 1
+          },
+          "--seed": {
+            "values": 1
+          },
+          "--test": {
+            "values": 1
+          }
+        }
+      },
+      "data": {
+        "arguments": [],
+        "options": {
+          "--data-dir": {
+            "values": 1
+          }
+        },
+        "subcommand": "required"
+      },
+      "data build": {
+        "arguments": [],
+        "options": {
+          "--archive": {
+            "repeat": true,
+            "values": 1
+          },
+          "--digest-archives": {
+            "values": 0
+          },
+          "--only": {
+            "repeat": true,
+            "values": 1
+          },
+          "--out": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--url-base": {
+            "values": 1
+          },
+          "--version": {
+            "values": 1
+          }
+        }
+      },
+      "data compose": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--copy": {
+            "values": 0
+          },
+          "--dry-run": {
+            "values": 0
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "data install": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--any-code-version": {
+            "values": 0
+          },
+          "--compose": {
+            "values": 0
+          },
+          "--copy": {
+            "values": 0
+          },
+          "--examples": {
+            "values": 0
+          },
+          "--from": {
+            "values": 1
+          },
+          "--from-root": {
+            "values": 1
+          },
+          "--index": {
+            "values": 1
+          },
+          "--no-compose": {
+            "values": 0
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "data list": {
+        "arguments": [],
+        "options": {}
+      },
+      "data remove": {
+        "arguments": [
+          {
+            "values": 1
+          }
+        ],
+        "options": {}
+      },
+      "data verify": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {}
+      },
+      "design": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--name": {
+            "values": 1
+          },
+          "--out": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--reader": {
+            "values": 1
+          },
+          "--reader-options": {
+            "values": 1
+          },
+          "--regions": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--unit": {
+            "values": 1
+          }
+        }
+      },
+      "doctor": {
+        "arguments": [],
+        "options": {
+          "--data-dir": {
+            "values": 1
+          },
+          "--docs": {
+            "values": 1
+          },
+          "--json": {
+            "values": 0
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--smoke": {
+            "values": 0
+          },
+          "--static": {
+            "values": 1
+          },
+          "--workspace": {
+            "values": 1
+          }
+        }
+      },
+      "eeg-summary": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--band": {
+            "values": 1
+          },
+          "--epoch": {
+            "values": 1
+          },
+          "--label": {
+            "values": 1
+          },
+          "--out-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "evaluate": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--action": {
+            "values": 1
+          },
+          "--conductivity": {
+            "values": 1
+          },
+          "--data-prior": {
+            "values": 1
+          },
+          "--design": {
+            "values": 1
+          },
+          "--head": {
+            "values": 1
+          },
+          "--metric": {
+            "repeat": true,
+            "values": 1
+          },
+          "--metric-options": {
+            "repeat": true,
+            "values": 2
+          },
+          "--min-spacing": {
+            "values": 1
+          },
+          "--noise": {
+            "values": 1
+          },
+          "--noise-options": {
+            "values": 1
+          },
+          "--noise-plugin": {
+            "values": 1
+          },
+          "--out-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--radius": {
+            "values": 1
+          },
+          "--robustness": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--seed": {
+            "values": 1
+          }
+        }
+      },
+      "examples run": {
+        "arguments": [],
+        "options": {
+          "--out-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--skip-cross-head": {
+            "values": 0
+          },
+          "--update-expected": {
+            "values": 0
+          }
+        }
+      },
+      "export": {
+        "arguments": [
+          {
+            "values": "?"
+          }
+        ],
+        "options": {
+          "--format": {
+            "values": 1
+          },
+          "--labels": {
+            "values": 1
+          },
+          "--out-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--writer": {
+            "values": 1
+          },
+          "--writer-options": {
+            "values": 1
+          }
+        }
+      },
+      "help": {
+        "arguments": [],
+        "options": {}
+      },
+      "pareto": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--objectives": {
+            "values": 1
+          },
+          "--out": {
+            "values": 1
+          }
+        }
+      },
+      "plugins": {
+        "arguments": [],
+        "options": {
+          "--data-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--refresh": {
+            "values": 0
+          },
+          "--root": {
+            "values": 1
+          }
+        },
+        "subcommand": "optional"
+      },
+      "plugins check": {
+        "arguments": [
+          {
+            "values": 1
+          },
+          {
+            "choices": [
+              "noise_models",
+              "metrics",
+              "coordinate_formats"
+            ],
+            "values": "?"
+          },
+          {
+            "values": "?"
+          }
+        ],
+        "options": {
+          "--data-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "plugins disable": {
+        "arguments": [
+          {
+            "values": 1
+          }
+        ],
+        "options": {
+          "--data-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "plugins enable": {
+        "arguments": [
+          {
+            "values": 1
+          }
+        ],
+        "options": {
+          "--data-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "prior": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--out": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "quickstart": {
+        "arguments": [
+          {
+            "values": "?"
+          }
+        ],
+        "options": {
+          "--base-only": {
+            "values": 0
+          },
+          "--cache-only": {
+            "values": 0
+          },
+          "--clear-interrupted": {
+            "values": 0
+          },
+          "--data-dir": {
+            "values": 1
+          },
+          "--docs": {
+            "values": 1
+          },
+          "--examples": {
+            "values": 0
+          },
+          "--from": {
+            "values": 1
+          },
+          "--from-root": {
+            "values": 1
+          },
+          "--no-browser": {
+            "values": 0
+          },
+          "--port": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--static": {
+            "values": 1
+          },
+          "--verify": {
+            "values": 0
+          }
+        }
+      },
+      "search": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--allocation": {
+            "values": 1
+          },
+          "--data-prior": {
+            "values": 1
+          },
+          "--electrodes": {
+            "values": 1
+          },
+          "--head": {
+            "values": 1
+          },
+          "--masks": {
+            "values": 1
+          },
+          "--min-spacing": {
+            "values": 1
+          },
+          "--mode": {
+            "values": 1
+          },
+          "--noise": {
+            "values": 1
+          },
+          "--objective": {
+            "values": 1
+          },
+          "--out-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--radius": {
+            "values": 1
+          },
+          "--regions": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--seed-index": {
+            "values": 1
+          },
+          "--time-limit": {
+            "values": 1
+          }
+        }
+      },
+      "serve": {
+        "arguments": [
+          {
+            "values": "?"
+          }
+        ],
+        "options": {
+          "--cache-only": {
+            "values": 0
+          },
+          "--clear-interrupted": {
+            "values": 0
+          },
+          "--docs": {
+            "values": 1
+          },
+          "--no-browser": {
+            "values": 0
+          },
+          "--no-plugins": {
+            "values": 0
+          },
+          "--port": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          },
+          "--static": {
+            "values": 1
+          }
+        }
+      },
+      "study": {
+        "arguments": [
+          {
+            "values": "*"
+          }
+        ],
+        "options": {
+          "--out-dir": {
+            "values": 1
+          },
+          "--python": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      },
+      "workspace import-legacy": {
+        "arguments": [
+          {
+            "values": "?"
+          }
+        ],
+        "options": {
+          "--dry-run": {
+            "values": 0
+          },
+          "--queue-directory": {
+            "values": 1
+          },
+          "--root": {
+            "values": 1
+          }
+        }
+      }
+    },
+    "exit_codes": {
+      "channels": [
+        0,
+        2
+      ],
+      "data build": [
+        0,
+        1,
+        2
+      ],
+      "data compose": [
+        0,
+        1,
+        2
+      ],
+      "data install": [
+        0,
+        1,
+        2
+      ],
+      "data list": [
+        0,
+        1,
+        2
+      ],
+      "data remove": [
+        0,
+        1,
+        2
+      ],
+      "data verify": [
+        0,
+        1,
+        2
+      ],
+      "design": [
+        0,
+        1,
+        2
+      ],
+      "doctor": [
+        0,
+        1,
+        2
+      ],
+      "eeg-summary": [
+        0,
+        1,
+        2
+      ],
+      "evaluate": [
+        0,
+        1,
+        2
+      ],
+      "examples run": [
+        0,
+        1,
+        2
+      ],
+      "export": [
+        0,
+        1,
+        2
+      ],
+      "help": [
+        0
+      ],
+      "pareto": [
+        0,
+        2
+      ],
+      "plugins": [
+        0,
+        1,
+        2
+      ],
+      "plugins check": [
+        0,
+        1,
+        2
+      ],
+      "plugins disable": [
+        0,
+        1,
+        2
+      ],
+      "plugins enable": [
+        0,
+        1,
+        2
+      ],
+      "prior": [
+        0,
+        2
+      ],
+      "python -m eeglayoutlab.plugins.testing": [
+        0,
+        1,
+        2
+      ],
+      "quickstart": [
+        0,
+        1,
+        2
+      ],
+      "search": [
+        0,
+        1,
+        2
+      ],
+      "serve": [
+        0,
+        1,
+        2
+      ],
+      "study": [
+        0,
+        1,
+        2
+      ],
+      "version": [
+        0
+      ],
+      "workspace import-legacy": [
+        0,
+        1,
+        2
+      ]
+    },
+    "plugin_kit": {
+      "arguments": [
+        {
+          "values": 1
+        },
+        {
+          "choices": [
+            "noise_models",
+            "metrics",
+            "coordinate_formats"
+          ],
+          "values": "?"
+        },
+        {
+          "values": "?"
+        }
+      ],
+      "options": {
+        "--answer-fd": {
+          "values": 1
+        },
+        "--seconds": {
+          "values": 1
+        }
+      }
+    },
+    "science_options": {
+      "channels": [
+        "counts",
+        "draws",
+        "figure",
+        "out",
+        "prior",
+        "seed",
+        "test"
+      ],
+      "design": [
+        "name",
+        "out",
+        "python",
+        "reader",
+        "reader-options",
+        "regions",
+        "root",
+        "unit"
+      ],
+      "eeg-summary": [
+        "band",
+        "epoch",
+        "label",
+        "out-dir",
+        "python",
+        "root"
+      ],
+      "evaluate": [
+        "action",
+        "conductivity",
+        "data-prior",
+        "design",
+        "head",
+        "metric",
+        "metric-options",
+        "min-spacing",
+        "noise",
+        "noise-options",
+        "noise-plugin",
+        "out-dir",
+        "python",
+        "radius",
+        "robustness",
+        "root",
+        "seed"
+      ],
+      "export": [
+        "format",
+        "labels",
+        "out-dir",
+        "python",
+        "root",
+        "writer",
+        "writer-options"
+      ],
+      "pareto": [
+        "objectives",
+        "out"
+      ],
+      "prior": [
+        "out",
+        "python",
+        "root"
+      ],
+      "search": [
+        "allocation",
+        "data-prior",
+        "electrodes",
+        "head",
+        "masks",
+        "min-spacing",
+        "mode",
+        "noise",
+        "objective",
+        "out-dir",
+        "python",
+        "radius",
+        "regions",
+        "root",
+        "seed-index",
+        "time-limit"
+      ],
+      "study": [
+        "out-dir",
+        "python",
+        "root"
+      ]
+    },
+    "science_repeated": {
+      "evaluate": {
+        "metric": 1,
+        "metric-options": 2
+      }
+    },
+    "version": [
+      "--version",
+      "-V",
+      "version"
+    ]
+  },
+  "declaration": {
+    "bounds": {
+      "coordinate_formats": {},
+      "metrics": {
+        "actions": [
+          "evaluate"
+        ],
+        "electrodes": {
+          "maximum": 64,
+          "minimum": 8
+        },
+        "heads": [
+          "ernie"
+        ]
+      },
+      "noise_models": {
+        "actions": [
+          "evaluate"
+        ],
+        "electrodes": {
+          "maximum": 64,
+          "minimum": 8
+        },
+        "heads": [
+          "ernie"
+        ]
+      }
+    },
+    "calibrations": [
+      "marginal",
+      "contrast_power",
+      "changes_power"
+    ],
+    "directions": [
+      "max",
+      "min",
+      "none"
+    ],
+    "keywords": {
+      "boolean": [
+        "default",
+        "type",
+        "x-description",
+        "x-label"
+      ],
+      "integer": [
+        "default",
+        "type",
+        "x-description",
+        "x-label",
+        "enum",
+        "maximum",
+        "minimum",
+        "x-unit"
+      ],
+      "number": [
+        "default",
+        "type",
+        "x-description",
+        "x-label",
+        "enum",
+        "maximum",
+        "minimum",
+        "x-decimals",
+        "x-unit"
+      ],
+      "string": [
+        "default",
+        "type",
+        "x-description",
+        "x-label",
+        "enum",
+        "x-enum-labels"
+      ]
+    },
+    "languages": [
+      "en",
+      "zh-CN"
+    ],
+    "limits": {
+      "api_characters": 128,
+      "decimals": [
+        0,
+        12
+      ],
+      "decimals_range": 2251799813685248.0,
+      "declaration_units": 32768,
+      "description_units": 500,
+      "enum_text_units": 64,
+      "enum_values": 32,
+      "label_units": 80,
+      "name_characters": 64,
+      "options": 16,
+      "outputs": 16,
+      "suffix_characters": 32,
+      "suffixes": 16,
+      "unit_units": 32
+    },
+    "members": {
+      "coordinate_formats": [
+        "api",
+        "label",
+        "description",
+        "option_schema",
+        "capabilities",
+        "suffixes",
+        "read",
+        "write"
+      ],
+      "metrics": [
+        "api",
+        "label",
+        "description",
+        "option_schema",
+        "capabilities",
+        "outputs"
+      ],
+      "noise_models": [
+        "api",
+        "label",
+        "description",
+        "option_schema",
+        "capabilities",
+        "calibration"
+      ]
+    },
+    "output_members": [
+      "label",
+      "unit",
+      "direction"
+    ],
+    "schema_keywords": [
+      "type",
+      "additionalProperties",
+      "properties"
+    ],
+    "types": [
+      "number",
+      "integer",
+      "string",
+      "boolean"
+    ]
+  },
+  "environment": [
+    "EEGLAYOUTLAB_DATA_DIR",
+    "EEG_REPOSITORY_ROOT",
+    "EEG_COMPUTE_PYTHON"
+  ],
+  "formats": {
+    "design-evaluation": [
+      "design-evaluation/1",
+      "design-evaluation/2",
+      "design-evaluation/3"
+    ],
+    "design-submission": [
+      "design-submission/1"
+    ],
+    "eeg-channel-subset": [
+      "eeg-channel-subset/1"
+    ],
+    "eeg-covariance-summary": [
+      "eeg-covariance-summary/1"
+    ],
+    "eeg-data-prior": [
+      "eeg-data-prior/1"
+    ],
+    "eeg-electrode-design": [
+      "eeg-electrode-design/1"
+    ],
+    "eeg-hardware-sizing-reference": [
+      "eeg-hardware-sizing-reference/1"
+    ],
+    "eeg-personalized-montage": [
+      "eeg-personalized-montage/1"
+    ],
+    "eeg-reproducibility-bundle": [
+      "eeg-reproducibility-bundle/1",
+      "eeg-reproducibility-bundle/2"
+    ],
+    "eeg-research-delivery": [
+      "eeg-research-delivery/1",
+      "eeg-research-delivery/2"
+    ],
+    "eeg-robustness-study": [
+      "eeg-robustness-study/1",
+      "eeg-robustness-study/2"
+    ],
+    "eeg-robustness-study-export": [
+      "eeg-robustness-study-export/2"
+    ],
+    "eeglayoutlab-cli-pareto": [
+      "eeglayoutlab-cli-pareto/1"
+    ],
+    "eeglayoutlab-cli-run": [
+      "eeglayoutlab-cli-run/1",
+      "eeglayoutlab-cli-run/2"
+    ],
+    "eeglayoutlab-cli-study": [
+      "eeglayoutlab-cli-study/2"
+    ],
+    "eeglayoutlab-data-index": [
+      "eeglayoutlab-data-index/1"
+    ],
+    "eeglayoutlab-data-package": [
+      "eeglayoutlab-data-package/1"
+    ],
+    "eeglayoutlab-doctor": [
+      "eeglayoutlab-doctor/2"
+    ],
+    "eeglayoutlab-plugin-kit": [
+      "eeglayoutlab-plugin-kit/1"
+    ],
+    "eeglayoutlab-radius-sweep": [
+      "eeglayoutlab-radius-sweep/1",
+      "eeglayoutlab-radius-sweep/2"
+    ],
+    "electrode-coordinate-source": [
+      "electrode-coordinate-source/1",
+      "electrode-coordinate-source/2",
+      "electrode-coordinate-source/3",
+      "electrode-coordinate-source/4"
+    ],
+    "electrode-editor": [
+      "electrode-editor/1",
+      "electrode-editor/2"
+    ],
+    "extension": [
+      "extension/1"
+    ],
+    "research-project": [
+      "research-project/1",
+      "research-project/2"
+    ],
+    "research-project-snapshot": [
+      "research-project-snapshot/1",
+      "research-project-snapshot/2"
+    ],
+    "source-reception": [
+      "source-reception/1",
+      "source-reception/2"
+    ],
+    "source-reception-v1": [
+      "source-reception-v1/2"
+    ],
+    "source-reception-v2": [
+      "source-reception-v2/2"
+    ]
+  },
+  "plugin_groups": [
+    "eeglayoutlab.noise_models",
+    "eeglayoutlab.metrics",
+    "eeglayoutlab.coordinate_formats"
+  ],
+  "python": {
+    "eeglayoutlab.api": {
+      "MissingDataPackage": {
+        "bases": [
+          "builtins.RuntimeError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "init": [
+          [
+            "self",
+            "positional_or_keyword"
+          ],
+          [
+            "package",
+            "positional_or_keyword"
+          ],
+          [
+            "message",
+            "positional_or_keyword"
+          ]
+        ],
+        "kind": "class"
+      },
+      "NeedsFEM": {
+        "bases": [
+          "eeglayoutlab.api.MissingDataPackage",
+          "builtins.RuntimeError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "evaluate_design": {
+        "kind": "function",
+        "parameters": [
+          [
+            "design",
+            "positional_or_keyword",
+            "None"
+          ],
+          [
+            "xyz_mm",
+            "keyword",
+            "None"
+          ],
+          [
+            "region_indices",
+            "keyword",
+            "None"
+          ],
+          [
+            "name",
+            "keyword",
+            "None"
+          ],
+          [
+            "action",
+            "keyword",
+            "'evaluate'"
+          ],
+          [
+            "radius_mm",
+            "keyword",
+            "6"
+          ],
+          [
+            "seed",
+            "keyword",
+            "42"
+          ],
+          [
+            "noise_model",
+            "keyword",
+            "None"
+          ],
+          [
+            "data_prior",
+            "keyword",
+            "None"
+          ],
+          [
+            "conductivity_scenario",
+            "keyword",
+            "None"
+          ],
+          [
+            "head_id",
+            "keyword",
+            "None"
+          ],
+          [
+            "robustness",
+            "keyword",
+            "None"
+          ],
+          [
+            "min_spacing_mm",
+            "keyword",
+            "None"
+          ],
+          [
+            "extension_metrics",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ],
+          [
+            "progress",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "export_coordinates": {
+        "kind": "function",
+        "parameters": [
+          [
+            "layout",
+            "positional_or_keyword"
+          ],
+          [
+            "format",
+            "positional_or_keyword",
+            "None"
+          ],
+          [
+            "labels",
+            "keyword",
+            "None"
+          ],
+          [
+            "writer",
+            "keyword",
+            "None"
+          ],
+          [
+            "writer_options",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "fit_data_prior": {
+        "kind": "function",
+        "parameters": [
+          [
+            "summaries",
+            "positional_or_keyword"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ],
+          [
+            "progress",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "place_on_ernie": {
+        "kind": "function",
+        "parameters": [
+          [
+            "xyz",
+            "positional_or_keyword"
+          ],
+          [
+            "landmarks",
+            "positional_or_keyword"
+          ],
+          [
+            "unit",
+            "keyword",
+            "'mm'"
+          ],
+          [
+            "names",
+            "keyword",
+            "None"
+          ],
+          [
+            "coordinate_system",
+            "keyword",
+            "'head frame'"
+          ],
+          [
+            "landmark_source",
+            "keyword",
+            "'file'"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "project_fmri_peaks": {
+        "kind": "function",
+        "parameters": [
+          [
+            "peaks",
+            "positional_or_keyword"
+          ],
+          [
+            "rho",
+            "keyword",
+            "0.25"
+          ],
+          [
+            "length_mm",
+            "keyword",
+            "20"
+          ],
+          [
+            "baseline_floor",
+            "keyword",
+            "0.2"
+          ],
+          [
+            "title",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "project_fmri_volume": {
+        "kind": "function",
+        "parameters": [
+          [
+            "volume",
+            "positional_or_keyword"
+          ],
+          [
+            "stat_threshold",
+            "keyword",
+            "1.5"
+          ],
+          [
+            "rho",
+            "keyword",
+            "0.25"
+          ],
+          [
+            "length_mm",
+            "keyword",
+            "20"
+          ],
+          [
+            "title",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "rank_results": {
+        "kind": "function",
+        "parameters": [
+          [
+            "results",
+            "positional_or_keyword"
+          ],
+          [
+            "labels",
+            "keyword",
+            "None"
+          ],
+          [
+            "objectives",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "read_coordinates": {
+        "kind": "function",
+        "parameters": [
+          [
+            "files",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "keyword",
+            "None"
+          ],
+          [
+            "region_count",
+            "keyword",
+            "None"
+          ],
+          [
+            "unit",
+            "keyword",
+            "None"
+          ],
+          [
+            "reader",
+            "keyword",
+            "None"
+          ],
+          [
+            "reader_options",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "search_layout": {
+        "kind": "function",
+        "parameters": [
+          [
+            "region_count",
+            "keyword"
+          ],
+          [
+            "radius_mm",
+            "keyword"
+          ],
+          [
+            "mode",
+            "keyword"
+          ],
+          [
+            "mask_codes",
+            "keyword",
+            "None"
+          ],
+          [
+            "electrode_count",
+            "keyword",
+            "None"
+          ],
+          [
+            "allocation_mode",
+            "keyword",
+            "None"
+          ],
+          [
+            "objective_mode",
+            "keyword",
+            "None"
+          ],
+          [
+            "noise_model",
+            "keyword",
+            "None"
+          ],
+          [
+            "data_prior",
+            "keyword",
+            "None"
+          ],
+          [
+            "min_spacing_mm",
+            "keyword",
+            "None"
+          ],
+          [
+            "seed_index",
+            "keyword",
+            "None"
+          ],
+          [
+            "head_id",
+            "keyword",
+            "None"
+          ],
+          [
+            "design_head_ids",
+            "keyword",
+            "None"
+          ],
+          [
+            "time_limit_seconds",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ],
+          [
+            "progress",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "select_channels": {
+        "kind": "function",
+        "parameters": [
+          [
+            "training",
+            "positional_or_keyword"
+          ],
+          [
+            "test",
+            "keyword",
+            "None"
+          ],
+          [
+            "prior",
+            "keyword",
+            "None"
+          ],
+          [
+            "counts",
+            "keyword",
+            "None"
+          ],
+          [
+            "draws",
+            "keyword",
+            "None"
+          ],
+          [
+            "seed",
+            "keyword",
+            "None"
+          ]
+        ]
+      },
+      "summarize_recording": {
+        "kind": "function",
+        "parameters": [
+          [
+            "path",
+            "positional_or_keyword"
+          ],
+          [
+            "band_hz",
+            "keyword",
+            "(1, 40)"
+          ],
+          [
+            "epoch_s",
+            "keyword",
+            "2"
+          ],
+          [
+            "label",
+            "keyword",
+            "None"
+          ],
+          [
+            "root",
+            "keyword",
+            "None"
+          ],
+          [
+            "progress",
+            "keyword",
+            "None"
+          ]
+        ]
+      }
+    },
+    "eeglayoutlab.plugins": {
+      "API_VERSION": {
+        "kind": "value",
+        "value": "0.1.0"
+      },
+      "CoordinateFormat": {
+        "bases": [
+          "typing.Protocol"
+        ],
+        "kind": "class",
+        "members": {
+          "api": {
+            "kind": "property"
+          },
+          "capabilities": {
+            "kind": "property"
+          },
+          "description": {
+            "kind": "property"
+          },
+          "label": {
+            "kind": "property"
+          },
+          "option_schema": {
+            "kind": "property"
+          },
+          "suffixes": {
+            "kind": "property"
+          }
+        }
+      },
+      "CoordinateReader": {
+        "bases": [
+          "eeglayoutlab.plugins.CoordinateFormat",
+          "typing.Protocol"
+        ],
+        "kind": "class",
+        "members": {
+          "api": {
+            "kind": "property"
+          },
+          "capabilities": {
+            "kind": "property"
+          },
+          "description": {
+            "kind": "property"
+          },
+          "label": {
+            "kind": "property"
+          },
+          "option_schema": {
+            "kind": "property"
+          },
+          "read": {
+            "kind": "method",
+            "parameters": [
+              [
+                "self",
+                "positional_or_keyword"
+              ],
+              [
+                "files",
+                "positional_or_keyword"
+              ]
+            ]
+          }
+        }
+      },
+      "CoordinateWriter": {
+        "bases": [
+          "eeglayoutlab.plugins.CoordinateFormat",
+          "typing.Protocol"
+        ],
+        "kind": "class",
+        "members": {
+          "api": {
+            "kind": "property"
+          },
+          "capabilities": {
+            "kind": "property"
+          },
+          "description": {
+            "kind": "property"
+          },
+          "label": {
+            "kind": "property"
+          },
+          "option_schema": {
+            "kind": "property"
+          },
+          "write": {
+            "kind": "method",
+            "parameters": [
+              [
+                "self",
+                "positional_or_keyword"
+              ],
+              [
+                "design",
+                "positional_or_keyword"
+              ]
+            ]
+          }
+        }
+      },
+      "EvaluatedLayout": {
+        "bases": [],
+        "declared": [
+          "NULLABLE_SCORES",
+          "SCORES",
+          "field",
+          "generation_field",
+          "generation_weights",
+          "generation_xyz_mm",
+          "noise_model",
+          "reference_field",
+          "reference_generation_field",
+          "reference_xyz_mm",
+          "regions",
+          "scores",
+          "seed",
+          "source_weights",
+          "source_xyz_mm",
+          "xyz_mm"
+        ],
+        "fields": [
+          "xyz_mm",
+          "regions",
+          "field",
+          "generation_field",
+          "reference_xyz_mm",
+          "reference_field",
+          "reference_generation_field",
+          "source_xyz_mm",
+          "generation_xyz_mm",
+          "source_weights",
+          "generation_weights",
+          "scores",
+          "noise_model",
+          "seed"
+        ],
+        "init": [
+          [
+            "self",
+            "positional_or_keyword"
+          ],
+          [
+            "xyz_mm",
+            "keyword"
+          ],
+          [
+            "regions",
+            "keyword"
+          ],
+          [
+            "field",
+            "keyword"
+          ],
+          [
+            "generation_field",
+            "keyword"
+          ],
+          [
+            "reference_xyz_mm",
+            "keyword"
+          ],
+          [
+            "reference_field",
+            "keyword"
+          ],
+          [
+            "reference_generation_field",
+            "keyword"
+          ],
+          [
+            "source_xyz_mm",
+            "keyword"
+          ],
+          [
+            "generation_xyz_mm",
+            "keyword"
+          ],
+          [
+            "source_weights",
+            "keyword"
+          ],
+          [
+            "generation_weights",
+            "keyword"
+          ],
+          [
+            "scores",
+            "keyword"
+          ],
+          [
+            "noise_model",
+            "keyword"
+          ],
+          [
+            "seed",
+            "keyword"
+          ]
+        ],
+        "kind": "class",
+        "members": {
+          "NULLABLE_SCORES": {
+            "kind": "attribute",
+            "value": [
+              "sensitivity_tail",
+              "localization_relative"
+            ]
+          },
+          "SCORES": {
+            "kind": "attribute",
+            "value": [
+              "field_relative",
+              "field_absolute",
+              "reference_field_absolute",
+              "sensitivity_tail",
+              "localization_relative",
+              "median_mm",
+              "p90_mm",
+              "reference_median_mm",
+              "reference_p90_mm"
+            ]
+          }
+        }
+      },
+      "HeadPoints": {
+        "bases": [],
+        "declared": [
+          "FRAMES",
+          "LANDMARKS",
+          "UNITS",
+          "frame",
+          "landmarks",
+          "names",
+          "regions",
+          "unit",
+          "xyz"
+        ],
+        "fields": [
+          "names",
+          "xyz",
+          "unit",
+          "frame",
+          "landmarks",
+          "regions"
+        ],
+        "init": [
+          [
+            "self",
+            "positional_or_keyword"
+          ],
+          [
+            "names",
+            "keyword"
+          ],
+          [
+            "xyz",
+            "keyword"
+          ],
+          [
+            "unit",
+            "keyword"
+          ],
+          [
+            "frame",
+            "keyword"
+          ],
+          [
+            "landmarks",
+            "keyword",
+            "None"
+          ],
+          [
+            "regions",
+            "keyword",
+            "None"
+          ]
+        ],
+        "kind": "class",
+        "members": {
+          "FRAMES": {
+            "kind": "attribute",
+            "value": [
+              "ernie_native",
+              "head"
+            ]
+          },
+          "LANDMARKS": {
+            "kind": "attribute",
+            "value": [
+              "NAS",
+              "LPA",
+              "RPA"
+            ]
+          },
+          "UNITS": {
+            "kind": "attribute",
+            "value": [
+              "mm",
+              "cm",
+              "m"
+            ]
+          }
+        }
+      },
+      "LayoutMetric": {
+        "bases": [
+          "typing.Protocol"
+        ],
+        "kind": "class",
+        "members": {
+          "api": {
+            "kind": "property"
+          },
+          "capabilities": {
+            "kind": "property"
+          },
+          "compute": {
+            "kind": "method",
+            "parameters": [
+              [
+                "self",
+                "positional_or_keyword"
+              ],
+              [
+                "layout",
+                "positional_or_keyword"
+              ]
+            ]
+          },
+          "describe": {
+            "kind": "method",
+            "parameters": [
+              [
+                "self",
+                "positional_or_keyword"
+              ]
+            ]
+          },
+          "description": {
+            "kind": "property"
+          },
+          "label": {
+            "kind": "property"
+          },
+          "option_schema": {
+            "kind": "property"
+          },
+          "outputs": {
+            "kind": "property"
+          }
+        }
+      },
+      "NoiseModel": {
+        "bases": [
+          "typing.Protocol"
+        ],
+        "kind": "class",
+        "members": {
+          "api": {
+            "kind": "property"
+          },
+          "calibration": {
+            "kind": "property"
+          },
+          "capabilities": {
+            "kind": "property"
+          },
+          "covariance": {
+            "kind": "method",
+            "parameters": [
+              [
+                "self",
+                "positional_or_keyword"
+              ],
+              [
+                "scene",
+                "positional_or_keyword"
+              ]
+            ]
+          },
+          "describe": {
+            "kind": "method",
+            "parameters": [
+              [
+                "self",
+                "positional_or_keyword"
+              ]
+            ]
+          },
+          "description": {
+            "kind": "property"
+          },
+          "label": {
+            "kind": "property"
+          },
+          "option_schema": {
+            "kind": "property"
+          }
+        }
+      },
+      "NoiseScene": {
+        "bases": [],
+        "declared": [
+          "field",
+          "is_reference",
+          "reference_field",
+          "reference_xyz_mm",
+          "source_moment_am",
+          "source_weights",
+          "variance_v2",
+          "xyz_mm"
+        ],
+        "fields": [
+          "xyz_mm",
+          "field",
+          "source_weights",
+          "variance_v2",
+          "source_moment_am",
+          "is_reference",
+          "reference_xyz_mm",
+          "reference_field"
+        ],
+        "init": [
+          [
+            "self",
+            "positional_or_keyword"
+          ],
+          [
+            "xyz_mm",
+            "keyword"
+          ],
+          [
+            "field",
+            "keyword"
+          ],
+          [
+            "source_weights",
+            "keyword"
+          ],
+          [
+            "variance_v2",
+            "keyword"
+          ],
+          [
+            "source_moment_am",
+            "keyword"
+          ],
+          [
+            "is_reference",
+            "keyword"
+          ],
+          [
+            "reference_xyz_mm",
+            "keyword"
+          ],
+          [
+            "reference_field",
+            "keyword"
+          ]
+        ],
+        "kind": "class"
+      },
+      "PluginError": {
+        "bases": [
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "PluginOptionError": {
+        "bases": [
+          "eeglayoutlab.plugins.PluginError",
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "TextFile": {
+        "bases": [],
+        "declared": [
+          "name",
+          "text"
+        ],
+        "fields": [
+          "name",
+          "text"
+        ],
+        "init": [
+          [
+            "self",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "positional_or_keyword"
+          ],
+          [
+            "text",
+            "positional_or_keyword"
+          ]
+        ],
+        "kind": "class"
+      }
+    },
+    "eeglayoutlab.plugins.testing": {
+      "audit": {
+        "kind": "function",
+        "parameters": [
+          [
+            "distribution",
+            "positional_or_keyword"
+          ],
+          [
+            "group",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "positional_or_keyword"
+          ]
+        ]
+      },
+      "check_api_range": {
+        "kind": "function",
+        "parameters": [
+          [
+            "plugin",
+            "positional_or_keyword"
+          ]
+        ]
+      },
+      "check_declaration": {
+        "kind": "function",
+        "parameters": [
+          [
+            "plugin",
+            "positional_or_keyword"
+          ],
+          [
+            "group",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "positional_or_keyword",
+            "'example.plugin'"
+          ]
+        ]
+      },
+      "check_distribution": {
+        "kind": "function",
+        "parameters": [
+          [
+            "distribution",
+            "positional_or_keyword"
+          ],
+          [
+            "group",
+            "positional_or_keyword",
+            "None"
+          ],
+          [
+            "name",
+            "positional_or_keyword",
+            "None"
+          ]
+        ]
+      },
+      "check_format": {
+        "kind": "function",
+        "parameters": [
+          [
+            "plugin",
+            "positional_or_keyword"
+          ],
+          [
+            "options",
+            "positional_or_keyword",
+            "None"
+          ],
+          [
+            "name",
+            "keyword",
+            "'example.format'"
+          ],
+          [
+            "files",
+            "keyword",
+            "()"
+          ],
+          [
+            "malformed",
+            "keyword",
+            "()"
+          ]
+        ]
+      },
+      "check_fresh_processes": {
+        "kind": "function",
+        "parameters": [
+          [
+            "distribution",
+            "positional_or_keyword"
+          ],
+          [
+            "group",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "positional_or_keyword"
+          ]
+        ]
+      },
+      "check_metric": {
+        "kind": "function",
+        "parameters": [
+          [
+            "plugin",
+            "positional_or_keyword"
+          ],
+          [
+            "options",
+            "positional_or_keyword",
+            "None"
+          ],
+          [
+            "name",
+            "keyword",
+            "'example.metric'"
+          ]
+        ]
+      },
+      "check_noise_model": {
+        "kind": "function",
+        "parameters": [
+          [
+            "plugin",
+            "positional_or_keyword"
+          ],
+          [
+            "options",
+            "positional_or_keyword",
+            "None"
+          ],
+          [
+            "name",
+            "keyword",
+            "'example.noise'"
+          ]
+        ]
+      },
+      "check_resolution": {
+        "kind": "function",
+        "parameters": [
+          [
+            "distribution",
+            "positional_or_keyword"
+          ],
+          [
+            "group",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "positional_or_keyword"
+          ]
+        ]
+      },
+      "resolver_report": {
+        "kind": "function",
+        "parameters": [
+          [
+            "distribution",
+            "positional_or_keyword"
+          ],
+          [
+            "group",
+            "positional_or_keyword"
+          ],
+          [
+            "name",
+            "positional_or_keyword"
+          ]
+        ]
+      }
+    }
+  },
+  "reasons": {
+    "FormatError": [
+      "not_a_reader",
+      "not_a_writer",
+      "timeout",
+      "worker_failed"
+    ],
+    "FormatRunError": [
+      "not_enabled",
+      "changed",
+      "origin",
+      "load",
+      "invalid_options",
+      "plugin_failed",
+      "invalid_covariance",
+      "calibration",
+      "invalid_describe",
+      "invalid_outputs",
+      "invalid_points",
+      "invalid_files"
+    ],
+    "HeadSearchRefusal": [
+      "head_region_capacity",
+      "head_region_share",
+      "head_reference_screen"
+    ],
+    "PluginRunError": [
+      "not_enabled",
+      "changed",
+      "origin",
+      "load",
+      "invalid_options",
+      "plugin_failed",
+      "invalid_covariance",
+      "calibration",
+      "invalid_describe",
+      "invalid_outputs"
+    ],
+    "SelectionError": [
+      "plugins_off",
+      "host_mismatch",
+      "unavailable",
+      "missing",
+      "duplicate",
+      "disabled",
+      "refused",
+      "bounds",
+      "options"
+    ],
+    "declaration": [
+      "group",
+      "name",
+      "declaration",
+      "method",
+      "member",
+      "missing",
+      "api",
+      "api_incompatible",
+      "language",
+      "english",
+      "text",
+      "text_length",
+      "schema",
+      "options_count",
+      "option_name",
+      "option_type",
+      "keyword",
+      "bound",
+      "decimals",
+      "unit",
+      "enum",
+      "enum_labels",
+      "default",
+      "capabilities",
+      "capability_widens",
+      "calibration",
+      "outputs",
+      "output_name",
+      "output",
+      "direction",
+      "suffixes",
+      "reader_or_writer",
+      "size"
+    ],
+    "options": [
+      "options",
+      "unknown",
+      "type",
+      "not_finite",
+      "not_integer",
+      "unsafe_integer",
+      "minimum",
+      "maximum",
+      "decimals",
+      "enum"
+    ],
+    "plugin_status": [
+      "not_enabled",
+      "changed",
+      "duplicate",
+      "name",
+      "metadata",
+      "resolution",
+      "load",
+      "origin",
+      "changed_during_probe",
+      "declaration",
+      "timeout",
+      "probe_failed"
+    ],
+    "plugins_command": [
+      "not_installed",
+      "no_entry_points",
+      "not_an_entry",
+      "metadata",
+      "not_enabled",
+      "changed",
+      "enablement_unreadable",
+      "usage",
+      "root",
+      "timeout",
+      "probe_failed",
+      "changed_during_probe",
+      "unwritable"
+    ],
+    "plugins_command_exit_1": [
+      "timeout",
+      "probe_failed",
+      "changed_during_probe",
+      "unwritable"
+    ]
+  },
+  "schema": "eeglayoutlab-public-surface/1"
+}

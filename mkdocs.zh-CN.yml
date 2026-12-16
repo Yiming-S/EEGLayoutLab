@@ -15,6 +15,7 @@ nav:
       - 完整安装手册: docs/installation.zh-CN.md
       - 源码安装说明: docs/source-installation.zh-CN.md
   - 使用手册: docs/user-manual.zh-CN.md
+  - 稳定性与版本: docs/stability.zh-CN.md
 
 extra:
   alternate:

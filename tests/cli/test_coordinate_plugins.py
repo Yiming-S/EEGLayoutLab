@@ -165,6 +165,25 @@ def test_export_refuses_names_apfs_holds_as_one_file(tmp_path, monkeypatch, caps
     assert not out_dir.exists()
 
 
+def test_a_reader_that_fails_once_it_runs_exits_1(tmp_path, monkeypatch, capsys):
+    """``design --reader`` whose plugin fails once it runs: exit status 1, its public message, nothing written; without
+    a plugin or an interpreter, so that every tier holds the command's exit code (plan 0007, slice 1)."""
+    from eeglayoutlab.jobs import formats
+
+    def fails(root, prepared, **kwargs):
+        raise formats.FormatError('timeout', 'coordinate_formats:fx.names')
+    monkeypatch.setattr(science, '_resolved_root', lambda explicit: 'root')
+    monkeypatch.setattr(science, '_compute_python', lambda root, options: 'python')
+    monkeypatch.setattr(formats, 'prepare_read', lambda *args, **kwargs: ([], None))
+    monkeypatch.setattr(formats, 'finish_read', fails)
+    source = tmp_path / 'points.s10'
+    source.write_text('Fp1 1 2 3\n', encoding='utf-8')
+    out = tmp_path / 'design.json'
+    assert run('design', str(source), '--reader', 'fx.names', '--out', str(out)) == 1
+    err = capsys.readouterr().err
+    assert _error(err).startswith('error: ') and '原因 timeout' in err and not out.exists()
+
+
 def _ignores_case(folder: Path) -> bool:
     probe = folder / 'Case.probe'
     probe.write_text('', encoding='utf-8')

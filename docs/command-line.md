@@ -35,11 +35,47 @@ eeglayoutlab --help
 | `eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--python PATH] [--skip-cross-head] [--update-expected]` | Runs `examples/` and checks all 39 scores against `examples/expected.json` within `1e-6` (`--skip-cross-head` runs 1, 2, 4; Linux also needs `scalp-node-table`; `--update-expected`, in a checkout only, rewrites `examples/expected.json`, whose copy in the package `python -m eeglayoutlab.adapters.resources --write` then updates) | `examples/outputs/` in a checkout, or `./eeglayoutlab-examples` in Conda, where the inputs are the package's copies and an `--out-dir` inside the environment is refused |
 | `eeglayoutlab data list\|verify\|install\|compose\|remove\|build` | Data packages from `data/packages.json` (`--from URL\|DIR` for mirror; installed packages are read in the data directory, `--compose` also links them into a checkout, and the installed environment refuses `compose`; [data packages](data-packages.md)) | Verified read-only packages in user data store |
 
-Request schemas are in [API formats](../contracts/api-formats.md) and coordinate formats in [coordinate file interface](coordinate-file-interface.md). In a batch, failed requests write `<name>.error.json` (with the service's Chinese refusal message on stderr as `failed: <message>`) and exit `1`; invalid CLI arguments exit `2`.
+Request schemas are in [API formats](../contracts/api-formats.md) and coordinate formats in [coordinate file interface](coordinate-file-interface.md). In a batch of `evaluate` or `search`, a failed request writes `<name>.error.json` (with the service's refusal message on stderr as `failed: <message>`); a failed recording of `eeg-summary` or case of `study` is reported on stderr, and in `study.json` for a case.
 
 `eeglayoutlab doctor` performs strictly read-only storage and workspace inspection: it never acquires `.eeglayoutlab/lock` (so it runs safely alongside an active `serve` instance), never creates directories, and always omits `runtime.json` launch tokens from both terminal and `--json` (`eeglayoutlab-doctor/2`) outputs. It checks that the data directory (`--data-dir`, else `EEGLAYOUTLAB_DATA_DIR`, else the platform's default) can be written, since the service keeps its records and caches there; the root is only read, so a read-only root is not a failure. `--data-dir` also names the directory whose packages and records it counts. The records that 0.3 and earlier kept under a checkout's `results/v2/*_jobs`, or that an older installation left in `$PREFIX/share/eeglayoutlab/root/results/v2`, which the library lists read-only, are counted apart (`[INFO] Records of 0.3 and earlier: …` when there are any; `legacy_records` in the JSON). Passing `--workspace DIR` explicitly exits `1` if `DIR` is missing or holds an unreadable workspace marker or `queue.json`; omitting `--workspace` reports `[INFO]` with `0` failures when no workspace exists yet.
 
 `--time-limit SECONDS` sets the wall-clock safety net for `search` (`30–900`, default `135`; rejected by `evaluate`). Because searches stop at a fixed work budget ([method details](method-details.md#local-layout-search)), the limit only triggers on slow runs and does not enter the request or cache key (worker timeout scales as `180 s + max(0, limit - 135 s)`). A cut search still writes its result file, prints a warning on stderr, and exits `0`.
+
+## Exit codes
+
+Each command's exit codes are part of its public surface ([stability](stability.md)). Help (`--help`, `-h`) exits `0`. Apart from these, a command interrupted (Ctrl+C) or stopped by an unexpected error (a traceback, exit `1`) is a failure of its own, not one of its outcomes.
+
+<!-- exit-codes:start -->
+| Command | `0` | `1` | `2` |
+| --- | --- | --- | --- |
+| `eeglayoutlab --version` | the version was printed | — | — |
+| `eeglayoutlab help` | the help was printed | — | — |
+| `eeglayoutlab serve` | the service stopped, or it was already running and was opened | the workspace could not be opened, none was chosen or another process holds it, or the service could not start or stop cleanly | refused before a workspace is opened: the service's packages are missing, the root or the data directory cannot be used, no workspace was named without a terminal, the workspace is the Node host's queue directory, or a usage error |
+| `eeglayoutlab workspace import-legacy` | nothing was refused | a record was refused, or the workspace could not be opened, none was chosen or it is in use | refused before anything was copied: pydantic is missing, the root or the queue directory cannot be used, no workspace was named without a terminal, or a usage error |
+| `eeglayoutlab quickstart` | the data were ready and the app ran | the data could not be installed or verified, or as `serve` | refused: the root or the data directory cannot be used, or as `data install`, `examples run` (`--verify`) and `serve`, or a usage error |
+| `eeglayoutlab doctor` | no check failed | a check failed | the root cannot be found, or a usage error |
+| `eeglayoutlab data list` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
+| `eeglayoutlab data verify` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
+| `eeglayoutlab data remove` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
+| `eeglayoutlab data build` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
+| `eeglayoutlab data install` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | refused: the root cannot be used or written, or a usage error |
+| `eeglayoutlab data compose` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | refused: the root cannot be used or written, or a usage error |
+| `eeglayoutlab plugins` | every environment was listed | an environment could not be probed | the root cannot be found, or a usage error |
+| `eeglayoutlab plugins enable` | done | an environment could not be probed, or the enablement cannot be written | it cannot be done, with its reason (`not_installed`, ...), or a usage error |
+| `eeglayoutlab plugins disable` | done | an environment could not be probed, or the enablement cannot be written | it cannot be done, with its reason (`not_enabled`, ...), or a usage error |
+| `eeglayoutlab plugins check` | every rule holds | a check failed, or an environment could not be probed | it cannot be done, with its reason (`not_installed`, `not_enabled`, ...), or a usage error |
+| `python -m eeglayoutlab.plugins.testing` | every rule holds | a rule failed, or the kit stopped | no such entry, or a usage error |
+| `eeglayoutlab examples run` | every score is within its tolerance | a score differs, or an example did not run | refused, or a step failed |
+| `eeglayoutlab design` | the design was written | a format plugin failed once it ran; nothing was written | refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used |
+| `eeglayoutlab export` | the files were written | a format plugin failed once it ran; nothing was written, or two of its files would be one file on the disk | refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used |
+| `eeglayoutlab evaluate` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
+| `eeglayoutlab search` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
+| `eeglayoutlab eeg-summary` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
+| `eeglayoutlab study` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
+| `eeglayoutlab prior` | the prior was written | — | refused, or the fit failed |
+| `eeglayoutlab channels` | the report was written | — | refused: a usage error, or an input that cannot be read or is refused |
+| `eeglayoutlab pareto` | the report was written | — | refused: a usage error, or an input that cannot be read or is refused |
+<!-- exit-codes:end -->
 
 ## Result files
 

@@ -162,6 +162,19 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
 - **Checked.** The gate; `mkdocs build --strict` for both sites.
 - **Keys.** None. No closure module is touched.
 
+**Result: done on 2026-12-16.**
+- **Built.**
+  - `docs/stability.md` and `docs/stability.zh-CN.md` (paired in the language switch, in both navs and named from both manuals).
+  - `scripts/public_surface.py` and `contracts/public-surface.json`. The lock holds the three modules' names, parameters, classes and constants; the plugin groups; the declaration's grammar (members, option types and keywords, calibrations, directions, languages, limits, bounds); the reason codes of eight refusal kinds and of `eeglayoutlab plugins` (with those that exit 1); every command's options and number of arguments; the kit's command; each command's exit codes; the environment variables; and 28 format families with the versions the code names.
+  - The script writes the formats and environment tables of both stability pages and a new exit-codes table in `docs/command-line.md`. That table replaces the page's partial statements: `serve`, `quickstart`, `data`, `examples run` and `workspace import-legacy` had none.
+  - `tests/test_public_surface.py`: the lock check; eight mutations that must fail it (a renamed keyword, an added option, an exit code, a dropped reason code, a narrower declaration, a failure moved from exit 1 to 2, a class constant, a new format version); an order or a help name that must not; every command that runs has exit codes; each (command, code) either run in the process (32 cases) or named by an existing test (42).
+  - `cli/main.py` names `VERSION_FORMS`; `plugins/testing.py` gives its parser a function; `cli/plugins.py` lists `REASONS`; `tests/cli/test_coordinate_plugins.py` gains a test of `design`'s exit 1 that runs in every tier.
+- **Departures.**
+  - The formats' "registry" is the list of public families in the script; their versions are those the code names (the package and the web app's own code), not a hand-kept list of versions written and read. The tables say "the versions the code names".
+  - `docs/command-line.md` said that a refused request exits 2; the code exits 1 and writes its error (the review). The table states the code's behaviour.
+- **Checked.** The lock is the same on Python 3.11, 3.12 and 3.13 (the review). The surface tests (50) pass; `mkdocs build --strict` passes for both sites. One independent review: two high findings (the declaration's grammar unlocked; three rows of the exit-codes table wrong), five medium and five low, all fixed. The gate (see the commit).
+- **Keys.** None.
+
 ### Slice 2 — the surface audit
 
 - **Builds.** A list of proposed changes, written into this plan under "Surface changes", each with a recommendation. The maintainer decides each before slice 3.

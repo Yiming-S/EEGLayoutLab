@@ -1642,13 +1642,9 @@ def check_distribution(distribution: str, group: Optional[str] = None, name: Opt
             [report for report in failing if report['checks']]))
 
 
-def _main(argv: Optional[Sequence[str]] = None) -> int:
-    """``python -m eeglayoutlab.plugins.testing [--answer-fd N] [--seconds S] DISTRIBUTION [GROUP NAME]``: the whole
-    kit on the distribution's entries, within ``S`` seconds (the module's "Fresh processes"), reported on standard
-    output and, as one JSON line, on the descriptor ``N``; exit 0 when every rule holds and the report said so, 1 when
-    one fails or the kit stopped (its answer's ``error``), 2 for misuse."""
+def _parser() -> Any:
+    """The command line of ``_main`` (``contracts/public-surface.json`` reads it)."""
     import argparse
-    import signal
 
     parser = argparse.ArgumentParser(prog='python -m eeglayoutlab.plugins.testing',
                                      description="The conformance kit on an installed distribution's plugins.")
@@ -1657,6 +1653,17 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('distribution')
     parser.add_argument('group', nargs='?', choices=_GROUPS)
     parser.add_argument('name', nargs='?')
+    return parser
+
+
+def _main(argv: Optional[Sequence[str]] = None) -> int:
+    """``python -m eeglayoutlab.plugins.testing [--answer-fd N] [--seconds S] DISTRIBUTION [GROUP NAME]``: the whole
+    kit on the distribution's entries, within ``S`` seconds (the module's "Fresh processes"), reported on standard
+    output and, as one JSON line, on the descriptor ``N``; exit 0 when every rule holds and the report said so, 1 when
+    one fails or the kit stopped (its answer's ``error``), 2 for misuse."""
+    import signal
+
+    parser = _parser()
     args = parser.parse_args(argv)
     if (args.group is None) != (args.name is None):
         parser.error('give GROUP and NAME together, or neither')

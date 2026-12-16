@@ -4,7 +4,7 @@ Where you place EEG sensors on the head dramatically changes which brain signals
 
 Whether you are a student exploring EEG for the first time or a hardware engineer designing a headband, follow the steps below to start experimenting right away.
 
-[Installation Manual](installation.md) · [Command-Line Reference](command-line.md) · [Python API](python-api.md) · [Model & Metrics](model-and-metrics.md)
+[Installation Manual](installation.md) · [Command-Line Reference](command-line.md) · [Python API](python-api.md) · [Model & Metrics](model-and-metrics.md) · [Stability and versions](stability.md)
 
 **Want a quick hands-on tour?** Jump straight to the [8-channel around-ear walkthrough](#8-channel-around-ear-walkthrough) to finish a full "design → compare → save" loop in 10 minutes.
 

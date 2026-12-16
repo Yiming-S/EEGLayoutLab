@@ -40,7 +40,7 @@ from mkdocs.structure.files import File, Files
 _state: dict = {}
 
 _CHINESE_HOME = "getting-started.zh-CN.md"
-_PAIRED_PAGES = ("installation", "source-installation", "user-manual")
+_PAIRED_PAGES = ("installation", "source-installation", "user-manual", "stability")
 
 
 def _is_chinese(config) -> bool:

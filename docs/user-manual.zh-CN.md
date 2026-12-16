@@ -4,7 +4,7 @@
 
 不管你是第一次接触脑电的高中生或本科生，还是正在做贴片硬件的工程师，跟着下面的步骤都能一步步上手探索。
 
-[完整安装手册](installation.zh-CN.md) · [快速上手](getting-started.zh-CN.md)
+[完整安装手册](installation.zh-CN.md) · [快速上手](getting-started.zh-CN.md) · [稳定性与版本](stability.zh-CN.md)
 
 **想马上动手试一次？** 直接跳到[双耳周 8 导图文案例](#双耳周-8-导图文案例)，10 分钟跑完一次完整的“设计 → 对比 → 存档”。
 

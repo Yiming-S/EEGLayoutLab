@@ -64,6 +64,7 @@ nav:
       - Command line: docs/command-line.md
       - Python API: docs/python-api.md
       - Plugins: docs/plugins.md
+      - Stability and versions: docs/stability.md
       - Coordinate file interface: docs/coordinate-file-interface.md
       - Repeated evaluation studies: docs/robustness-studies.md
       - Examples: examples/README.md

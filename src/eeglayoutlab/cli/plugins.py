@@ -54,11 +54,14 @@ from ..jobs.runtime import repository_root, runtime_config
 # The kit's own rule, so that what it prints and what this command prints are escaped alike (plan 0006, slice 11).
 from ..plugins.testing import _printable
 
-__all__ = ['add_commands', 'run', 'environments']
+__all__ = ['REASONS', 'add_commands', 'run', 'environments']
 
 PROGRAM = 'eeglayoutlab'
 # The reasons of an environment's failure, which exit 1 (any other reason exits 2).
 _FAILURES = ('timeout', 'probe_failed', 'changed_during_probe', 'unwritable')
+# Every reason this command says (the module's "Exit status"; ``contracts/public-surface.json``).
+REASONS = ('not_installed', 'no_entry_points', 'not_an_entry', 'metadata', 'not_enabled', 'changed',
+           'enablement_unreadable', 'usage', 'root', *_FAILURES)
 
 
 def _options(parser: argparse.ArgumentParser, root_help: str, inherited: bool) -> None:
