@@ -64,7 +64,7 @@ jobs:
           environment-name: builder
           create-args: >-
             -c conda-forge
-            rattler-build=0.35.5
+            rattler-build=0.81.0
           init-shell: bash
           cache-downloads: true
       - name: Build cortech (${{ matrix.subdir }}, Python 3.11)

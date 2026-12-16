@@ -137,7 +137,7 @@ jobs:
       - name: Build cortech and create pinned macOS table environment (macos-15)
         if: matrix.os == 'macos-15'
         run: |
-          micromamba create -y -p "$RUNNER_TEMP/rattler-env" -c conda-forge rattler-build=0.35.5
+          micromamba create -y -p "$RUNNER_TEMP/rattler-env" -c conda-forge rattler-build=0.81.0
           printf 'python:\n  - "3.11.* *_cpython"\nc_stdlib:\n  - "macosx_deployment_target"\nc_stdlib_version:\n  - "14.0"\n' \
             > "$RUNNER_TEMP/cortech-variants.yaml"
           "$RUNNER_TEMP/rattler-env/bin/rattler-build" build \

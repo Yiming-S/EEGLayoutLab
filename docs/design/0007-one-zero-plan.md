@@ -328,7 +328,7 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
     - `api.project_fmri_peaks` holds mappings to a table's limits and names the peak and value it refuses. A kernel of 0 divided by zero; kernels of 1 mm, −12 mm or 120.5 mm gave a prior.
     - `search --objective min_field_sensitivity20` is `min`.
 - **Departures.**
-  - **rattler-build.** CI keeps 0.35.5 for now. Moving it needs a local build of both recipes with the new version, and that build needs about 4 GB of conda-forge packages, which waits on the maintainer's word; the last local build (0.81.0, 2026-11-23) predates the recipes' changes since.
+  - **rattler-build.** CI keeps 0.35.5 for now (moved to 0.81.0 on 2026-12-16, after slice 7: see its Result). Moving it needs a local build of both recipes with the new version, and that build needs about 4 GB of conda-forge packages, which waits on the maintainer's word; the last local build (0.81.0, 2026-11-23) predates the recipes' changes since.
   - **The v0.2.0 data asset pages move to slice 7.** The packages are not published yet: every `urls` is empty, and `scripts/setup_local.py` still fetches the v0.2.0 asset. Pointing the pages at published packages now would make them wrong.
   - **`jobs/launch.py` keeps its "1.0".** An edit to it needs a capture (rule 1), and 0003's note names it with the six closure modules.
   - **The tests and the web app keep "1.0"** in their comments; 0003's note says so.
@@ -390,7 +390,7 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
   - **The index marks no package unpublished.** Its format, `eeglayoutlab-data-index/1`, is locked. A package without a URL is unpublished, and `prepare_release.py` names the three that must have one (`PUBLISHED_FOR_RELEASE`).
   - **`[READY]` waits on the maintainer.** `prepare_release.py --check` reports every check OK and one `[NEXT]`: publish the three Ernie packages and write their URLs. It reports `[READY]` once they are published.
   - **The data asset pages (from slice 6) still wait on that publication.** They offer the v0.2.0 asset until the packages have URLs.
-  - **rattler-build** stays at 0.35.5 in CI (slice 6).
+  - **rattler-build** stayed at 0.35.5 in CI (slice 6) until the maintainer's word; after the commit of this slice, both recipes were built locally with 0.81.0 and their tests passed, and CI moved to it (2026-12-16, a commit of its own).
   - **`plugins/__init__.py` changed again** (T12: a boolean in a `UserList`). It is the module `--rule one-zero` names, so the keys of design, v2 and the native cache differ from slice 5's capture and follow the same rule against 0.5.0. No other module of a closure changed.
   - **The 64 KiB limit applies to coordinate files only.** A design, a design table and a search run, which have no limit, are read whole; one real search run is 368 KB.
   - **Not run here:** the search case of `tests/test_public_results.py` (the data tier runs it) and the kit's matrix on installed plugins beyond the examples.
