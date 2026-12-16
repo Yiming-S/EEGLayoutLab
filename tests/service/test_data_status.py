@@ -103,7 +103,9 @@ def test_data_status_reports_missing_base_and_table_and_simnibs_states(tmp_path:
     (r3 / 'results' / 'v2' / 'heads' / 'ixi002').mkdir(parents=True)
     (r3 / 'results' / 'v2' / 'heads' / 'ixi002' / 'table.json').write_text('{}\n', encoding='utf-8')
     (r3 / 'results' / 'v2' / 'scalp_node_table_scenarios' / 'skull_x2').mkdir(parents=True)
-    (r3 / 'results' / 'v2' / 'scalp_node_table_scenarios' / 'skull_x2' / 'table.json').write_text('{}\n', encoding='utf-8')
+    # A scenario is there by its package's marker, the pointer an evaluation reads (plan 0007, slice 7, D6).
+    (r3 / 'results' / 'v2' / 'scalp_node_table_scenarios' / 'skull_x2' / 'current.json').write_text('{}\n',
+                                                                                                 encoding='utf-8')
     code, body = _get_status(r3)
     assert code == 200
     assert body['base_ready'] is True

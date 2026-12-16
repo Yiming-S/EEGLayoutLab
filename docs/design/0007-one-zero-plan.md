@@ -364,6 +364,53 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
   - `mkdocs build --strict`; `prepare_release.py --check` `[READY]`.
 - **Keys.** As slice 5; nothing more.
 
+**Result: done on 2026-12-16.**
+
+- **Built.**
+  - **Version 1.0.0** in the seven fields, `run_test.py`, `release.yml` (dry-run tag `v1.0.0-dryrun`, mike `1.0` `latest`), `SECURITY.md` (1.0.x) and `README.md`. `CITATION.cff` is dated 2026-12-16; the maintainer checks the date on the day.
+  - **The frozen surface in the documents.** "Provisional" leaves the API and plugin pages, both manuals and `api.py`'s docstring; the stability page says the surface is frozen from 1.0.0.
+  - **`CHANGELOG.md` `## 1.0.0`** opens with what is public and what is not (Q2, Q3).
+  - **`docs/release-checklist.md` for `v1.0.0`:** the tags `v0.4.0` and `v0.5.0` first, every CI tier green on the release commit, and the Ernie packages published with their URLs in the index (Q9). conda-forge, the IXI heads, Safari and PyPI are not gates.
+  - **`prepare_release.py --check`** reports `[READY]` only once `base`, `scalp-node-table` and `head-ernie_xh` have an https URL in `data/packages.json`; until then, one `[NEXT]` names them. `eeglayoutlab data build --unpublished NAME` leaves a package that is not published yet, an IXI head, without a URL.
+  - **Astra tested the whole frozen surface** (60 cases) in four groups, each in a scratch clone of the QA root: the command line, the Python interface, the plugins and their kit, and the formats, the environment and identity. 40 cases found a defect: 14, 13, 4 and 9.
+    - Four fixers fixed them, each in files of its own, each defect with a test that failed before its fix. The CHANGELOG lists them under "The whole surface tested before the freeze".
+    - The worst three were these. A batch of two request files of one name kept one outcome. `evaluate` with request files ignored the options of `--design`, so a run could compute another condition than the one asked for. Ctrl+C left the worker running and printed a traceback.
+    - One more fix came from a fixer's note: `data install MANIFEST` ignored an `EEG_REPOSITORY_ROOT` that cannot be used.
+  - **The decisions the defects needed**, made by the exit-code rule:
+    - a study refuses a head that is not installed before any case runs (2);
+    - a recording that cannot be read is refused before any runs (2);
+    - `--data-prior` takes independent noise, and a request it conflicts with fails alone (1);
+    - an argument after `--version` or `help` is refused (2);
+    - `-h` in a value position is help;
+    - `root=''` is the default root;
+    - `baseline_floor` is a finite number from 0 to 1 (0 gives regions the gains' lower limit, which the prior check takes);
+    - the API's plugin-bounds refusal is the command line's, its role included.
+  - **The lock** records exit 2 for `version` and `help`, and `extension/1` as a value of a `format` member (`format_values`), not a schema. `tests/test_public_results.py` holds the documented members of the results, which the lock does not hold. `contracts/fixtures/history` keeps a 1.0 data index.
+- **Departures.**
+  - **The index marks no package unpublished.** Its format, `eeglayoutlab-data-index/1`, is locked. A package without a URL is unpublished, and `prepare_release.py` names the three that must have one (`PUBLISHED_FOR_RELEASE`).
+  - **`[READY]` waits on the maintainer.** `prepare_release.py --check` reports every check OK and one `[NEXT]`: publish the three Ernie packages and write their URLs. It reports `[READY]` once they are published.
+  - **The data asset pages (from slice 6) still wait on that publication.** They offer the v0.2.0 asset until the packages have URLs.
+  - **rattler-build** stays at 0.35.5 in CI (slice 6).
+  - **`plugins/__init__.py` changed again** (T12: a boolean in a `UserList`). It is the module `--rule one-zero` names, so the keys of design, v2 and the native cache differ from slice 5's capture and follow the same rule against 0.5.0. No other module of a closure changed.
+  - **The 64 KiB limit applies to coordinate files only.** A design, a design table and a search run, which have no limit, are read whole; one real search run is 368 KB.
+  - **Not run here:** the search case of `tests/test_public_results.py` (the data tier runs it) and the kit's matrix on installed plugins beyond the examples.
+  - **Left as they are.**
+    - Ctrl+C has two narrow windows: a worker spawned in the instant before its start returns is not stopped, and a second Ctrl+C while the first one's worker is awaited skips the final kill.
+    - `baseline_floor` takes no `Decimal`, as no number of the API does.
+- **Checked.**
+  - **Rule 1 in three forms (capture `z7b`, on the tree after the review's fixes; `z7` before them gave the same).**
+    - 118 of 118 cases, 4 of 4 examples and the prior fit are the recorded numbers bit for bit.
+    - The texts without identities equal those of 0.5.0 (`s14`) and of slice 5, so the version 1.0.0 enters no record.
+    - Texts and formed identities are equal across the forms.
+  - **The key rules, in each form.**
+    - `--rule one-zero` against `s14` holds. 17 formed identities: design 8 and v2 2 move; editor, head, joint, radius and v1 are equal. 69 captured: design 49 move; head, joint and radius are equal.
+    - `--rule transition` holds from `s4b` (formed) and `s4a` (captured).
+  - **Rule 7.** The page's typecheck, lint, `test:i18n`, `test:fast` (726 passed, 1 skipped) and build pass. No page changed beyond its version, so no browser check.
+  - **Both documentation sites** build with `--strict`. `public_surface.py --check` passes.
+  - **Review.** One independent review found no blocking question, two medium findings and six low ones, all fixed with tests but the two left above:
+    - medium: `search --head ''` failed the request (exit 1) where the reference refuses a blank option (2); the check of booleans in the plugin value classes (T12) read an h5py dataset member by member and failed it, so an array-like of its own dtype is read as numpy reads it, as before;
+    - low: `--answer-fd` with a number no descriptor can be still gave a traceback; `doctor --smoke` interrupted reported a calculation that did not match; `select_channels` took a prior file holding `null` as no prior; `--noise` with `--data-prior` without request files failed the request instead of refusing the options; a 0-d array as a landmark was a `TypeError`; the 1.0 data index fixture's description.
+
 ## Surface changes
 
 Written by slice 2 on 2026-12-16 from Astra's reading (public files only, checked for local paths and names first), one independent agent's reading of the code, and A1–A6. Ordered by what a change would cost after 1.0. None needs a closure module, so none moves a key; S13 could only ride with slice 5.

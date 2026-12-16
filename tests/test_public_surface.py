@@ -186,6 +186,51 @@ def test_every_public_environment_variable_and_format_is_named_in_the_source():
         assert f"'{name}'" in texts or f'"{name}"' in texts, name
     lock = SURFACE.surface()
     assert set(lock['formats']) == {family for _en, _zh, families in SURFACE.FORMATS for family in families}
+    assert set(lock['format_values']) == {family for family, *_ in SURFACE.FORMAT_VALUES}
+
+
+def test_a_format_value_is_locked_apart_from_the_schemas():
+    """``extension/1`` names no ``schema``: it is the ``format`` of an ``electrode-coordinate-source/4``, the source of
+    a design a reader plugin read (the 1.0 whole-surface test, T60). The lock and both formats tables say so."""
+    from eeglayoutlab.core.coordinate_source import EXTENSION_FORMAT
+
+    found = SURFACE.surface()
+    assert 'extension' not in found['formats']
+    assert found['format_values'] == {'extension': {'member': 'format', 'of': 'electrode-coordinate-source/4',
+                                                    'versions': [EXTENSION_FORMAT]}}
+    assert 'electrode-coordinate-source/4' in found['formats']['electrode-coordinate-source']
+    for page in SURFACE.PAGES:
+        [row] = [line for line in SURFACE.page_text(page, found['formats'], found['format_values']).splitlines()
+                 if f'`{EXTENSION_FORMAT}`' in line]
+        assert '`format`' in row and '`schema`' in row and '`electrode-coordinate-source/4`' in row, row
+
+
+# --- Formats kept from earlier versions -------------------------------------------------------------------------------
+
+HISTORY = ROOT / 'contracts/fixtures/history'
+
+
+def test_the_data_index_of_1_0_is_read_by_data_install(tmp_path, capsys):
+    """``eeglayoutlab-data-index/1`` as the 1.0.0 tree holds it before its packages are published
+    (``data/packages.json``, with no URLs and the version that built it), given to ``data install --index``: its packages are found and their requirements resolved, in order; the mirror, empty, has no manifest to install
+    (exit 1, once the work began). A package that is not in it is refused before anything begins (exit 2).
+
+    The other inputs of the lock that no test read before are outputs only: ``eeg-personalized-montage/1`` and
+    ``eeg-hardware-sizing-reference/1`` are written by the web app and their Python twins, and read by nothing."""
+    from eeglayoutlab.data import cli as data_cli
+
+    index, mirror = HISTORY / 'eeglayoutlab-data-index-1.json', tmp_path / 'mirror'
+    mirror.mkdir()
+    assert json.loads(index.read_text(encoding='utf-8'))['schema'] == 'eeglayoutlab-data-index/1'
+    common = ['--index', str(index), '--from', str(mirror), '--any-code-version']
+    data = ['data', '--data-dir', str(tmp_path / 'data')]
+    capsys.readouterr()
+    assert data_cli.main([*data, 'install', 'scalp-node-table-skull_x2', *common]) == 1
+    out, err = capsys.readouterr()
+    assert out.startswith('Packages (3): base-1.0.0, scalp-node-table-1.0.0, scalp-node-table-skull_x2-1.0.0 ('), out
+    assert 'base-1.0.0.json' in err and 'package index' not in err, err
+    assert data_cli.main([*data, 'install', 'no-such-package', *common]) == 2
+    assert 'unknown data package: no-such-package' in capsys.readouterr().err
 
 
 # --- Exit codes --------------------------------------------------------------------------------------------------------
@@ -235,8 +280,8 @@ def _enabled_where_nothing_runs(tmp: Path) -> None:
 # Each command's exit codes (``EXIT_CODES`` of the script): a test that asserts it, by its node id, or an ``argv`` of
 # ``eeglayoutlab`` (of the kit for ``KIT``) run here, with what to prepare first. ``{tmp}`` is the test's directory.
 EXIT_CASES: dict[str, dict[str, Case]] = {
-    'version': {'0': ['--version']},
-    'help': {'0': ['help']},
+    'version': {'0': ['--version'], '2': ['--version', 'x']},
+    'help': {'0': ['help'], '2': ['help', 'evaluate']},
     'serve': {'0': _WORKSPACE + 'test_a_second_serve_opens_or_prints_the_running_instance',
               '1': _WORKSPACE + 'test_serve_refuses_a_runtime_file_that_stays_open',
               '2': ['serve', '{tmp}', '--port', '70000']},

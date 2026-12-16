@@ -1,5 +1,6 @@
 """The Python interface of EEGLayoutLab (phase 4, slice 15): the use cases of the command line as functions. It
-shipped in 0.4.0 and is provisional until 1.0: a 0.x minor release may change it (docs/python-api.md, "Stability").
+shipped in 0.4.0 and is frozen from 1.0.0: a 1.x release may add to it, and only a major release changes it
+(docs/stability.md).
 
 ``__all__`` is the public surface:
 
@@ -63,13 +64,15 @@ from __future__ import annotations
 import contextlib
 import importlib
 import json
+import math
+import numbers
 import operator
 import os
 from pathlib import Path
 import sys
 import threading
 import time
-from typing import TYPE_CHECKING, Any, Callable, Iterator, Mapping, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence, Union
 
 if TYPE_CHECKING:  # for type checkers only; at run time ``__getattr__`` imports each when it is asked for
     from .adapters.extensions.formats import FormatRunError as FormatRunError
@@ -182,14 +185,18 @@ def __dir__() -> list[str]:
 # --- What every call shares ----------------------------------------------------------------------------------------
 
 def _root(root: Optional[PathLike]) -> str:
-    """The scientific root: ``root`` (made absolute) or ``jobs.runtime.repository_root()``'s default. A root whose
-    code tree (``adapters.resources.code_tree``: its ``src`` when it holds the package) is not the tree of the
-    package imported is refused (``ValueError``): the calculation runs the code imported, and a result's
-    ``provenance.code_sha256`` would be the digest of the root's."""
+    """The scientific root: ``root`` (made absolute) or ``jobs.runtime.repository_root()``'s default, which an empty
+    ``root`` is too (as an empty ``--root`` is, never the working directory). A root that is not a directory is
+    refused as a missing one is (``ValueError``), and so is one whose code tree (``adapters.resources.code_tree``: its
+    ``src`` when it holds the package) is not the tree of the package imported: the calculation runs the code
+    imported, and a result's ``provenance.code_sha256`` would be the digest of the root's."""
     from .adapters import resources
     from .jobs import nodepath, runtime
 
-    resolved = runtime.repository_root(nodepath.resolve(os.fspath(root)) if root is not None else None)
+    given = os.fspath(root) if root is not None else ''
+    resolved = runtime.repository_root(nodepath.resolve(given) if given else None)
+    if not os.path.isdir(resolved):
+        raise ValueError('The scientific repository root is not a directory.')
     tree, imported = os.path.realpath(resources.code_tree(resolved)), os.path.realpath(resources.code_tree(None))
     if tree != imported:
         raise ValueError(f'The root {resolved} holds another copy of eeglayoutlab ({tree}); this interface runs the '
@@ -382,9 +389,14 @@ def _is_path(value: Any) -> bool:
 
 
 def _boolean(value: Any) -> bool:
-    """A ``bool``, or NumPy's (told by its type's module and name, so that numpy is not imported)."""
+    """A ``bool``, or NumPy's: a ``numpy.bool_`` or an array of no dimension that holds one (told by its type's
+    module, its ``dtype`` and its ``shape``, so that numpy is not imported)."""
     kind = type(value)
-    return kind is bool or (kind.__module__ == 'numpy' and kind.__name__ in ('bool', 'bool_'))
+    if kind is bool:
+        return True
+    if not kind.__module__.startswith('numpy'):
+        return False
+    return getattr(getattr(value, 'dtype', None), 'kind', None) == 'b' and getattr(value, 'shape', None) == ()
 
 
 def _no_boolean(name: str, value: Any, error: type[Exception] = ValueError) -> Any:
@@ -406,6 +418,67 @@ def _no_booleans(name: str, value: Any, error: type[Exception] = ValueError) -> 
     if isinstance(value, (list, tuple)):
         for item in value:
             _no_booleans(name, item, error)
+
+
+_TEXT = (str, bytes, bytearray)
+
+
+def _no_text(name: str, value: Any) -> None:
+    """``ValueError`` when ``value``, or an item of it at any depth (a list or a tuple), is text: a coordinate written
+    as text is no number, as the command line reads a design, though ``float`` and numpy read ``' 12 '`` and
+    ``'１２'``."""
+    if isinstance(value, _TEXT):
+        raise ValueError(f'{name} takes numbers, not text ({value!r})')
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _no_text(name, item)
+
+
+def _double(name: str, value: Any) -> float:
+    """``float(value)``; a number no double holds (an integer past 1.8e308, which ``float`` refuses with
+    ``OverflowError``) is a ``ValueError`` naming ``name``."""
+    try:
+        return float(value)
+    except OverflowError:
+        raise ValueError(f'{name} holds a number too large for a double') from None
+
+
+def _held(name: str, value: Any) -> Any:
+    """``value``, or ``_double``'s ``ValueError`` when it is an integer or a fraction that no double holds."""
+    if isinstance(value, numbers.Rational) and not _boolean(value):
+        _double(name, value)
+    return value
+
+
+def _coordinate(name: str, value: Any) -> float:
+    """A coordinate given as an argument (``xyz_mm``, ``place_on_ernie``'s points), as a float: a boolean is a
+    ``TypeError`` (S7); text (``_no_text``) and a number no double holds (``_double``) are a ``ValueError``."""
+    _no_boolean(name, value, TypeError)
+    _no_text(name, value)
+    return _double(name, value)
+
+
+def _landmark(mark: str, value: Any, scale: float) -> list[float]:
+    """The landmark ``mark`` in millimetres: exactly three finite numbers in the unit of ``scale``, else a
+    ``ValueError`` naming it; a boolean among them is a ``TypeError``, as among the points (S7)."""
+    refused = ValueError(f'landmarks: {mark} must be three finite numbers')
+    if isinstance(value, (*_TEXT, Mapping)) or not isinstance(value, Iterable):
+        raise refused
+    try:
+        items = list(value)  # a 0-d array is iterable by its class, not by its shape
+    except TypeError:
+        raise refused from None
+    for item in items:
+        _no_boolean('landmarks', item, TypeError)
+    if len(items) != 3 or any(isinstance(item, _TEXT) or getattr(item, 'ndim', 0) for item in items):
+        raise refused
+    try:
+        point = [float(item) * scale for item in items]
+    except (TypeError, ValueError, OverflowError):
+        raise refused from None
+    if not all(math.isfinite(number) for number in point):
+        raise refused
+    return point
 
 
 def _install(package: str) -> str:
@@ -487,11 +560,12 @@ def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: A
                     head_id: Optional[str] = None, robustness: Any = None, min_spacing_mm: Any = None,
                     extension_metrics: Any = None) -> dict:
     """The request ``eeglayoutlab evaluate`` sends its worker (``normalize_design_request`` of the command line's
-    request), as the worker reads it."""
+    request), as the worker reads it. A boolean given for a number is refused (S7; NumPy's too, which the JSON writer
+    would not take), and so is a coordinate given as text, in a design's mapping or file as the command line refuses
+    them (``ValueError``)."""
     from .schemas import jsjson
 
-    from_file = _is_path(design)
-    if from_file:
+    if _is_path(design):
         design = _read_json(design)
     if design is not None:
         if not isinstance(design, Mapping):
@@ -500,19 +574,21 @@ def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: A
             raise TypeError('give either design or xyz_mm and region_indices')
         # Only the scientific members: names and source metadata annotate a run, never its request.
         points, labels, design_name = design.get('xyz_mm'), design.get('region_indices'), design.get('name')
-        if not from_file:  # a file is read as the command line reads it
-            _no_booleans('xyz_mm', points)
-            _no_booleans('region_indices', labels)
+        _no_booleans('xyz_mm', points)
+        _no_booleans('region_indices', labels)
+        _no_text('xyz_mm', points)
         scientific = {'schema': design.get('schema'), 'coordinate_system': design.get('coordinate_system'),
                       'unit': design.get('unit')}
     else:
         if xyz_mm is None:
             raise TypeError('evaluate_design needs a design or xyz_mm')
-        points = [[float(_no_boolean('xyz_mm', value, TypeError)) for value in point] for point in xyz_mm]
+        points = [[_coordinate('xyz_mm', value) for value in point] for point in xyz_mm]
         labels = ([0] * len(points) if region_indices is None
                   else [operator.index(_no_boolean('region_indices', value, TypeError)) for value in region_indices])
         design_name = None
         scientific = {'schema': _DESIGN_SCHEMA, 'coordinate_system': 'ernie_native_mm', 'unit': 'mm'}
+    for option, value in (('radius_mm', radius_mm), ('seed', seed), ('min_spacing_mm', min_spacing_mm)):
+        _no_boolean(option, value)
     if name is not None:
         design_name = name
     # A name keeps its first 100 UTF-16 units; any other value is the default name.
@@ -553,8 +629,12 @@ def _search_request(*, region_count: Any, radius_mm: Any, mode: Any, mask_codes:
                     seed_index: Any = None, head_id: Any = None, design_head_ids: Any = None) -> dict:
     """The request ``eeglayoutlab search`` computes (``submitted_request``: the canonical form, preset masks in
     catalog order), as the worker reads it. ``seed_index`` ``False`` would be the default seed 0, so a boolean is
-    refused here; the search's validation refuses one in every other member."""
-    _no_boolean('seed_index', seed_index)
+    refused here, in the numbers beside it too (NumPy's, which the JSON writer would not take); the search's
+    validation refuses one in every other member."""
+    for option, value in (('region_count', region_count), ('radius_mm', radius_mm),
+                          ('electrode_count', electrode_count), ('min_spacing_mm', min_spacing_mm),
+                          ('seed_index', seed_index)):
+        _no_boolean(option, value)
     request: dict[str, Any] = {'region_count': region_count, 'radius_mm': radius_mm, 'mode': mode}
     codes = None if mask_codes is None else list(mask_codes)
     if codes is not None and (mode == 'preset' or codes):  # a free mode's empty list is no member
@@ -693,10 +773,14 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     is not installed (``MissingDataPackage``). A layout another head cannot carry raises ``MappedLayoutRefusal`` (a
     ``ValueError`` with ``geometry``). A noise-model or metric plugin that is not installed, not enabled, duplicated,
     refused, outside its declared bounds or given invalid options is refused before anything is computed
-    (``PluginSelectionError``, a ``ValueError`` with ``reason``); one that fails while it computes raises
-    ``PluginRunError`` (a ``ValueError`` with ``reason``; a metric's outputs that are not its declared ones, finite or
-    ``None``, ``invalid_outputs``). A boolean in ``xyz_mm`` or ``region_indices`` is a ``TypeError``, in a
-    ``design`` mapping's a ``ValueError``."""
+    (``PluginSelectionError``, a ``ValueError`` with ``reason``), and so is a request outside the bounds of every
+    plugin, before any is looked up, as the command line refuses it (``bounds``, its ``detail`` ``action``,
+    ``conductivity_scenario``, ``head_id``, ``robustness``, ``data_prior`` or, for more than 8 metrics,
+    ``extension_metrics``); one that fails while it computes raises ``PluginRunError`` (a ``ValueError`` with
+    ``reason``; a metric's outputs that are not its declared ones, finite or ``None``, ``invalid_outputs``). A boolean
+    in ``xyz_mm`` or ``region_indices`` is a ``TypeError``, in a ``design``'s (a mapping or a file) a ``ValueError``;
+    a coordinate given as text is a ``ValueError`` in either, and so is a ``head_id`` that is no head's id (blank
+    included)."""
     root = _root(root)
     report = _reporter(progress)
     computing = _prepare('design_evaluation', _THREADS['evaluate'])
@@ -710,8 +794,11 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     if design_evaluation.is_plugin(request.get('noise_model')) or 'extension_metrics' in request:
         # The shape and the bounds of a plugin request first; its options are the selection's to check, with the
         # reason ``options`` (``_plugin_options_aside``).
-        design_evaluation.validate_request(_plugin_options_aside(request)[0])
+        shaped = _plugin_options_aside(request)[0]
+        _refuse_outside_plugin_bounds(shaped)
+        design_evaluation.validate_request(shaped)
         request, plugins = _plugin_selection(request)
+    _check_head_id('head_id', request.get('head_id'))
     design_evaluation.validate_request(request)
     files = _data_files(root)
     _refuse_missing_base(files)
@@ -723,6 +810,56 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
 
 
 _PLUGIN_ROLE = 'api'
+# The role the command line names in its refusal of a request outside the bounds of every plugin (``cli.run``,
+# ``_normalized``): that refusal is the same here, attributes and message.
+_BOUNDS_ROLE = 'evaluation'
+
+
+def _refuse_outside_plugin_bounds(request: dict) -> None:
+    """Raises ``PluginSelectionError`` ``bounds`` when ``request`` (``_plugin_options_aside``'s) selects plugins
+    outside the bounds of every plugin, as the command line refuses it (``cli.run._normalized``), before any plugin is
+    looked up: another action, a conductivity scenario, another head, robustness or a data prior (the detail is
+    ``action`` or the first of these members in ``PLUGIN_EXCLUDED``'s order), or more than ``PLUGIN_METRICS_LIMIT``
+    metrics (``extension_metrics``), naming the first plugin the request selects in key order. The shape of each
+    plugin's selection is checked first (``ValueError``), as the command line checks it; the number of metrics is not
+    part of that shape here."""
+    from .workflows import design_evaluation
+
+    model, metrics = request.get('noise_model'), request.get('extension_metrics')
+    keys = []
+    if design_evaluation.is_plugin(model):
+        design_evaluation.plugin_noise(model)
+        keys.append(f"noise_models:{model['id']}")
+    if isinstance(metrics, list) and metrics:
+        for item in metrics:
+            design_evaluation.plugin_metrics({'extension_metrics': [item]})
+        keys += [f"metrics:{item['id']}" for item in metrics]
+    if not keys:
+        return
+    if request.get('action') != 'evaluate':
+        detail = 'action'
+    else:
+        detail = next((name for name in design_evaluation.PLUGIN_EXCLUDED if name in request), None)
+        if detail is None and isinstance(metrics, list) and len(metrics) > design_evaluation.PLUGIN_METRICS_LIMIT:
+            detail = 'extension_metrics'
+    if detail is not None:
+        from .jobs.extensions import PluginSelectionError
+
+        raise PluginSelectionError('bounds', sorted(keys)[0], _BOUNDS_ROLE, detail)
+
+
+def _check_head_id(name: str, head: Any) -> None:
+    """A head's id as the use case checks it (``forward.head_package.check_head_id``: a short lower-case identifier),
+    refused here with a ``ValueError`` before the head is looked up: the class the use case raises is not public. An
+    empty or blank id names no head, never Ernie."""
+    if head is None:
+        return
+    from .forward.head_package import HeadPackageError, check_head_id
+
+    try:
+        check_head_id(head)
+    except HeadPackageError:
+        raise ValueError(f'{name} names a head by its id, a short lowercase identifier, not {head!r}') from None
 
 
 def _plugin_selection(request: dict) -> tuple[dict, Any]:
@@ -798,7 +935,8 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
     - ``root`` and ``progress``: see the module.
 
     Refuses before computing: a root that holds another copy of the code, and a request the search's validation
-    refuses (``ValueError``; a boolean ``seed_index`` too); one the root's capacity table proves impossible
+    refuses (``ValueError``; a boolean ``seed_index`` too, and a ``head_id`` or one of ``design_head_ids`` that is no
+    head's id, blank included); one the root's capacity table proves impossible
     (``CapacityRefusal``, with its ``reason``, as the command line); a root without the forward bank (``base``) and a
     head whose package is not installed (``MissingDataPackage``). A head that cannot hold the request's regions
     raises ``HeadSearchRefusal`` (a ``ValueError`` whose ``event`` holds the code and the counts)."""
@@ -815,6 +953,9 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
                               objective_mode=objective_mode, noise_model=noise_model, data_prior=data_prior,
                               min_spacing_mm=min_spacing_mm, seed_index=seed_index, head_id=head_id,
                               design_head_ids=design_head_ids)
+    _check_head_id('head_id', request.get('head_id'))
+    for head in request.get('design_head_ids') or ():
+        _check_head_id('design_head_ids', head)
     limit = check_time_limit(time_limit_seconds)
     # The worker's validation, before anything is loaded.
     if worker == 'run_shared_radius_compute':
@@ -909,7 +1050,7 @@ def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Option
     paths = [os.fspath(files)] if _is_path(files) else [os.fspath(path) for path in files]
     if not paths:
         raise ValueError('read_coordinates needs at least one file')
-    if region_count is not None and (isinstance(region_count, bool) or region_count not in (1, 2, 3, 4, 6)):
+    if region_count is not None and (_boolean(region_count) or region_count not in (1, 2, 3, 4, 6)):
         raise ValueError('region_count must be 1, 2, 3, 4 or 6')
     if region_count is not None:
         region_count = int(region_count)
@@ -927,10 +1068,8 @@ def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Option
         return _as_written(design_from_points(points, decoded, extension, name=name, region_count=region_count,
                                               root=root))
 
-    def read(path: str) -> dict[str, str]:
-        return {'name': os.path.basename(path), 'text': Path(path).read_text(encoding='utf-8')}
-
-    return _as_written(read_layout(paths, read, name=name, region_count=region_count, unit=unit, root=root))
+    # Each file is read as the command line reads it: the 64 KiB limit counted in its bytes, one BOM removed.
+    return _as_written(read_layout(paths, name=name, region_count=region_count, unit=unit, root=root))
 
 
 def place_on_ernie(xyz: Sequence[Sequence[float]], landmarks: Mapping[str, Sequence[float]], *, unit: str = 'mm',
@@ -944,8 +1083,9 @@ def place_on_ernie(xyz: Sequence[Sequence[float]], landmarks: Mapping[str, Seque
     (``conversion`` is ``None``); others are registered onto the scalp (landmark alignment refined by an isotropic
     similarity fit) and projected onto it. ``names`` (``None``: ``E1``, ``E2``, ...) name a point in a refusal;
     ``coordinate_system`` and ``landmark_source`` (``'file'`` or ``'coordsystem'``) are recorded in ``conversion``.
-    Refuses a registration that leaves a point more than the limit from the scalp or scales outside 0.5 to 2
-    (``ValueError``)."""
+    Refuses a landmark that is not three finite numbers, a coordinate given as text or too large for a double, and a
+    registration that leaves a point more than the limit from the scalp or scales outside 0.5 to 2 (``ValueError``);
+    a boolean among the points or the landmarks is a ``TypeError``."""
     from .adapters.model_data import verified_surface
     from .core.geometry.registration import UNIT_MM
     from .workflows import coordinates
@@ -956,12 +1096,11 @@ def place_on_ernie(xyz: Sequence[Sequence[float]], landmarks: Mapping[str, Seque
     if landmark_source not in ('file', 'coordsystem'):
         raise ValueError("landmark_source must be 'file' or 'coordsystem'")
     scale = UNIT_MM[unit]
-    points = [[float(_no_boolean('xyz', value, TypeError)) * scale for value in point] for point in xyz]
+    points = [[_coordinate('xyz', value) * scale for value in point] for point in xyz]
     missing = [mark for mark in ('NAS', 'LPA', 'RPA') if mark not in landmarks]
     if missing:
         raise ValueError(f"landmarks needs NAS, LPA and RPA; missing {', '.join(missing)}")
-    marks = {mark: [float(_no_boolean('landmarks', value, TypeError)) * scale for value in landmarks[mark]]
-             for mark in ('NAS', 'LPA', 'RPA')}
+    marks = {mark: _landmark(mark, landmarks[mark], scale) for mark in ('NAS', 'LPA', 'RPA')}
     labels = [f'E{i + 1}' for i in range(len(points))] if names is None else [str(label) for label in names]
     if len(labels) != len(points):
         raise ValueError('names must name every point')
@@ -985,7 +1124,8 @@ def export_coordinates(layout: Any, format: Optional[str] = None, *, labels: Opt
     - ``'svg'``: ``layout.svg``, a figure of the layout on the template head, with electrode names when ``labels``
       is true (``None``: when the electrodes are far enough apart to read them).
 
-    Refuses a layout or format the exports refuse (``ValueError``).
+    Refuses a layout or format the exports refuse (``ValueError``): a mapping or a file that names a ``schema`` other
+    than a design's or a run's of a version read is no search result, which has no ``schema``.
 
     ``writer`` (plan 0006, slice 10), instead of ``format`` and ``labels``: the files the coordinate-format plugin of
     that name writes for the layout's design (``eeglayoutlab export --writer``), loaded and run in this process as
@@ -999,8 +1139,9 @@ def export_coordinates(layout: Any, format: Optional[str] = None, *, labels: Opt
     if writer is None and writer_options is not None:
         raise ValueError('writer_options needs writer')
     raw = _read_json(layout) if _is_path(layout) else layout
-    if (isinstance(raw, Mapping) and not _run_version(raw) and 'status' in raw and 'request' in raw
-            and 'layout' in raw):
+    # A search result is exported as its run; one that names a schema is not a search result (an unknown version of
+    # a run is refused, as the command line refuses its file).
+    if isinstance(raw, Mapping) and 'schema' not in raw and 'status' in raw and 'request' in raw and 'layout' in raw:
         raw = {'schema': RUN_SCHEMAS[-1], 'service': 'radius-search', 'request': raw['request'], 'result': raw}
     if isinstance(raw, Mapping):
         raw = dict(raw)
@@ -1057,6 +1198,10 @@ def _format_plugin(name: Any, given: Any, half: str) -> tuple[Any, dict, dict]:
 
 # --- Recorded EEG and priors ---------------------------------------------------------------------------------------
 
+_BAND = 'band_hz must be two numbers'
+_EPOCH = 'epoch_s must be 0.5 to 10 seconds'
+
+
 def summarize_recording(path: PathLike, *, band_hz: Sequence[float] = (1, 40), epoch_s: float = 2,
                         label: Optional[str] = None, root: Optional[PathLike] = None,
                         progress: Progress = None) -> dict[str, Any]:
@@ -1070,16 +1215,22 @@ def summarize_recording(path: PathLike, *, band_hz: Sequence[float] = (1, 40), e
 
     root = _root(root)
     report = _reporter(progress)
+    given = list(band_hz)
+    # A boolean is no number (plan 0007, S7); the command line's options never give one. NumPy's are refused before
+    # the request is written, which would not take them.
+    if any(_boolean(b) for b in given):
+        raise ValueError(_BAND)
+    if _boolean(epoch_s):
+        raise ValueError(_EPOCH)
     request = _as_written({'action': 'summary', 'path': nodepath.resolve(os.fspath(path)),
-                               'band_hz': list(band_hz), 'epoch_s': epoch_s, 'label': label})
+                           'band_hz': given, 'epoch_s': epoch_s, 'label': label})
     # The worker's checks (workers/eeg_data.py).
     band, epoch, label = request['band_hz'], request['epoch_s'], request['label']
-    # A boolean is no number (plan 0007, S7); the command line's options never give one.
     if (not isinstance(band, list) or len(band) != 2
             or not all(isinstance(b, (int, float)) and not isinstance(b, bool) for b in band)):
-        raise ValueError('band_hz must be two numbers')
+        raise ValueError(_BAND)
     if isinstance(epoch, bool) or not isinstance(epoch, (int, float)) or not .5 <= epoch <= 10:
-        raise ValueError('epoch_s must be 0.5 to 10 seconds')
+        raise ValueError(_EPOCH)
     if label is not None and (not isinstance(label, str) or len(label) > 200):
         raise ValueError('label must be text of at most 200 characters')
     computing = _prepare('eeg_data', _THREADS['summary'])
@@ -1163,26 +1314,32 @@ def project_fmri_peaks(peaks: Any, *, rho: Optional[float] = 0.25, length_mm: An
     ``peaks`` is a sequence of mappings ``{mni_mm: [x, y, z], stat, fwhm_mm}`` (``stat`` 5 and ``fwhm_mm`` 20 when
     left out), the text of a peak table (CSV, TSV, JSON or whitespace-separated), or a ``pathlib.Path`` of one.
     ``rho`` and ``length_mm`` are the prior's noise correlation (default 0.25 at 20 mm), ``baseline_floor`` the gain
-    floor of regions without activation (default 0.2), ``title`` the summary's title. Refuses peaks the format
-    refuses (``ValueError``), mappings too: coordinates and ``stat`` finite, ``fwhm_mm`` above 1 and at most 120 mm
-    (plan 0007, slice 6: a kernel of 0 divided by zero)."""
-    import math
-
+    floor of regions without activation, a number from 0 to 1 (default 0.2), ``title`` the summary's title. Refuses
+    peaks the format refuses (``ValueError``), mappings too: coordinates and ``stat`` finite, ``fwhm_mm`` above 1 and
+    at most 120 mm (plan 0007, slice 6: a kernel of 0 divided by zero); peaks that are not mappings (bytes, a single
+    mapping, a sequence holding anything else); and a ``baseline_floor`` that is not a finite number from 0 to 1."""
     from .adapters.formats.fmri_peaks import normalized_peaks, parse_fmri_peak_table
     from .workflows import fmri_prior
 
     root = _root(root)
-    _no_boolean('baseline_floor', baseline_floor)
+    floor = _baseline_floor(baseline_floor)
+    _held('rho', rho)
     if isinstance(peaks, os.PathLike):
         peaks = Path(peaks).read_text(encoding='utf-8')
     if isinstance(peaks, str):
         peaks = parse_fmri_peak_table(peaks)  # a table's text is read as the web app reads it
-    elif isinstance(peaks, Sequence):
-        for peak in peaks:
-            if isinstance(peak, Mapping):
-                _no_booleans('mni_mm', peak.get('mni_mm'))
-                _no_boolean('stat', peak.get('stat'))
-                _no_boolean('fwhm_mm', peak.get('fwhm_mm'))
+    else:
+        if isinstance(peaks, (bytes, bytearray, memoryview, Mapping)) or not isinstance(peaks, Iterable):
+            raise ValueError('peaks are a sequence of mappings {mni_mm, stat, fwhm_mm}, the text of a peak table or '
+                             f'a pathlib.Path of one, not {type(peaks).__name__}')
+        peaks = list(peaks)
+        for index, peak in enumerate(peaks):
+            if not isinstance(peak, Mapping):
+                raise ValueError(f'peak {index + 1} is not a mapping {{mni_mm, stat, fwhm_mm}} '
+                                 f'({type(peak).__name__})')
+            _no_booleans('mni_mm', peak.get('mni_mm'))
+            _no_boolean('stat', peak.get('stat'))
+            _no_boolean('fwhm_mm', peak.get('fwhm_mm'))
         for index, peak in enumerate(normalized_peaks(peaks)):
             for member, values in (('mni_mm', peak['mni_mm']), ('stat', (peak['stat'],)),
                                    ('fwhm_mm', (peak['fwhm_mm'],))):
@@ -1191,7 +1348,23 @@ def project_fmri_peaks(peaks: Any, *, rho: Optional[float] = 0.25, length_mm: An
                     raise ValueError(f'peak {index + 1}: {member} is {_shown_numbers(values)}; mni_mm and stat must be '
                                      'finite and fwhm_mm above 1 and at most 120 mm, as in a peak table')
     return _as_written(fmri_prior.project_mni_peaks_to_data_prior(
-        peaks, rho=rho, length_mm=length_mm, baseline_floor=baseline_floor, title=title, root=root))
+        peaks, rho=rho, length_mm=length_mm, baseline_floor=floor, title=title, root=root))
+
+
+def _baseline_floor(value: Any) -> Optional[float]:
+    """``project_fmri_peaks``' ``baseline_floor``: ``None`` (the default, 0.2), or a finite real number from 0 to 1,
+    as a float. Anything else is a ``ValueError``: a boolean (S7), text, NaN, an infinity, a number outside 0 to 1
+    (below 0 the active region would get the lowest gain, and NaN or an infinity would give every region the gains'
+    lower limit). At 0 a region without activation keeps no gain of its own: the gains' lower limit, 0.1, holds it."""
+    if value is None:
+        return None
+    _no_boolean('baseline_floor', value)
+    if not isinstance(value, numbers.Real):
+        raise ValueError(f'baseline_floor is a number from 0 to 1, not {type(value).__name__}')
+    floor = _double('baseline_floor', value)
+    if not 0.0 <= floor <= 1.0:
+        raise ValueError(f'baseline_floor is a number from 0 to 1, not {floor!r}')
+    return floor
 
 
 def project_fmri_volume(volume: Union[PathLike, bytes, bytearray, memoryview], *,
@@ -1208,6 +1381,7 @@ def project_fmri_volume(volume: Union[PathLike, bytes, bytearray, memoryview], *
 
     root = _root(root)
     _no_boolean('stat_threshold', stat_threshold)
+    _held('rho', rho)
     data = Path(volume).read_bytes() if _is_path(volume) else volume
     return _as_written(fmri_prior.nifti_volume_to_data_prior(
         decompress_gzip_if_needed(data), stat_threshold=stat_threshold, rho=rho, length_mm=length_mm, title=title,
@@ -1217,20 +1391,26 @@ def project_fmri_volume(volume: Union[PathLike, bytes, bytearray, memoryview], *
 # --- Comparisons ---------------------------------------------------------------------------------------------------
 
 def _run_of(value: Any, label: str) -> dict[str, Any]:
-    """A command-line run of a result of ``evaluate_design`` or ``search_layout``: the request the command line
-    records (a free-mode search's empty ``mask_codes`` left out) and the result; a run itself as it is."""
+    """A command-line run of a result of ``evaluate_design`` (``schema`` a version of ``design-evaluation`` that is
+    read) or ``search_layout`` (no ``schema``): the request the command line records (a free-mode search's empty
+    ``mask_codes`` left out) and the result; a run itself as it is. A mapping that names another ``schema`` (an
+    unknown version of a run or a result) is refused, as the command line refuses its file."""
     from .core.pareto import RUN_SCHEMAS
+    from .jobs.design_result import RESULT_SCHEMAS
 
     if _run_version(value):
         return dict(value)
     if isinstance(value, Mapping) and isinstance(value.get('request'), Mapping):
-        if str(value.get('schema', '')).startswith('design-evaluation/'):
+        schema = value.get('schema')
+        if isinstance(schema, str) and schema in RESULT_SCHEMAS:
             return {'schema': RUN_SCHEMAS[-1], 'service': 'design-evaluation', 'request': dict(value['request']),
                     'result': dict(value)}
-        if 'status' in value:
+        if 'schema' not in value and 'status' in value:
             request = {key: item for key, item in value['request'].items() if not (key == 'mask_codes' and not item)}
             return {'schema': RUN_SCHEMAS[-1], 'service': 'radius-search', 'request': request, 'result': dict(value)}
-    raise ValueError(f'{label} is not a result of evaluate_design or search_layout')
+    named = f' (its schema is {value["schema"]!r})' if isinstance(value, Mapping) and 'schema' in value else ''
+    raise ValueError(f'{label} is not a result of evaluate_design or search_layout, nor a run of a version read'
+                     f'{named}')
 
 
 def rank_results(results: Sequence[Any], *, labels: Optional[Sequence[str]] = None,
@@ -1242,7 +1422,8 @@ def rank_results(results: Sequence[Any], *, labels: Optional[Sequence[str]] = No
     (completed), runs of the command line, or paths of run files, all of one noise model, data prior, conductivity
     scenario and head. ``labels`` name them in the report (``file``; ``None``: ``result 1``, ``result 2``, ...,
     a file its path). ``objectives``: the objective ids, a sequence or a comma-separated text (``None``: the
-    default set). Refuses results of several conditions and unknown objectives (``ValueError``)."""
+    default set). Refuses results of several conditions, unknown objectives, a result or run of a version not read
+    and a run of another shape than a result's (``ValueError``, as the command line refuses its file)."""
     from .core.pareto import pareto_cli_report
     from .schemas import jsjson
 
@@ -1260,12 +1441,18 @@ def rank_results(results: Sequence[Any], *, labels: Optional[Sequence[str]] = No
     if len(runs) < 2:
         raise ValueError('rank_results needs at least two results')
     chosen = objectives if objectives is None or isinstance(objectives, str) else ','.join(objectives)
-    return _as_written(pareto_cli_report(runs, chosen))
+    try:
+        report = pareto_cli_report(runs, chosen)
+    except (KeyError, IndexError, TypeError, AttributeError) as error:
+        # A run of another shape than a result's: an input refused, as ``eeglayoutlab pareto`` refuses it.
+        raise ValueError(str(error)) from error
+    return _as_written(report)
 
 
-def _js_number(value: Any) -> Any:
-    """A number as the command line passes an option (``Number(text)``, a float)."""
-    return float(value) if isinstance(value, int) and not isinstance(value, bool) else value
+def _js_number(name: str, value: Any) -> Any:
+    """A number as the command line passes an option (``Number(text)``, a float); an integer no double holds is a
+    ``ValueError`` naming ``name`` (``_double``)."""
+    return _double(name, value) if isinstance(value, int) and not isinstance(value, bool) else value
 
 
 def select_channels(training: Any, *, test: Any = None, prior: Any = None, counts: Optional[Sequence[int]] = None,
@@ -1282,14 +1469,16 @@ def select_channels(training: Any, *, test: Any = None, prior: Any = None, count
 
     if _is_path(prior):
         prior = _read_json(prior)
+        if not isinstance(prior, dict):  # no JSON object is no prior, ``null`` too, as on the command line
+            raise ValueError('不是eeg-data-prior/1数据先验文件')
     elif prior is not None:
         prior = jsjson.parse(jsjson.stringify(prior))
     report = channel_subsets(
         training=_summaries(training, jsjson.parse),
         test=_summaries(test, jsjson.parse) if test is not None else [],
         prior=prior,
-        counts=None if counts is None else [_js_number(count) for count in counts],
-        draws=_js_number(draws),
-        seed=_js_number(seed),
+        counts=None if counts is None else [_js_number('counts', count) for count in counts],
+        draws=_js_number('draws', draws),
+        seed=_js_number('seed', seed),
     )
     return _as_written(report)

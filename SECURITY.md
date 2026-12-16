@@ -10,8 +10,8 @@ Full details of the local access boundary, workspace file permissions (`0700` / 
 
 | Version | Supported |
 | --- | --- |
-| `0.5.x` | Yes |
-| `< 0.5.0` | No (upgrade to `0.5.x`; legacy hosted Node deployments stay pinned at `node-host-freeze`, whose Node host left the repository in 0.4.0) |
+| `1.0.x` | Yes |
+| `< 1.0.0` | No (upgrade to `1.0.x`; legacy hosted Node deployments stay pinned at `node-host-freeze`, whose Node host left the repository in 0.4.0) |
 
 ## Reporting a Vulnerability
 

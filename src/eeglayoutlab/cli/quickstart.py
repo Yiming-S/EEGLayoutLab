@@ -32,6 +32,7 @@ import tempfile
 from typing import Any, Optional
 
 from ..adapters import resources
+from ..data import catalog
 from ..data import cli as data_cli
 from ..data import index as data_index
 from ..jobs import nodepath
@@ -133,10 +134,12 @@ def inspect_data_readiness(root: str, data_dir: Optional[str] = None) -> DataRea
           if entry.is_dir() and (entry / 'table.json').is_file()),
         *(head_id for head_id in where.heads()
           if os.path.isfile(where.path(f'results/v2/heads/{head_id}/table.json')))}))
+    # A scenario's table is in the root when its package's marker is there (``data_packages.marker``: the pointer
+    # ``<scenario>/current.json``), as an evaluation finds it (D6), else in the store.
     scen_dir = Path(nodepath.join(root, 'results/v2/scalp_node_table_scenarios'))
     scenarios = tuple(sorted({
         *(entry.name for entry in (scen_dir.iterdir() if scen_dir.is_dir() else ())
-          if entry.is_dir() and (entry / 'table.json').is_file()),
+          if catalog.SCENARIO.fullmatch(entry.name) and where.in_root(catalog.scenario_name(entry.name))),
         *(name[len('scalp-node-table-'):] for name in where.worker_packages() if name.startswith('scalp-node-table-'))}))
     return DataReadiness(
         base_ready=base_ready,
@@ -633,6 +636,10 @@ def run_doctor(args: argparse.Namespace) -> int:
                     rc = run_smoke_examples(root, include_cross_head=False, python=getattr(args, 'python', None))
             else:
                 rc = run_smoke_examples(root, include_cross_head=False, python=getattr(args, 'python', None))
+            if rc == 130:  # Ctrl+C: the step said ``interrupted`` (into the buffer for --json); doctor ends with it
+                if json_mode:
+                    print('interrupted', file=sys.stderr, flush=True)
+                return 130
             if rc != 0:
                 smoke_status = 'failed'
                 failures += 1

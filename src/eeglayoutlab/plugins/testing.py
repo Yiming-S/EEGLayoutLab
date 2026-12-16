@@ -84,7 +84,8 @@ be built, or a reversed or repeated call that raises or gives what the host refu
 
 **Bytes.** A covariance is compared as its float64 bytes, a metric's outputs as float64 bytes in the declared order,
 points as their names, unit, frame, float64 coordinates and landmarks and int64 regions, files as their names and
-UTF-8 texts; ``describe()`` is checked and not compared (its times and diagnostics). A round trip holds when every
+UTF-8 texts, the number of points or files first and each part's length before it, so that one file is never taken
+for two; ``describe()`` is checked and not compared (its times and diagnostics). A round trip holds when every
 name written is read back, in order, and each coordinate (in millimetres) within ``0.01`` mm of the design's; in a
 head frame, each distance between two points within ``0.02`` mm.
 
@@ -602,20 +603,33 @@ def _float_bytes(values: Sequence[Optional[float]]) -> bytes:
     return b''.join(b'\xff' * 8 if value is None else struct.pack('<d', value) for value in values)
 
 
+def _counted(count: int, parts: Sequence[bytes]) -> bytes:
+    """``count`` (8 bytes, little-endian), then each part with its length before it, as ``_Values.digest`` keeps its
+    parts apart: whatever bytes the parts hold, two different sequences never give the same bytes."""
+    out = [count.to_bytes(8, 'little')]
+    for part in parts:
+        out += [len(part).to_bytes(8, 'little'), part]
+    return b''.join(out)
+
+
 def _points_bytes(points: Mapping[str, Any]) -> bytes:
+    """The number of points, then each name, the unit, the frame, the coordinates, the landmarks (in a head frame) and
+    the regions (none when the points carry none), each with its length before it (``_counted``)."""
     import numpy as np
 
-    parts = ['\x00'.join(points['names']).encode('utf-8'), points['unit'].encode(), points['frame'].encode(),
-             np.asarray(points['xyz'], dtype='<f8').tobytes()]
+    parts = [name.encode('utf-8') for name in points['names']]
+    parts += [points['unit'].encode(), points['frame'].encode(), np.asarray(points['xyz'], dtype='<f8').tobytes()]
     for mark in ('NAS', 'LPA', 'RPA'):
         if points['landmarks'] is not None:
             parts.append(np.asarray(points['landmarks'][mark], dtype='<f8').tobytes())
     parts.append(b'' if points['regions'] is None else np.asarray(points['regions'], dtype='<i8').tobytes())
-    return b'\x01'.join(parts)
+    return _counted(len(points['names']), parts)
 
 
 def _files_bytes(files: Sequence[Mapping[str, str]]) -> bytes:
-    return b'\x01'.join(f'{file["name"]}\x00{file["text"]}'.encode('utf-8', 'surrogatepass') for file in files)
+    """The number of files, then each file's name and UTF-8 text, each with its length before it (``_counted``)."""
+    return _counted(len(files), [part.encode('utf-8', 'surrogatepass') for file in files
+                                 for part in (file['name'], file['text'])])
 
 
 class _Values:
@@ -1640,9 +1654,12 @@ def check_distribution(distribution: str, group: Optional[str] = None, name: Opt
     (``python -m eeglayoutlab.plugins.testing``, importing the ``eeglayoutlab`` this process imported, the module's
     "Fresh processes"), within ``_DISTRIBUTION_SECONDS``, so that the plugin is loaded there as the host loads it,
     whatever this process has imported (a plugin's own tests import its classes), and the audit hook is added there,
-    not here."""
+    not here. ``group`` and ``name`` are given together or not at all, as the process takes ``GROUP NAME``: half of
+    them is a ``TypeError``, before anything runs."""
     import tempfile
 
+    if (group is None) != (name is None):
+        raise TypeError('give group and name together, or neither')
     arguments = [distribution] + ([group, name] if group is not None else [])
     with tempfile.TemporaryFile() as answer:
         status, _, errors = _process(
@@ -1686,11 +1703,23 @@ def _parser() -> Any:
     return parser
 
 
+def _open_descriptor(descriptor: int) -> bool:
+    """Whether ``descriptor`` is a file descriptor open in this process."""
+    if descriptor < 0:
+        return False
+    try:
+        os.fstat(descriptor)
+    except (OSError, OverflowError, ValueError):  # not open, or no C int (review of 1.0's whole-surface round)
+        return False
+    return True
+
+
 def _main(argv: Optional[Sequence[str]] = None) -> int:
     """``python -m eeglayoutlab.plugins.testing [--answer-fd N] [--seconds S] DISTRIBUTION [GROUP NAME]``: the whole
     kit on the distribution's entries, within ``S`` seconds (the module's "Fresh processes"), reported on standard
     output and, as one JSON line, on the descriptor ``N``; exit 0 when every rule holds and the report said so, 1 when
-    one fails or the kit stopped (its answer's ``error``), 2 for misuse."""
+    one fails or the kit stopped (its answer's ``error``), 2 for misuse (among it a descriptor ``N`` that is not open,
+    refused before anything runs)."""
     import signal
 
     parser = _parser()
@@ -1699,6 +1728,8 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error('give GROUP and NAME together, or neither')
     if args.seconds is not None and not (math.isfinite(args.seconds) and args.seconds > 0):
         parser.error('--seconds is a positive number')
+    if args.answer_fd is not None and not _open_descriptor(args.answer_fd):
+        parser.error('--answer-fd is an open file descriptor')
     budget = None if args.seconds is None else (time.monotonic() + args.seconds - _RESERVE_SECONDS, args.seconds)
     signal.signal(signal.SIGTERM, _terminated)
     if args.answer_fd is not None:

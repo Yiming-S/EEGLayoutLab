@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import os
 import stat
 import subprocess
@@ -326,3 +327,25 @@ def test_release_check_verifies_staged_manifests_against_the_index_and_archives_
     table.unlink()
     with pytest.raises(ValueError, match='Missing manifest file'):
         module.verify_staged_packages(packages, manifests, archives)
+
+
+def test_the_release_needs_the_packages_built_from_ernie_published(tmp_path: Path) -> None:
+    """Plan 0007, slice 7 (Q9): ``base``, ``scalp-node-table`` and ``head-ernie_xh`` need an https URL before the
+    tag; the IXI heads may have none (U20); a URL that is not https fails the check."""
+    module = _release_module()
+    index = json.loads((ROOT / 'data/packages.json').read_text(encoding='utf-8'))
+    (tmp_path / 'data').mkdir()
+
+    def published(urls: dict) -> tuple[list[str], list[str]]:
+        packages = [{**pkg, 'urls': urls.get(pkg['name'], [])} for pkg in index['packages']]
+        (tmp_path / 'data/packages.json').write_text(json.dumps({**index, 'packages': packages}), encoding='utf-8')
+        return module.check_published(tmp_path)
+
+    assert module.PUBLISHED_FOR_RELEASE == ('base', 'scalp-node-table', 'head-ernie_xh')
+    assert published({}) == ([], ['base', 'scalp-node-table', 'head-ernie_xh'])
+    ernie = {name: [f'https://zenodo.org/records/1/files/{name}-1.0.0.json'] for name in module.PUBLISHED_FOR_RELEASE}
+    assert published({**ernie, 'head-ernie_xh': []})[1] == ['head-ernie_xh']
+    assert published(ernie) == (['3 of 15 data packages have a published URL (base, scalp-node-table, head-ernie_xh)'],
+                                [])
+    with pytest.raises(ValueError, match='not https'):
+        published({**ernie, 'head-ixi002': ['file:///tmp/head-ixi002-1.0.0.json']})

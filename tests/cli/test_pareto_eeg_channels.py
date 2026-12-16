@@ -610,6 +610,36 @@ def test_the_pareto_command_departs_from_node_only_with_new_inputs(
     assert [row['values']['electrode_count'] for row in py_report['rows']] == [64, 16, 8, 8]
 
 
+def test_a_run_without_a_member_pareto_reads_is_refused_naming_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T39 (plan 0007, slice 7): a search run without a member a result has is refused (exit 2), its message naming
+    the member, not a ``KeyError``'s bare name."""
+    run = {'schema': 'eeglayoutlab-cli-run/2', 'service': 'radius-search', 'request': {},
+           'result': {'status': 'completed'}}
+    files = _write_runs(tmp_path, {'a': run, 'b': run})
+    out = tmp_path / 'pareto.json'
+    code, _, err = run_python_cli_inproc(['pareto', *files, '--out', str(out)], capsys)
+    assert (code, err) == (2, 'error: a result is missing region_count\n')
+    assert not out.exists()
+
+
+def test_a_prior_file_that_is_no_object_is_refused_before_the_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T39 (plan 0007, slice 7): ``channels --prior`` refuses a file whose content is no JSON object (``null`` too,
+    which is no prior), as it refuses an array, before anything is written (exit 2)."""
+    (tmp_path / 'a.json').write_text(json.dumps(_summary('a', _spd_covariance(11))), encoding='utf-8')
+    out = tmp_path / 'subset.json'
+    for k, content in enumerate(('null', '[]', '0', '"prior"', 'true')):
+        prior = tmp_path / f'prior-{k}.json'
+        prior.write_text(content, encoding='utf-8')
+        code, stdout, err = run_python_cli_inproc(
+            ['channels', str(tmp_path / 'a.json'), '--prior', str(prior), '--out', str(out)], capsys)
+        assert (code, stdout, err) == (2, '', 'error: Not an eeg-data-prior/1 data-prior file\n'), content
+        assert not out.exists()
+
+
 @needs_node
 def test_the_channels_command_writes_the_report_from_summary_files_and_directories(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

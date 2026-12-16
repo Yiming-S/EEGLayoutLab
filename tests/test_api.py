@@ -618,8 +618,8 @@ PLUGIN = {'kind': 'plugin', 'id': 's7.exponential', 'options': {'length_mm': 30}
 @REAL_BANK
 def test_a_plugin_that_cannot_be_used_is_refused_before_anything_is_computed(tmp_path, control_pools):
     """In this interpreter no plugin is installed: a request that selects one is refused (``missing``), as is one
-    outside the plugins' bounds (another head) and a noise model of kind ``plugin`` that is not one, each a
-    ``ValueError`` before anything is computed."""
+    outside the plugins' bounds (another head, robustness: ``bounds``, as the command line refuses it, plan 0007 slice
+    7) and a noise model of kind ``plugin`` that is not one, each a ``ValueError`` before anything is computed."""
     points = {'xyz_mm': SIXTEEN, 'region_indices': [0] * 8 + [1] * 8}
     calls = [('evaluate_design', {**points, 'noise_model': PLUGIN}),
              ('evaluate_design', {**points, 'noise_model': PLUGIN, 'head_id': 'ixi002'}),
@@ -629,11 +629,10 @@ def test_a_plugin_that_cannot_be_used_is_refused_before_anything_is_computed(tmp
     missing, head, shape, robust = out['records']
     assert missing['error']['type'] == 'PluginSelectionError' and 'ValueError' in missing['error']['mro']
     assert '原因 missing' in missing['error']['message'] and '解释器 api' in missing['error']['message']
-    for record in (head, robust):
-        assert record['error']['type'] == 'ValueError'
-        assert record['error']['message'] == ('a noise-model plugin applies to the evaluate action on Ernie alone, '
-                                              'without a conductivity scenario, another head, robustness or a data '
-                                              'prior')
+    for record, member in ((head, 'head_id'), (robust, 'robustness')):
+        assert record['error']['type'] == 'PluginSelectionError' and 'ValueError' in record['error']['mro']
+        assert '原因 bounds' in record['error']['message'] and member in record['error']['message']
+        assert 'noise_models:s7.exponential' in record['error']['message']
     assert shape['error']['type'] == 'ValueError' and 'of kind "plugin" must be' in shape['error']['message']
     for record in out['records']:
         left_alone(record, tmp_path, control_pools)
@@ -646,8 +645,9 @@ METRICS = [{'id': 's8.spread', 'options': {'scale': 2}}]
 @REAL_BANK
 def test_a_metric_that_cannot_be_used_is_refused_before_anything_is_computed(tmp_path, control_pools):
     """Metric plugins (plan 0006, slice 8), in this interpreter, which has none installed: one that is missing is
-    refused (``missing``), as is a metric outside the plugins' bounds (another head, robustness), one selected twice,
-    more than eight, and a selection of another shape, each a ``ValueError`` before anything is computed."""
+    refused (``missing``), as is a metric outside the plugins' bounds (another head, robustness) and more than eight
+    (``bounds``, as the command line refuses them, plan 0007 slice 7), one selected twice and a selection of another
+    shape, each a ``ValueError`` before anything is computed."""
     points = {'xyz_mm': SIXTEEN, 'region_indices': [0] * 8 + [1] * 8}
     calls = [('evaluate_design', {**points, 'extension_metrics': METRICS}),
              ('evaluate_design', {**points, 'extension_metrics': METRICS, 'head_id': 'ixi002'}),
@@ -660,13 +660,14 @@ def test_a_metric_that_cannot_be_used_is_refused_before_anything_is_computed(tmp
     missing, head, robust, twice, many, options, member = out['records']
     assert missing['error']['type'] == 'PluginSelectionError' and 'ValueError' in missing['error']['mro']
     assert '原因 missing' in missing['error']['message'] and 'metrics:s8.spread' in missing['error']['message']
-    for record in (head, robust):
-        assert record['error']['type'] == 'ValueError'
-        assert record['error']['message'] == ('a metric plugin applies to the evaluate action on Ernie alone, without '
-                                              'a conductivity scenario, another head, robustness or a data prior')
+    for record, key, detail in ((head, 'metrics:s8.spread', 'head_id'), (robust, 'metrics:s8.spread', 'robustness'),
+                                (many, 'metrics:s8.m0', 'extension_metrics')):
+        assert record['error']['type'] == 'PluginSelectionError' and 'ValueError' in record['error']['mro']
+        assert '原因 bounds' in record['error']['message']
+        assert key in record['error']['message'] and detail in record['error']['message']
     assert twice['error']['type'] == 'ValueError'
     assert twice['error']['message'] == 'extension_metrics selects the metric s8.spread twice'
-    for record in (many, options, member):
+    for record in (options, member):
         assert record['error']['type'] == 'ValueError'
         assert record['error']['message'] == ('extension_metrics must be 1 to 8 metric plugins [{"id": <name>, '
                                               '"options": {...}}], sorted by id, each once')

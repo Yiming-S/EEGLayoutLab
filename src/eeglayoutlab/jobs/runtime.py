@@ -137,7 +137,9 @@ def default_repository_root(prefix: Optional[str] = None, package_file: Optional
 
 def repository_root(explicit: Optional[str] = None, env: Mapping[str, str] = os.environ,
                     prefix: Optional[str] = None, package_file: Optional[str] = None) -> str:
-    """``hostConfig``'s root: ``explicit || EEG_REPOSITORY_ROOT`` (absolute), else ``default_repository_root``."""
+    """``hostConfig``'s root: ``explicit || EEG_REPOSITORY_ROOT`` (absolute), else ``default_repository_root``. A
+    root that does not exist, or is no directory (a regular file: D7, plan 0007, slice 7), is refused
+    (``ValueError``)."""
     selected = explicit or env.get('EEG_REPOSITORY_ROOT') or ''
     if selected and not nodepath.is_absolute(selected):
         raise ValueError('EEG_REPOSITORY_ROOT must be absolute.')
@@ -148,6 +150,8 @@ def repository_root(explicit: Optional[str] = None, env: Mapping[str, str] = os.
     root = nodepath.resolve(selected)
     if not os.path.exists(root):
         raise ValueError('The scientific repository root does not exist.')
+    if not os.path.isdir(root):
+        raise ValueError('The scientific repository root is not a directory.')
     return root
 
 

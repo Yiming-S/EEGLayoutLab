@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 from eeglayoutlab.cli import doctor_storage
 from eeglayoutlab.cli import main as cli_main
 from eeglayoutlab.cli import quickstart as quickstart_cli
@@ -250,6 +252,21 @@ def test_doctor_reports_ready_root_data_and_static_export(tmp_path: Path, capsys
         assert '[ OK ] Base model data: ready (3/3 files)' in out
         assert '[ OK ] Scalp-node table: ready' in out
         assert '[ OK ] Web interface: ready' in out
+
+
+def test_doctor_counts_the_conductivity_scenarios_a_root_holds_by_their_package_marker(tmp_path: Path) -> None:
+    """D6 (plan 0007, slice 7): a scenario's table package is in a root when its marker is there
+    (``jobs.data_packages.marker``: ``<scenario>/current.json``, beside the hashed table folders), as evaluations
+    find it; a folder without one is not a scenario."""
+    scenarios = tmp_path / 'root' / 'results/v2/scalp_node_table_scenarios'
+    for name in ('skull_x2', 'skull_x0.5'):
+        (scenarios / name / 'tbl_demo').mkdir(parents=True)
+        (scenarios / name / 'current.json').write_text('{}', encoding='utf-8')
+    (scenarios / 'unfinished' / 'tbl_demo').mkdir(parents=True)
+    (scenarios / 'Not A Name').mkdir()
+    (scenarios / 'Not A Name' / 'current.json').write_text('{}', encoding='utf-8')
+    readiness = quickstart_cli.inspect_data_readiness(str(tmp_path / 'root'), str(tmp_path / 'store'))
+    assert readiness.scenarios == ('skull_x0.5', 'skull_x2')
 
 
 def test_install_hints_require_a_mirror_for_unpublished_dependencies(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -669,3 +686,33 @@ def test_doctor_storage_handles_symlinks_permissions_autodetect_failures_and_que
         assert '[WARN] Workspace queue:' in out_live
         assert f'live worker group(s) ({os.getpid()})' in out_live
         assert 'First confirm that no worker from an earlier run is still computing' in out_live
+
+
+@pytest.mark.parametrize('json_mode', [False, True])
+def test_doctor_smoke_interrupted_ends_with_130_not_a_failed_calculation(tmp_path: Path, monkeypatch, capsys,
+                                                                         json_mode: bool) -> None:
+    """T41 (review of plan 0007, slice 7): a smoke calculation that Ctrl+C interrupted (its step said ``interrupted``
+    and returned 130) ends ``doctor`` with 130, not as a calculation that did not match."""
+    _write_synthetic_packages_mirror(tmp_path / 'source', tmp_path / 'mirror')
+    root = tmp_path / 'source'
+    static = static_export(tmp_path / 'static')
+    monkeypatch.setattr(quickstart_cli, '_probe_compute_python',
+                        lambda _: (True, '3.11', {'numpy', 'scipy', 'cortech', 'numba', 'nibabel'}))
+    monkeypatch.setattr(quickstart_cli, 'inspect_data_readiness',
+                        lambda *_: quickstart_cli.DataReadiness(True, 1, 1, True, (), ()))
+    smoke: list[str] = []
+
+    def interrupted(*args, **kwargs) -> int:
+        smoke.append('ran')
+        print('interrupted', file=sys.stderr, flush=True)
+        return 130
+
+    monkeypatch.setattr(quickstart_cli, 'run_smoke_examples', interrupted)
+    capsys.readouterr()
+    code = cli_main.main(['doctor', '--root', str(root), '--static', str(static), '--data-dir', str(tmp_path / 'data'),
+                          '--smoke', *(['--json'] if json_mode else [])])
+    captured = capsys.readouterr()
+    assert smoke == ['ran'], captured.out
+    assert code == 130
+    assert 'did not match' not in captured.out + captured.err
+    assert captured.err.count('interrupted') == 1

@@ -6,6 +6,11 @@ files (S10, S11).
   error, a fit that failed, a study that failed once its cases ran and what was computed but cannot be written now
   exit 1, where Node's exited 2. A request of a batch that is refused, by a plugin that cannot be used too, is that
   request's failure (0.5 refused the whole command with 2 for a plugin).
+- **Before any worker starts:** what the command was given is checked first, so that one refusal cannot come after
+  work was done: ``evaluate``'s request files with ``--design`` or with an option of ``--design``, a blank option of
+  ``--design``, ``eeg-summary``'s options and recordings, and every case of a study (exit 2, nothing written).
+- **Ctrl+C:** the worker, in a session of its own, is stopped with its group and waited for; the command says
+  ``interrupted`` and exits 130, with no traceback.
 - **Abbreviations:** argparse took any unambiguous prefix of an option (``doctor --js``); every parser of the command
   line now refuses one, so that an option added later cannot make someone's abbreviation ambiguous.
 - **Files:** ``<name>.error.json`` names the refusal's ``reason`` where it has one. ``docs/command-line.md`` documents
@@ -14,6 +19,7 @@ files (S10, S11).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 from pathlib import Path
 import re
@@ -198,6 +204,221 @@ def test_a_plugin_refused_in_a_batch_is_that_requests_failure(tmp_path, capsys, 
     record = jsjson.parse((out / 'second.error.json').read_text(encoding='utf-8'))
     assert record['reason'] == 'bounds' and 'noise_models:s7.exponential' in record['error']
     assert 'reason' not in jsjson.parse((out / 'first.error.json').read_text(encoding='utf-8'))
+
+
+# --- What is refused before any worker starts (exit 2, nothing written) ----------------------------------------------
+
+def _refused(tmp_path: Path, capsys, monkeypatch, argv: list[str]) -> str:
+    """Runs ``argv`` with the fake worker, which logs each input it reads: exit 2, no worker started, nothing
+    written. Returns stderr."""
+    log = tmp_path / 'inputs.log'
+    monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'ok')
+    monkeypatch.setenv('EEG_FAKE_WORKER_INPUT_LOG', str(log))
+    out = tmp_path / 'out'
+    code, _, err = run_python_cli_inproc([*argv, '--python', str(_fake_python(tmp_path)), '--out-dir', str(out)],
+                                         capsys)
+    assert code == 2, err
+    assert err.endswith('\n') and err.splitlines()[-1].startswith('error: '), err
+    assert not out.exists() and not log.exists()
+    return err
+
+
+def test_evaluate_refuses_request_files_with_design(tmp_path, capsys, monkeypatch):
+    root = design_root(tmp_path / 'root', table=True)
+    request = _write(tmp_path / 'absent-or-not.json', {'action': 'evaluate', 'design': _design(), 'radius_mm': 6,
+                                                       'seed': 42})
+    design = _write(tmp_path / 'design.json', _design())
+    err = _refused(tmp_path, capsys, monkeypatch, ['evaluate', request, '--design', design, '--root', root])
+    assert err == 'error: evaluate takes either request files or --design, not both\n'
+
+
+@pytest.mark.parametrize('options, named', [
+    (['--seed', '7'], '--seed applies'),
+    (['--noise', 'spatial_20', '--metric', 'qa.x', '--seed', '7'], '--noise, --metric, --seed apply'),
+    (['--radius', '10', '--action', 'perturb', '--conductivity', 'skull_x2', '--head', 'ixi002', '--robustness',
+      'standard/2', '--min-spacing', '6'],
+     '--radius, --action, --conductivity, --head, --robustness, --min-spacing apply'),
+    (['--noise-plugin', 'INVALID', '--noise-options', '['], '--noise-plugin, --noise-options apply'),
+    (['--metric', 'qa.count', '--metric', 'qa.count', '--metric-options', 'qa.count', '{}'],
+     '--metric, --metric-options apply'),
+])
+def test_evaluate_refuses_the_options_of_design_with_request_files(tmp_path, capsys, monkeypatch, options, named):
+    """A request file is computed as it is written: an option that sets a member of the request ``--design`` builds
+    would be ignored without a word (T3), so it is refused, as ``search`` refuses its inline options with files."""
+    root = design_root(tmp_path / 'root', table=True)
+    request = _write(tmp_path / 'request.json', {'action': 'evaluate', 'design': _design(), 'radius_mm': 6,
+                                                 'seed': 42})
+    err = _refused(tmp_path, capsys, monkeypatch, ['evaluate', request, *options, '--root', root])
+    assert err == f'error: {named} to evaluate --design, not to request files\n'
+
+
+def test_every_option_of_evaluate_that_sets_a_member_is_refused_with_request_files():
+    """An option added to ``evaluate`` later is one that request files refuse, unless it sets no member."""
+    without_member = {'design', 'data-prior', 'out-dir', 'root', 'python'}
+    assert set(cli_run.DESIGN_OPTIONS) == science._ALLOWED_OPTIONS['evaluate'] - without_member
+
+
+@pytest.mark.parametrize('option', ['seed', 'head', 'conductivity', 'robustness'])
+@pytest.mark.parametrize('blank', ['', '  '])
+def test_a_blank_option_of_evaluate_design_is_refused(tmp_path, capsys, monkeypatch, option, blank):
+    """A blank value was dropped (``--head ''`` computed Ernie) or read as 0 (``--seed ''``): it is refused, as the
+    Python interface refuses a blank value (T15)."""
+    root = design_root(tmp_path / 'root', table=True)
+    design = _write(tmp_path / 'design.json', _design())
+    err = _refused(tmp_path, capsys, monkeypatch, ['evaluate', '--design', design, f'--{option}', blank,
+                                                   '--root', root])
+    assert err == f'error: --{option} needs a value\n'
+
+
+def test_each_option_of_evaluate_design_sets_its_member_when_given(tmp_path):
+    design = _write(tmp_path / 'design.json', _design())
+    built = cli_run.request_from_options({'design': design, 'seed': '0', 'head': 'ixi002', 'robustness': 'standard/2'})
+    assert (built['seed'], built['head_id'], built['robustness']) == (0, 'ixi002', 'standard/2')
+    built = cli_run.request_from_options({'design': design, 'conductivity': 'skull_x2'})
+    assert built['conductivity_scenario'] == 'skull_x2' and built['seed'] == 42 and 'head_id' not in built
+
+
+@pytest.mark.parametrize('options, message', [
+    (['--epoch', '0'], 'epoch_s must be 0.5 to 10 seconds'),
+    (['--epoch', '11'], 'epoch_s must be 0.5 to 10 seconds'),
+    (['--epoch', 'abc'], 'epoch_s must be 0.5 to 10 seconds'),
+    (['--epoch', ''], 'epoch_s must be 0.5 to 10 seconds'),
+    (['--band', '1,2,3'], 'band_hz must be two numbers'),
+    (['--band', 'abc,40'], 'band_hz must be two numbers'),
+    (['--band', '1'], 'band_hz must be two numbers'),
+    (['--label', 'x' * 201], 'label must be text of at most 200 characters'),
+])
+def test_eeg_summary_refuses_its_options_before_any_recording_is_read(tmp_path, capsys, monkeypatch, options,
+                                                                      message):
+    """The worker's checks of ``--band``, ``--epoch`` and ``--label``, as the Python interface makes them before it
+    reads a recording (T4): exit 2, where each recording failed with 1."""
+    recording = tmp_path / 'rec.edf'
+    recording.write_bytes(b'')
+    err = _refused(tmp_path, capsys, monkeypatch, ['eeg-summary', str(recording), *options,
+                                                   '--root', _cli_root(tmp_path)])
+    assert err == f'error: {message}\n'
+
+
+def test_eeg_summary_takes_its_options_at_their_bounds(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'ok')
+    recording = tmp_path / 'rec.edf'
+    recording.write_bytes(b'')
+    out = tmp_path / 'out'
+    code, _, err = run_python_cli_inproc(['eeg-summary', str(recording), '--epoch', '0.5', '--band', '0.5,45',
+                                          '--label', 'x' * 200, '--root', _cli_root(tmp_path), '--python',
+                                          str(_fake_python(tmp_path)), '--out-dir', str(out)], capsys)
+    assert code == 0, err
+    summary = jsjson.parse((out / 'rec.summary.json').read_text(encoding='utf-8'))
+    assert summary['processing'] == {'band_hz': [0.5, 45], 'epoch_s': 0.5} and summary['label'] == 'x' * 200
+
+
+@pytest.mark.parametrize('case', ['missing', 'folder', 'unreadable'])
+def test_eeg_summary_refuses_a_recording_that_cannot_be_read_before_any_runs(tmp_path, capsys, monkeypatch, case):
+    """Each recording is opened before the first worker starts (T5): one that cannot be, wherever it is, refuses the
+    command with 2, as a request file that cannot be read does; the readable one before it is not computed."""
+    import os
+
+    first = tmp_path / 'first.edf'
+    first.write_bytes(b'')
+    second = tmp_path / 'second.edf'
+    if case == 'folder':
+        second.mkdir()
+    elif case == 'unreadable':
+        second.write_bytes(b'')
+        second.chmod(0)
+        if os.access(second, os.R_OK):
+            pytest.skip('this user reads every file')
+    err = _refused(tmp_path, capsys, monkeypatch, ['eeg-summary', str(first), str(second),
+                                                   '--root', _cli_root(tmp_path)])
+    assert str(second) in err
+
+
+def test_a_study_with_a_head_that_is_not_installed_is_refused_wherever_the_case_is(tmp_path, capsys, monkeypatch):
+    """Every case is prepared before the first runs (T40): a head that is not installed refuses the whole study,
+    exit 2, first case or last, and nothing is computed or written."""
+    from service.key_parity_support import HEADS
+
+    root = design_root(tmp_path / 'root', table=True, heads=HEADS[:1])
+    installed, missing = {'head_id': HEADS[0], 'radius_mm': 6, 'seed': 42}, {'head_id': 'ixi999', 'radius_mm': 6,
+                                                                          'seed': 42}
+    for cases in ([installed, missing], [missing, installed]):
+        study = _write(tmp_path / 'study.json', {'protocol': 'heads', 'design': _design(), 'cases': cases})
+        err = _refused(tmp_path, capsys, monkeypatch, ['study', study, '--root', root])
+        assert 'case ' not in err
+
+
+_SLOW_PYTHON = '''#!/bin/sh
+# The design worker: a process of the worker's group that runs on (a child of the worker's), its numbers in PIDS, one
+# progress line, then a wait it does not end itself. Anything else: the fake worker.
+if [ "$1" = "-u" ]; then shift; fi
+case "$*" in
+  *design_evaluation*)
+    sleep 600 &
+    echo "$$ $!" > "{pids}.part" && mv "{pids}.part" "{pids}"
+    echo '{{"type": "progress", "progress": 0.5, "message": "working"}}'
+    wait
+    exit 1;;
+esac
+exec "{python}" "{fake}" "$@"
+'''
+
+
+def _alive(pid: int) -> bool:
+    import os
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='a process group and SIGINT')
+def test_ctrl_c_stops_the_worker_and_exits_130_without_a_traceback(tmp_path):
+    """Ctrl+C sends SIGINT to the terminal's foreground group, which the worker, in a session of its own, is not in
+    (T41). The command stops the worker's whole group, waits for it, says ``interrupted`` and exits 130; the request
+    writes no file."""
+    import os
+    import signal
+    import subprocess
+    import time
+
+    root = design_root(tmp_path / 'root', table=True)
+    design = _write(tmp_path / 'design.json', _design())
+    pids = tmp_path / 'pids'
+    slow = tmp_path / 'slow-python'
+    slow.write_text(_SLOW_PYTHON.format(pids=pids, python=sys.executable, fake=FAKE_WORKER), encoding='utf-8')
+    slow.chmod(0o755)
+    out = tmp_path / 'out'
+    command = subprocess.Popen(
+        [sys.executable, '-m', 'eeglayoutlab.cli.main', 'evaluate', '--design', design, '--root', root, '--python',
+         str(slow), '--out-dir', str(out)],
+        env={**os.environ, 'PYTHONPATH': str(ROOT / 'src')}, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True)
+    started: list[int] = []
+    try:
+        deadline = time.monotonic() + 60
+        while not pids.exists() and command.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert pids.exists(), command.communicate(timeout=10)
+        started = [int(pid) for pid in pids.read_text(encoding='utf-8').split()]
+        assert os.getpgid(started[0]) != os.getpgid(command.pid)
+        command.send_signal(signal.SIGINT)
+        _, err = command.communicate(timeout=30)
+        assert command.returncode == 130, err
+        assert err.endswith('\ninterrupted\n') and 'Traceback' not in err, err
+        deadline = time.monotonic() + 10
+        while any(_alive(pid) for pid in started) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not any(_alive(pid) for pid in started)
+        assert not out.exists()
+    finally:
+        if command.poll() is None:
+            command.kill()
+            command.communicate()
+        for pid in started:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
 
 
 # --- S10: the error file's reason ---------------------------------------------------------------------------------

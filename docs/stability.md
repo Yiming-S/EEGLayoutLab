@@ -1,8 +1,8 @@
 # Stability and versions
 
-This page says what of EEGLayoutLab is public, what a new version may change, and what stays readable. Until 1.0.0 a 0.x minor version may still change the public surface; from 1.0.0 it is frozen, and only a major version breaks it ([plan 0007](design/0007-one-zero-plan.md), decisions Q1 to Q6).
+This page says what of EEGLayoutLab is public, what a new version may change, and what stays readable. From 1.0.0 the public surface is frozen: a 1.x version may add to it, and only a major version breaks it (a 0.x minor version could change it) ([plan 0007](design/0007-one-zero-plan.md), decisions Q1 to Q6).
 
-The surface is written down in [`contracts/public-surface.json`](../contracts/public-surface.json), made from the code by `scripts/public_surface.py`, and a test fails when the two differ. A change of the surface is made with the code that changes it and recorded in the [changelog](../CHANGELOG.md).
+The surface's names are written down in [`contracts/public-surface.json`](../contracts/public-surface.json), made from the code by `scripts/public_surface.py`: the Python names and signatures, the plugin grammar, the reason codes, the commands with their options and exit codes, the environment variables and the format versions; a test fails when the file and the code differ. The members of the results (what a function returns, a command's error file) are not in it: the reference pages ([Python API](python-api.md), [command line](command-line.md), [API formats](../contracts/api-formats.md)) document them, and `tests/test_public_results.py` holds them. A change of the surface is made with the code that changes it and recorded in the [changelog](../CHANGELOG.md).
 
 ## What is public
 
@@ -20,7 +20,7 @@ The surface is written down in [`contracts/public-surface.json`](../contracts/pu
 | `EEG_COMPUTE_PYTHON` | The interpreter that computes (as `--python`) |
 <!-- public-environment:end -->
 
-- **The formats a user keeps or exchanges,** named by their `schema` member, with every version the code names. Where a format is an input, every version listed is read; the last of a family is the one written, unless the [API formats](../contracts/api-formats.md) say otherwise:
+- **The formats a user keeps or exchanges,** named by their `schema` member (the last row by the value of another format's `format` member), with every version the code names. Where a format is an input, every version listed is read; the last of a family is the one written, unless the [API formats](../contracts/api-formats.md) say otherwise:
 
 <!-- public-formats:start -->
 | Kind | Formats and their versions |
@@ -33,7 +33,8 @@ The surface is written down in [`contracts/public-surface.json`](../contracts/pu
 | Recordings and priors | `eeg-covariance-summary/1`; `eeg-data-prior/1`; `eeg-channel-subset/1` |
 | Command line | `eeglayoutlab-cli-run/1`, `eeglayoutlab-cli-run/2`; `eeglayoutlab-cli-study/2`; `eeglayoutlab-cli-pareto/1`; `eeglayoutlab-doctor/2` |
 | Data packages | `eeglayoutlab-data-package/1`; `eeglayoutlab-data-index/1` |
-| Plugins | `eeglayoutlab-plugin-kit/1`; `extension/1` |
+| Plugins | `eeglayoutlab-plugin-kit/1` |
+| A value of a `format` member (no `schema`) | `extension/1`: the `format` of an `electrode-coordinate-source/4`, the source of a design a reader plugin read |
 <!-- public-formats:end -->
 
 ## What is not public

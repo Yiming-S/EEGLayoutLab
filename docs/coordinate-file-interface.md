@@ -73,7 +73,7 @@ Files without a `region` column assign 1, 2, 3, 4, or 6 balanced regions (`balan
 
 ## Electrode names
 
-Imported names are always kept. In the browser, unnamed 8–63 channel layouts (e.g., search results) get the nearest unused 10-05 labels on Ernie (`defaultElectrodeNames` in `webapp/lib/design-decision.ts`, mirrored in `eeglayoutlab.workflows.coordinates.default_electrode_names`), while unnamed 64-channel layouts keep `E1`–`E64`. On the CLI, `eeglayoutlab export` writes `E1`…`EK` for unnamed layouts. On `/coordinates`, names for 8–63 channel layouts can be edited before evaluation and are stored as annotations outside the scientific cache key.
+Names read from coordinate files (BIDS `electrodes.tsv`, `.elc`, `.sfp`, a format plugin's files) are kept as written. A 10-05 name list's names are written in the cap's spelling: `T3` → `T7`, `T4` → `T8`, `T5` → `P7`, `T6` → `P8`, and `fp1` or `FP1` → `Fp1`. In the browser, unnamed 8–63 channel layouts (e.g., search results) get the nearest unused 10-05 labels on Ernie (`defaultElectrodeNames` in `webapp/lib/design-decision.ts`, mirrored in `eeglayoutlab.workflows.coordinates.default_electrode_names`), while unnamed 64-channel layouts keep `E1`–`E64`. On the CLI, `eeglayoutlab export` writes `E1`…`EK` for unnamed layouts. On `/coordinates`, names for 8–63 channel layouts can be edited before evaluation and are stored as annotations outside the scientific cache key.
 
 ## Export
 

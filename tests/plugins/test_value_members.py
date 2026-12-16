@@ -4,7 +4,9 @@ round of plan 0006: T45 and T12; ``eeglayoutlab.plugins``, "Values").
 - A boolean is no number: an array given as nested sequences that mixes booleans (``True``, ``numpy.True_``, a
   boolean array as a row) with numbers is refused with ``TypeError`` naming the member, as an array of booleans
   alone is and as the host's check of a covariance refuses the same rows (``running._host_array``); numpy would
-  otherwise make the booleans ``1`` and ``0``. Arrays of numbers, numpy's or Python's, given either way, are taken.
+  otherwise make the booleans ``1`` and ``0``. So is one given as any other sequence than a list or a tuple (a
+  ``UserList``: T12 of 1.0's whole-surface round). Arrays of numbers, numpy's or Python's, given either way, are
+  taken.
 - A writer returns a ``list`` or a ``tuple`` of ``TextFile``, which the host reads by exact type
   (``adapters/extensions/formats.py``); the protocol says so.
 """
@@ -41,6 +43,11 @@ def _points(**changes):
     ({'xyz': [[np.array(True), 2.0, 3.0], *XYZ[1:]]}, 'xyz'),
     ({'regions': [0, np.array(1.0), 1]}, 'regions'),
     ({'frame': 'head', 'landmarks': {'NAS': [0, 1, True], 'LPA': [1, 0, 0], 'RPA': [-1, 0, 0]}}, 'NAS'),
+    ({'xyz': UserList([[1, True, 3], *XYZ[1:]])}, 'xyz'),
+    ({'xyz': UserList([UserList([1.5, 2.0, False]), *XYZ[1:]])}, 'xyz'),
+    ({'xyz': [UserList([1.5, np.True_, 3.0]), *XYZ[1:]]}, 'xyz'),
+    ({'regions': UserList([True, 0, 1])}, 'regions'),
+    ({'frame': 'head', 'landmarks': {'NAS': UserList([0, 1, True]), 'LPA': [1, 0, 0], 'RPA': [-1, 0, 0]}}, 'NAS'),
 ])
 def test_booleans_among_numbers_are_refused_by_their_member(changes, member):
     with pytest.raises(TypeError, match=member):
@@ -58,11 +65,40 @@ def test_the_host_refuses_the_same_rows_in_a_covariance():
     [np.array([1.5, 2.0, 3.0]), [4, 5, 6], (7, 8, 9)], [[Fraction(3, 2), 2, 3], [4, 5, 6], [7, 8, 9]],
     # 0-d arrays among the members, as taken before the round's fix (review of the fix round).
     [[np.array(1.5), np.array(2), 3], [4, 5, 6], [7, 8, 9]], [np.array(row) for row in XYZ],
+    UserList(XYZ), UserList([UserList(row) for row in XYZ]),
 ])
 def test_numbers_of_python_and_numpy_are_taken_either_way(xyz):
     points = _points(xyz=xyz, regions=[np.int64(0), 1, np.uint8(1)])
     assert points.xyz.dtype == np.float64 and points.xyz.tolist() == np.asarray(xyz, dtype=np.float64).tolist()
     assert points.regions.dtype == np.int64 and points.regions.tolist() == [0, 1, 1]
+
+
+class _ArrayOfItsOwnDtype:
+    """An array-like that numpy reads by ``__array__`` alone and that cannot give its members as objects, as an h5py
+    ``Dataset`` (review of 1.0's whole-surface round): its dtype is its own."""
+
+    def __init__(self, rows, dtype):
+        self.rows, self.dtype = rows, dtype
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, index):
+        raise OSError('no conversion path')
+
+    def __array__(self, dtype=None, copy=None):
+        if dtype is not None and np.dtype(dtype) == object:
+            raise OSError('no conversion path')
+        return np.asarray(self.rows, dtype=self.dtype)
+
+
+def test_an_array_like_of_its_own_dtype_is_read_as_numpy_reads_it():
+    """An object numpy reads by ``__array__`` is taken by its dtype, not member by member (the members' check is for
+    sequences, which numpy would read with a boolean among numbers as 1 or 0); one of booleans is refused."""
+    points = _points(xyz=_ArrayOfItsOwnDtype(XYZ, np.float64), regions=_ArrayOfItsOwnDtype([0, 1, 1], np.int64))
+    assert points.xyz.tolist() == XYZ and points.regions.tolist() == [0, 1, 1]
+    with pytest.raises(TypeError, match='regions'):
+        _points(regions=_ArrayOfItsOwnDtype([True, False, True], np.bool_))
 
 
 def test_a_noise_scene_given_as_lists_refuses_a_boolean_too():

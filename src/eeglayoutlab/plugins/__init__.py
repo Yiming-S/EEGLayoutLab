@@ -267,6 +267,9 @@ class CoordinateWriter(CoordinateFormat, Protocol):
 
 # --- The values ------------------------------------------------------------------------------------------------------
 
+_ARRAY_MEMBERS = ('__array__', '__array_interface__', '__array_struct__')  # how numpy reads an array of one dtype
+
+
 def _numbers(value: Any, name: str, *, integer: bool) -> np.ndarray:
     """``value`` as an array of integers (``integer``) or of real numbers, not yet copied: ``TypeError`` for anything
     else, a boolean among numbers included, ``ValueError`` for a number that numpy cannot hold in 64 bits."""
@@ -287,10 +290,11 @@ def _numbers(value: Any, name: str, *, integer: bool) -> np.ndarray:
             array = array.astype(np.int64 if integer else np.float64)
         except OverflowError:
             raise ValueError(f'{name} holds a number out of range') from None
-    elif array.dtype.kind in 'iuf' and isinstance(value, (list, tuple)):
-        # Nested sequences, not an array of one type (an array-like of its own dtype is read as numpy reads it):
-        # numpy makes a boolean among numbers 1 or 0 (the adversarial round of plan 0006, T45), so each member is
-        # read as it was given, as the host reads a covariance's rows.
+    elif array.dtype.kind in 'iuf' and not any(hasattr(value, member) for member in _ARRAY_MEMBERS):
+        # Nested sequences (a list, a tuple or any other), not an array of one type (an array-like of its own dtype is
+        # read as numpy reads it): numpy makes a boolean among numbers 1 or 0 (the adversarial round of plan 0006,
+        # T45; a ``UserList``, 1.0's whole-surface round, T12), so each member is read as it was given, as the host
+        # reads a covariance's rows.
         try:
             items = np.asarray(value, dtype=object)
         except (ValueError, TypeError):

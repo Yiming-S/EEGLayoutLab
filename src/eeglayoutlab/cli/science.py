@@ -489,9 +489,6 @@ def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]
     if plugin is None and 'python' in options:
         raise ValueError('--python applies to --reader')
 
-    def read(path: str) -> dict[str, str]:
-        return {'name': os.path.basename(path), 'text': Path(path).read_text(encoding='utf-8')}
-
     region_count: Optional[int] = None
     if 'regions' in options:
         parsed_regions = jsmath.js_number(options['regions'])
@@ -510,7 +507,8 @@ def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]
         prepared = formats.prepare_read(root, _compute_python(root, options), plugin[0], plugin[1], given)
         return _converted(lambda: formats.finish_read(root, prepared, design_name=options.get('name'),
                                                       region_count=region_count))
-    return read_layout(files, read, name=options.get('name'), region_count=region_count, unit=unit, root=root)
+    # Each file is read by ``layout_files.read_coordinate_file``: its limit counted in bytes, a BOM removed (D1).
+    return read_layout(files, name=options.get('name'), region_count=region_count, unit=unit, root=root)
 
 
 def export_files(
@@ -539,6 +537,9 @@ def _run_channels(files: Sequence[str], options: dict[str, str]) -> int:
     training = [read_json(p) for p in summary_files(files)]
     held = [read_json(p) for p in summary_files(_csv_items(options['test']))] if options.get('test') else []
     prior_val = read_json(options['prior']) if options.get('prior') else None
+    if options.get('prior') and not isinstance(prior_val, dict):
+        # A file that is no JSON object is no prior, ``null`` too, which would mean none (T39).
+        raise ValueError('不是eeg-data-prior/1数据先验文件')
     counts_val = [jsmath.js_number(x) for x in _csv_items(options['counts'])] if options.get('counts') else None
     draws_val = jsmath.js_number(options['draws']) if 'draws' in options else None
     seed_val = jsmath.js_number(options['seed']) if 'seed' in options else None
@@ -654,6 +655,8 @@ def _refusals() -> tuple[type, ...]:
 
 
 def _has_help_flag(argv: Sequence[str]) -> bool:
+    """Whether ``argv`` asks for the help: no command, ``help``, or ``--help`` or ``-h`` wherever it stands, in an
+    option's value position too (``design labels.tsv --out -h``, T16)."""
     if not argv or argv[0] in ('help', '--help', '-h'):
         return True
     index = 1
@@ -663,7 +666,7 @@ def _has_help_flag(argv: Sequence[str]) -> bool:
             return True
         if token.startswith('--'):
             count = REPEATED_OPTIONS.get(argv[0], {}).get(token[2:], 1)
-            if '--help' in argv[index + 1:index + 1 + count]:
+            if any(item in ('--help', '-h') for item in argv[index + 1:index + 1 + count]):
                 return True
             index += 1 + count
         else:
@@ -677,7 +680,9 @@ def run_science(argv: Sequence[str]) -> int:
     cannot be written, an unexpected error), 2 refused before it began (a usage error, an input that cannot be read or
     is refused: ``_refusals()`` and ``OSError``; a request of a batch that is refused, by its plugin too, is that
     request's failure). Node's command line gave 2 to all but a
-    failed request, recording or case."""
+    failed request, recording or case. ``help`` takes no arguments: one after it is a usage error (T17)."""
+    if argv and argv[0] == 'help' and len(argv) > 1:
+        return _error_exit('help takes no arguments')
     if _has_help_flag(argv):
         sys.stdout.write(HELP)
         sys.stdout.flush()
@@ -699,7 +704,10 @@ def run_science(argv: Sequence[str]) -> int:
                 raise ValueError('pareto needs at least two result files and --out')
             try:
                 report = pareto_cli_report([(f, read_json(f)) for f in files], options.get('objectives'))
-            except (KeyError, IndexError, TypeError, AttributeError) as error:
+            except KeyError as error:
+                # A run without a member a result has: refused naming it (T39).
+                raise ValueError(f'a result is missing {error.args[0]}') from error
+            except (IndexError, TypeError, AttributeError) as error:
                 # A run of another shape than a result's: an input refused, not a failure (the review of slice 3).
                 raise ValueError(str(error)) from error
             with working():

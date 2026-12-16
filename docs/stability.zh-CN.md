@@ -1,8 +1,8 @@
 # 稳定性与版本
 
-本页说明 EEGLayoutLab 哪些部分是公开的、新版本可以改什么、哪些文件始终可读。1.0.0 之前，0.x 的次版本仍可能改动公开接口；从 1.0.0 起公开接口冻结，只有主版本才会做不兼容的改动（[计划 0007](design/0007-one-zero-plan.md)，决定 Q1 至 Q6）。
+本页说明 EEGLayoutLab 哪些部分是公开的、新版本可以改什么、哪些文件始终可读。从 1.0.0 起公开接口冻结：1.x 版本可以增加内容，只有主版本才会做不兼容的改动（此前 0.x 的次版本可以改动它）（[计划 0007](design/0007-one-zero-plan.md)，决定 Q1 至 Q6）。
 
-公开接口记录在 [`contracts/public-surface.json`](../contracts/public-surface.json) 中，由 `scripts/public_surface.py` 从代码生成；两者不一致时有测试会失败。改动公开接口时，要和改动它的代码一起提交，并写进[更新日志](../CHANGELOG.md)。
+公开接口中的名字记录在 [`contracts/public-surface.json`](../contracts/public-surface.json) 中，由 `scripts/public_surface.py` 从代码生成：Python 的名字和签名、插件声明的语法、reason 码、各命令及其选项和退出码、环境变量以及格式版本；该文件与代码不一致时有测试会失败。结果的成员（函数的返回值、命令的错误文件）不在其中：它们由参考页面（[Python API](python-api.md)、[命令行](command-line.md)、[API 格式](../contracts/api-formats.md)）说明，由 `tests/test_public_results.py` 守住。改动公开接口时，要和改动它的代码一起提交，并写进[更新日志](../CHANGELOG.md)。
 
 ## 哪些是公开的
 
@@ -20,7 +20,7 @@
 | `EEG_COMPUTE_PYTHON` | 执行计算的解释器（同 `--python`） |
 <!-- public-environment:end -->
 
-- **用户保存或交换的文件格式，** 以其 `schema` 成员命名，列出代码中出现的每个版本。凡是作为输入的格式，列出的每个版本都能读取；除非 [API 格式](../contracts/api-formats.md)另有说明，同一格式的最后一个版本是当前写出的版本：
+- **用户保存或交换的文件格式，** 以其 `schema` 成员命名（最后一行以另一格式的 `format` 成员的取值命名），列出代码中出现的每个版本。凡是作为输入的格式，列出的每个版本都能读取；除非 [API 格式](../contracts/api-formats.md)另有说明，同一格式的最后一个版本是当前写出的版本：
 
 <!-- public-formats:start -->
 | 类别 | 格式及其版本 |
@@ -33,7 +33,8 @@
 | 记录与先验 | `eeg-covariance-summary/1`; `eeg-data-prior/1`; `eeg-channel-subset/1` |
 | 命令行 | `eeglayoutlab-cli-run/1`, `eeglayoutlab-cli-run/2`; `eeglayoutlab-cli-study/2`; `eeglayoutlab-cli-pareto/1`; `eeglayoutlab-doctor/2` |
 | 数据包 | `eeglayoutlab-data-package/1`; `eeglayoutlab-data-index/1` |
-| 插件 | `eeglayoutlab-plugin-kit/1`; `extension/1` |
+| 插件 | `eeglayoutlab-plugin-kit/1` |
+| `format` 成员的取值（不是 `schema`） | `extension/1`：`electrode-coordinate-source/4` 的 `format`，即读取插件读出的设计的来源 |
 <!-- public-formats:end -->
 
 ## 哪些不是公开的

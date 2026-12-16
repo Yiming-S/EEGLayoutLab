@@ -14,6 +14,7 @@ import ast
 import dataclasses
 import inspect
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -179,6 +180,24 @@ def test_every_check_of_a_plugin_class_takes_name_by_keyword_only():
     testing.check_declaration(Metric, 'metrics', name='kit.plugin')
 
 
+# --- check_distribution's selector -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('arguments,keywords', [
+    (('kit-good', 'metrics'), {}),
+    (('kit-good',), {'group': 'metrics'}),
+    (('kit-good',), {'name': 'kit.metric'}),
+    (('kit-good', None, 'kit.metric'), {}),
+])
+def test_check_distribution_refuses_half_a_selector_before_anything_runs(arguments, keywords, monkeypatch):
+    """A group without a name, or a name without a group, is a ``TypeError``, as the kit's command line refuses half
+    of ``GROUP NAME`` (review T10): never a crash in starting the kit's process, nor every entry checked."""
+    started: list = []
+    monkeypatch.setattr(testing, '_process', lambda *given, **named: started.append(given))
+    with pytest.raises(TypeError, match='^give group and name together, or neither$'):
+        testing.check_distribution(*arguments, **keywords)
+    assert started == []
+
+
 # --- The kit's command line ------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('option', ['--sec', '--second', '--ans', '--answer', '--answer-f'])
@@ -190,6 +209,22 @@ def test_the_kits_command_line_refuses_a_prefix_of_an_option(option, capsys):
             testing._parser().parse_args(argv)
         assert stopped.value.code == 2, argv
     assert f'unrecognized arguments: {option}=5' in capsys.readouterr().err
+
+
+def test_the_kits_command_line_refuses_an_answer_descriptor_that_is_not_open_before_it_runs(monkeypatch, capsys):
+    """A negative descriptor, or one not open in the process: misuse, exit 2, before any entry is checked, rather than
+    a traceback after the whole run (review T57)."""
+    closed = os.open(os.devnull, os.O_WRONLY)
+    os.close(closed)
+    ran: list = []
+    monkeypatch.setattr(testing, '_report', lambda *given, **named: ran.append(given) or [])
+    for descriptor in ('-1', str(closed), '99999999999999999999'):
+        with pytest.raises(SystemExit) as stopped:
+            testing._main(['--answer-fd', descriptor, 'kit-good'])
+        assert stopped.value.code == 2, descriptor
+        captured = capsys.readouterr()
+        assert '--answer-fd is an open file descriptor' in captured.err and captured.out == '', captured
+    assert ran == []
 
 
 def test_the_kits_command_line_takes_its_options_as_written():

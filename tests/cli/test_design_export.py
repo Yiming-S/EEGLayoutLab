@@ -382,3 +382,159 @@ def test_design_builds_a_k_point_design_from_a_k_point_search_run_and_exports_it
     }), encoding='utf-8')
     code, _, err = run_python_cli_inproc(['design', str(short), '--out', str(tmp_path / 'y.json')], capsys)
     assert code != 0 and 'Provide 8–64 rows of finite coordinates, each containing x, y, and z.' in err
+
+
+def test_a_search_run_that_lacks_a_member_is_refused_naming_it(tmp_path: Path, capsys) -> None:
+    """T39 (plan 0007, slice 7): a completed search run without a member ``design`` or ``export`` reads is refused
+    before anything is written (exit 2), its message naming the member, not a ``KeyError``'s bare name."""
+    xyz16 = [list(pt) for pt in load_mapping()['golden']['standard64']['xyz_mm'][:16]]
+    regions = [i // 4 for i in range(16)]
+    layout = {'xyzMm': xyz16, 'regionIndices': regions}
+    complete = {'region_count': 4, 'radius_mm': 30, 'mode': 'preset'}
+    cases = [
+        ({}, {'status': 'completed'}, 'search request is missing region_count', False),
+        ([], {'status': 'completed', 'layout': layout}, 'search request is missing region_count', True),
+        ({'region_count': 4}, {'status': 'completed', 'layout': layout}, 'search request is missing radius_mm', True),
+        ({'region_count': 4, 'radius_mm': '30'}, {'status': 'completed', 'layout': layout},
+         'search request is missing radius_mm', True),
+        ({'region_count': 4, 'radius_mm': 30}, {'status': 'completed', 'layout': layout},
+         'search request is missing mode', False),
+        (complete, {'status': 'completed'}, 'search result is missing layout', False),
+        (complete, {'status': 'completed', 'layout': {'regionIndices': regions}}, 'search layout is missing xyzMm',
+         False),
+        (complete, {'status': 'completed', 'layout': {'xyzMm': xyz16}}, 'search layout is missing regionIndices',
+         False),
+    ]
+    for k, (request, result, message, also_export) in enumerate(cases):
+        run = tmp_path / f'run-{k}.json'
+        run.write_text(jsjson.stringify({'schema': 'eeglayoutlab-cli-run/2', 'service': 'radius-search',
+                                         'request': request, 'result': result}), encoding='utf-8')
+        out = tmp_path / f'design-{k}.json'
+        code, _, err = run_python_cli_inproc(['design', str(run), '--out', str(out)], capsys)
+        assert (code, err) == (2, f'error: {message}\n'), k
+        assert not out.exists()
+        if also_export:
+            out_dir = tmp_path / f'export-{k}'
+            code, _, err = run_python_cli_inproc(['export', str(run), '--format', 'svg', '--out-dir', str(out_dir)],
+                                                 capsys)
+            assert (code, err) == (2, f'error: {message}\n'), k
+            assert not out_dir.exists()
+
+
+def _bids_of_standard64(tmp_path: Path, capsys) -> Path:
+    """The BIDS files (Ernie native) of the standard 64-electrode design, in ``tmp_path / 'bids'``."""
+    names = load_mapping()['golden']['standard64']['names']
+    labels = tmp_path / 'labels.tsv'
+    labels.write_text('name\tregion\n' + ''.join(f'{name}\t{k % 2}\n' for k, name in enumerate(names)),
+                      encoding='utf-8')
+    design = tmp_path / 'standard64.json'
+    assert run_python_cli_inproc(['design', str(labels), '--out', str(design)], capsys)[0] == 0
+    bids = tmp_path / 'bids'
+    assert run_python_cli_inproc(['export', str(design), '--format', 'bids', '--out-dir', str(bids)], capsys)[0] == 0
+    return bids
+
+
+def _padded(text: str, size: int, padding: str = '\r\n') -> bytes:
+    """``text`` (a JSON object, or lines) with ``padding`` before its end (and one LF if it does not fit evenly),
+    ``size`` bytes in all."""
+    data = text.rstrip().encode('utf-8')
+    body, end = (data[:-1], data[-1:]) if data.endswith(b'}') else (data, b'')
+    unit = padding.encode('utf-8')
+    count, rest = divmod(size - len(body) - len(end), len(unit))
+    return body + unit * count + b'\n' * rest + end
+
+
+def test_the_64_kib_limit_of_a_coordinate_file_counts_its_bytes(tmp_path: Path, capsys) -> None:
+    """D1 (plan 0007, slice 7): a coordinate file of 65,537 bytes is refused (exit 2), in the words of its reader,
+    whatever its line endings; one of 65,536 bytes is read. A design or a search run has no such limit."""
+    bids = _bids_of_standard64(tmp_path, capsys)
+    tsv, system = bids / 'electrodes.tsv', bids / 'coordsystem.json'
+    out = tmp_path / 'out.json'
+    reference = tmp_path / 'reference.json'
+    assert run_python_cli_inproc(['design', str(tsv), str(system), '--out', str(reference)], capsys)[0] == 0
+    text = system.read_text(encoding='utf-8')
+    for padding in ('\r\n', '\n', '\r'):
+        system.write_bytes(_padded(text, 65537, padding))
+        code, _, err = run_python_cli_inproc(['design', str(tsv), str(system), '--out', str(out)], capsys)
+        assert (code, err) == (2, 'error: Select electrodes.tsv and coordsystem.json together. Each file must be at '
+                                  'most 64 KB.\n'), repr(padding)
+        assert not out.exists()
+        system.write_bytes(_padded(text, 65536, padding))
+        assert run_python_cli_inproc(['design', str(tsv), str(system), '--out', str(out)], capsys)[0] == 0
+        assert out.read_bytes() == reference.read_bytes()
+        out.unlink()
+
+    labels = tmp_path / 'labels.tsv'
+    labels.write_bytes(_padded(labels.read_text(encoding='utf-8').replace('\n', '\r\n'), 65537))
+    code, _, err = run_python_cli_inproc(['design', str(labels), '--out', str(out)], capsys)
+    assert (code, err) == (2, 'error: Select a .tsv, .csv or .txt electrode name file of at most 64 KB.\n')
+    labels.write_bytes(_padded(labels.read_text(encoding='utf-8'), 65536))
+    assert run_python_cli_inproc(['design', str(labels), '--out', str(out)], capsys)[0] == 0
+    out.unlink()
+
+    assert run_python_cli_inproc(['export', str(reference), '--format', 'eeglab', '--out-dir', str(tmp_path)],
+                                 capsys)[0] == 0
+    sfp = tmp_path / 'electrodes.sfp'
+    sfp.write_bytes(_padded(sfp.read_text(encoding='utf-8').replace('\n', '\r\n'), 65537))
+    code, _, err = run_python_cli_inproc(['design', str(sfp), '--regions', '4', '--unit', 'mm', '--out', str(out)],
+                                         capsys)
+    assert (code, err) == (2, 'error: Electrode coordinate files are limited to 64 KB.\n')
+
+    # A design and a search run are read whole, as before.
+    design = jsjson.parse(reference.read_text(encoding='utf-8'))
+    large_design = tmp_path / 'large-design.json'
+    large_design.write_text(jsjson.stringify(design, indent=2) + ' ' * 70000, encoding='utf-8')
+    assert run_python_cli_inproc(['design', str(large_design), '--out', str(out)], capsys)[0] == 0
+    assert out.read_bytes() == reference.read_bytes()
+    run = tmp_path / 'large.result.json'
+    run.write_text(jsjson.stringify({
+        'schema': 'eeglayoutlab-cli-run/2', 'service': 'radius-search',
+        'request': {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface'},
+        'result': {'status': 'completed', 'notes': 'x' * 70000,
+                   'layout': {'xyzMm': design['xyz_mm'], 'regionIndices': design['region_indices']}},
+    }), encoding='utf-8')
+    assert run_python_cli_inproc(['design', str(run), '--out', str(out)], capsys)[0] == 0
+
+
+def test_the_python_interface_reads_a_coordinate_file_by_its_bytes_as_the_command_line_does(tmp_path: Path,
+                                                                                            capsys) -> None:
+    """D1 (plan 0007, slice 7): ``read_coordinates`` reads each file as ``design`` does: a ``coordsystem.json`` of
+    65,537 bytes in CRLF lines is refused, one of 65,536 bytes is read, and an ``electrodes.tsv`` with a BOM is read
+    as without it."""
+    import pytest
+
+    from eeglayoutlab import api
+
+    bids = _bids_of_standard64(tmp_path, capsys)
+    tsv, system = bids / 'electrodes.tsv', bids / 'coordsystem.json'
+    reference = api.read_coordinates([tsv, system])
+    text = system.read_text(encoding='utf-8')
+    system.write_bytes(_padded(text, 65537))
+    with pytest.raises(ValueError, match='64 KB'):
+        api.read_coordinates([tsv, system])
+    system.write_bytes(_padded(text, 65536))
+    assert api.read_coordinates([tsv, system]) == reference
+    tsv.write_bytes(b'\xef\xbb\xbf' + tsv.read_bytes())
+    assert api.read_coordinates([tsv, system]) == reference
+
+
+def test_a_coordinate_file_with_a_byte_order_mark_is_read_as_without_it(tmp_path: Path, capsys) -> None:
+    """D1 (plan 0007, slice 7): one leading BOM is removed before a reader sees the text, so a BIDS
+    ``electrodes.tsv`` with one is read as without it; a file that is not UTF-8 is refused (exit 2)."""
+    bids = _bids_of_standard64(tmp_path, capsys)
+    files = [str(bids / name) for name in ('electrodes.tsv', 'coordsystem.json', 'electrodes.json')]
+    reference, out = tmp_path / 'reference.json', tmp_path / 'out.json'
+    assert run_python_cli_inproc(['design', *files, '--out', str(reference)], capsys)[0] == 0
+    for name in ('electrodes.tsv', 'coordsystem.json'):
+        path = bids / name
+        original = path.read_bytes()
+        path.write_bytes(b'\xef\xbb\xbf' + original)
+        code, _, err = run_python_cli_inproc(['design', *files, '--out', str(out)], capsys)
+        assert code == 0, (name, err)
+        assert out.read_bytes() == reference.read_bytes()
+        path.write_bytes(original)
+
+    labels = tmp_path / 'labels.tsv'
+    labels.write_bytes(b'name\tregion\n\xff\t0\n')
+    code, _, err = run_python_cli_inproc(['design', str(labels), '--out', str(out)], capsys)
+    assert code == 2 and err.startswith('error: ') and 'utf-8' in err

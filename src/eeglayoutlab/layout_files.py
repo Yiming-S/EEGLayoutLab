@@ -1,7 +1,8 @@
 """The files of a layout, in and out: the design that ``eeglayoutlab design`` builds from coordinate files, and the
 files that ``eeglayoutlab export`` writes for a design or a search run. The command line (``cli/science.py``) and
-the Python interface (``api.py``) both call these; each keeps its own reading of files and options and its own
-messages for them.
+the Python interface (``api.py``) both call these; each keeps its own reading of options and its own messages for
+them. ``read_layout`` reads the files with ``read_coordinate_file`` (the built-in readers' limit counted in bytes, a
+BOM removed: D1, plan 0007, slice 7) unless its caller gives its own reading.
 
 The module is outside the layers of the science (tests/cli/test_package_layers.py): the SVG export draws with
 ``figures``, which no layer imports, and no worker imports this module. It imports nothing of the service (``jobs``,
@@ -45,7 +46,7 @@ import unicodedata
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .adapters.formats.bids_electrodes import (
-    REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_mni_bids_electrodes,
+    PAIR_ERROR, REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_mni_bids_electrodes,
 )
 from .adapters.formats.design_file import parse_design
 from .adapters.model_data import verified_surface
@@ -60,12 +61,19 @@ from .workflows.coordinates import (
     parse_montage_file, place_on_ernie,
 )
 
-__all__ = ['EXPORT_FORMATS', 'read_layout', 'exportable_layout', 'export_layout', 'PLUGIN_FILES', 'PLUGIN_FILE_BYTES',
-           'PLUGIN_NAME_BYTES', 'read_input_files', 'decoded_files', 'design_from_points', 'writer_name_key',
-           'checked_writer_files']
+__all__ = ['EXPORT_FORMATS', 'COORDINATE_FILE_BYTES', 'read_coordinate_file', 'read_layout', 'exportable_layout',
+           'export_layout', 'PLUGIN_FILES', 'PLUGIN_FILE_BYTES', 'PLUGIN_NAME_BYTES', 'read_input_files',
+           'decoded_files', 'design_from_points', 'writer_name_key', 'checked_writer_files']
 
 EXPORT_FORMATS = ('bids', 'mni', 'mne', 'eeglab', 'svg')
 _SEARCH_ELECTRODE_COUNTS = frozenset({8, 12, 16, 24, 32, 48, 64})
+
+# The largest coordinate file the built-in readers read, in bytes (``read_coordinate_file``), and each reader's
+# refusal of a larger one, in its own words (``bids_electrodes``, ``montage_files``).
+COORDINATE_FILE_BYTES = 65536
+_MONTAGE_TOO_LARGE = '电极坐标文件不超过64 KB。'
+_LABELS_TOO_LARGE = '请选择不超过64 KB的.tsv、.csv或.txt电极名称文件。'
+_BOM = '\ufeff'
 
 Layout = tuple[dict[str, Any], bool, Optional[str]]
 
@@ -83,11 +91,48 @@ def _run_version(value: dict) -> bool:
     return isinstance(value.get('schema'), str) and value['schema'] in pareto.RUN_SCHEMAS
 
 
-def read_layout(paths: Sequence[str], read: Callable[[str], dict[str, str]], *, name: Optional[str] = None,
-                region_count: Optional[int] = None, unit: Optional[str] = None,
+def read_coordinate_file(path: str, *, too_large: str = _MONTAGE_TOO_LARGE,
+                         whole_design: bool = False) -> dict[str, str]:
+    """``{name, text}`` of the input file ``path`` of a built-in reader (named by its base name), the limit counted
+    in the file's bytes (D1): at most ``COORDINATE_FILE_BYTES`` and one byte are read, so that a larger file is
+    refused (``ValueError(too_large)``) without its being read whole. The bytes are decoded as strict UTF-8 (a
+    ``UnicodeDecodeError``, a ``ValueError``, otherwise), one leading BOM is removed, and CRLF and a lone CR become
+    LF, so that the readers see the text ``Path.read_text`` gave them. With ``whole_design``, a larger file whose text
+    starts, after white space, with ``{`` or ``#`` (a design, a design table or a search run, which have no limit) is
+    read whole."""
+    with open(path, 'rb') as stream:
+        data = stream.read(COORDINATE_FILE_BYTES + 1)
+        if len(data) > COORDINATE_FILE_BYTES:
+            if not whole_design or _trim_start(data.decode('utf-8', 'ignore'))[:1] not in ('{', '#'):
+                raise ValueError(too_large)
+            data += stream.read()
+    text = data.decode('utf-8')
+    if text.startswith(_BOM):
+        text = text[1:]
+    return {'name': os.path.basename(path), 'text': text.replace('\r\n', '\n').replace('\r', '\n')}
+
+
+def _run_parts(value: dict) -> tuple[dict, dict]:
+    """The ``request`` and ``result`` of a run, each ``{}`` when it is no object."""
+    request, result = value.get('request'), value.get('result')
+    return request if isinstance(request, dict) else {}, result if isinstance(result, dict) else {}
+
+
+def _request_number(request: dict, name: str) -> str:
+    """The text of the search request's number ``name`` (JavaScript's ``String(n)``); ``ValueError`` naming the
+    member when the request has no number there (T39)."""
+    value = request.get(name)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f'search request is missing {name}')
+    return jsjson.number_to_string(value)
+
+
+def read_layout(paths: Sequence[str], read: Optional[Callable[[str], dict[str, str]]] = None, *,
+                name: Optional[str] = None, region_count: Optional[int] = None, unit: Optional[str] = None,
                 root: Optional[str] = None) -> dict[str, Any]:
     """``designFrom`` of ``webapp/scripts/eeglayoutlab.mjs``: the ``eeg-electrode-design/1`` of ``paths``, each read
-    by ``read(path)`` as ``{name, text}``.
+    as ``{name, text}`` by ``read_coordinate_file``, with the refusal of a file over the limit in its reader's words
+    (``read(path)`` instead when it is given).
 
     One ``.elc`` or ``.sfp`` montage is placed on Ernie; one JSON file is a design, or a completed search run; one
     text starting with ``#`` is a design table (named after the file); any other single file is a list of electrode
@@ -98,29 +143,43 @@ def read_layout(paths: Sequence[str], read: Callable[[str], dict[str, str]], *, 
     def named(design: dict[str, Any]) -> dict[str, Any]:
         return validate_design({**design, 'name': name} if name else design)
 
+    def text_of(path: str, too_large: str, whole_design: bool = False) -> dict[str, str]:
+        if read is not None:
+            return read(path)
+        return read_coordinate_file(path, too_large=too_large, whole_design=whole_design)
+
     if len(paths) == 1 and re.search(r'\.(elc|sfp)$', paths[0], re.IGNORECASE):
         surface = verified_surface(root=root)
-        return named(parse_montage_file(read(paths[0]), surface, region_count=region_count, unit=unit, root=root))
+        return named(parse_montage_file(text_of(paths[0], _MONTAGE_TOO_LARGE), surface, region_count=region_count,
+                                        unit=unit, root=root))
 
     if len(paths) == 1:
-        file = read(paths[0])
+        file = text_of(paths[0], _LABELS_TOO_LARGE, whole_design=True)
         trimmed = _trim_start(file['text'])
         if trimmed.startswith('{'):
             value = jsjson.parse(trimmed)
             if isinstance(value, dict) and _run_version(value) and value.get('service') == 'radius-search':
-                request = value.get('request') or {}
-                result = value.get('result') or {}
+                # Each member read is checked, so that a run without one is refused naming it (T39).
+                request, result = _run_parts(value)
                 if result.get('status') != 'completed':
                     raise ValueError('the search found no layout')
-                reg_str = jsjson.number_to_string(request['region_count'])
-                rad_str = jsjson.number_to_string(request['radius_mm'])
+                reg_str = _request_number(request, 'region_count')
+                rad_str = _request_number(request, 'radius_mm')
+                if 'mode' not in request:
+                    raise ValueError('search request is missing mode')
+                layout = result.get('layout')
+                if not isinstance(layout, dict):
+                    raise ValueError('search result is missing layout')
+                for member in ('xyzMm', 'regionIndices'):
+                    if member not in layout:
+                        raise ValueError(f'search layout is missing {member}')
                 return named({
                     'schema': 'eeg-electrode-design/1',
                     'coordinate_system': 'ernie_native_mm',
                     'unit': 'mm',
                     'name': f"search {reg_str} regions, {rad_str} mm, {request['mode']}",
-                    'xyz_mm': result['layout']['xyzMm'],
-                    'region_indices': result['layout']['regionIndices'],
+                    'xyz_mm': layout['xyzMm'],
+                    'region_indices': layout['regionIndices'],
                 })
             return named(parse_design(file['text']))
         if trimmed.startswith('#'):
@@ -128,7 +187,7 @@ def read_layout(paths: Sequence[str], read: Callable[[str], dict[str, str]], *, 
             return named(parse_design(file['text'], stem))
         return named(parse_electrode_labels(file, region_count=region_count, root=root))
 
-    coordinate_files = [read(path) for path in paths]
+    coordinate_files = [text_of(path, PAIR_ERROR) for path in paths]
     if not bids_needs_mni_surface(coordinate_files):
         return named(parse_bids_electrodes(coordinate_files, None, region_count=region_count, root=root))
     return named(parse_bids_electrodes(coordinate_files, verified_surface(root=root),
@@ -140,8 +199,7 @@ def exportable_layout(raw: Any) -> Layout:
     completed 8–64-channel ``radius-search`` run, checked. A design of fewer than 64 points (plan 0005 slice 3) is
     exported as a search run of that size is, with the region description of any allocation."""
     if isinstance(raw, dict) and _run_version(raw) and raw.get('service') == 'radius-search':
-        request = raw.get('request') if isinstance(raw.get('request'), dict) else {}
-        result = raw.get('result') if isinstance(raw.get('result'), dict) else {}
+        request, result = _run_parts(raw)
         if result.get('status') != 'completed':
             raise ValueError('the search found no layout')
         layout = result.get('layout') if isinstance(result.get('layout'), dict) else {}
@@ -169,8 +227,8 @@ def exportable_layout(raw: Any) -> Layout:
             expected = [total // r + (1 if k < total % r else 0) for k in range(r)]
             if sorted(counts, reverse=True) != expected:
                 raise ValueError('balanced search layout region counts must split evenly')
-        reg_str = jsjson.number_to_string(request['region_count'])
-        rad_str = jsjson.number_to_string(request['radius_mm'])
+        reg_str = jsjson.number_to_string(reg_num)
+        rad_str = _request_number(request, 'radius_mm')
         mode_str = str(request.get('mode', ''))
         doc: dict[str, Any] = {
             'schema': 'eeg-electrode-design/1',
@@ -246,7 +304,6 @@ PLUGIN_NAME_BYTES = 255
 PLUGIN_FRAME = 'format plugin head frame'
 PLUGIN_NATIVE_DESCRIPTION = "Ernie native frame in millimetres, as the format plugin read it."
 PLUGIN_REGION_DESCRIPTION = 'Zero-based EEGLayoutLab regions, as the format plugin read them.'
-_BOM = '\ufeff'
 
 
 def _control(text: str) -> bool:

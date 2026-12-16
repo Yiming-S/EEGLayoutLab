@@ -17,7 +17,9 @@
   below; ``tests/test_public_surface.py`` runs or names a test for each).
 - **The environment:** the variables ``docs/stability.md`` names public (``ENVIRONMENT``).
 - **Formats:** each public family of ``FORMATS`` with every version the code names (``'family/N'`` as a string in
-  ``src/eeglayoutlab`` or the web app's own code): a new version, or one no longer read, changes the file.
+  ``src/eeglayoutlab`` or the web app's own code): a new version, or one no longer read, changes the file. These are
+  named by their ``schema`` member; ``FORMAT_VALUES`` (``format_values`` in the file) are values of another format's
+  ``format`` member, found the same way.
 
 ``--write`` writes the file, the tables of formats and environment variables of ``docs/stability.md`` and
 ``docs/stability.zh-CN.md`` (between their ``public-formats`` and ``public-environment`` markers) and the exit codes'
@@ -76,7 +78,16 @@ FORMATS = (
     ('Command line', '命令行',
      ('eeglayoutlab-cli-run', 'eeglayoutlab-cli-study', 'eeglayoutlab-cli-pareto', 'eeglayoutlab-doctor')),
     ('Data packages', '数据包', ('eeglayoutlab-data-package', 'eeglayoutlab-data-index')),
-    ('Plugins', '插件', ('eeglayoutlab-plugin-kit', 'extension')),
+    ('Plugins', '插件', ('eeglayoutlab-plugin-kit',)),
+)
+
+# The public values of a ``format`` member, which name no ``schema``: (family, the format whose member it is, English,
+# Chinese). Their versions are found as ``FORMATS``' are. ``extension/1`` is the ``format`` of an
+# ``electrode-coordinate-source/4``, the source of a design that a coordinate-format plugin read.
+FORMAT_VALUES = (
+    ('extension', 'electrode-coordinate-source/4',
+     'the `format` of an `electrode-coordinate-source/4`, the source of a design a reader plugin read',
+     '`electrode-coordinate-source/4` 的 `format`，即读取插件读出的设计的来源'),
 )
 
 # The reason codes of the refusals (Q6): (name, module, attribute); a mapping's keys, or a sequence.
@@ -127,8 +138,8 @@ _CONVERSION = {'1': 'a format plugin failed once it ran (nothing was written), o
                     'or a format plugin that cannot be used'}
 _REPORT = 'refused: a usage error, or an input that cannot be read or is refused'
 EXIT_CODES: dict[str, dict[str, str]] = {
-    'version': {'0': 'the version was printed'},
-    'help': {'0': 'the help was printed'},
+    'version': {'0': 'the version was printed', '2': 'an argument after it: ' + _USAGE},
+    'help': {'0': 'the help was printed', '2': 'an argument after it: ' + _USAGE},
     'serve': {'0': 'the service stopped, or it was already running and was opened',
               '1': 'the service could not start or stop cleanly',
               '2': "refused before the service starts: the service's packages are missing, the root or the data "
@@ -442,18 +453,27 @@ def _source_texts() -> Iterable[str]:
         yield path.read_text(encoding='utf-8')
 
 
+def _versions(family: str, texts: list[str]) -> list[str]:
+    """The versions of ``family`` the source names, as ``'family/N'`` or ``"family/N"``."""
+    pattern = re.compile(r"""['"]""" + re.escape(family) + r"""/([0-9]+)['"]""")
+    versions = sorted({int(found) for text in texts for found in pattern.findall(text)})
+    if not versions:
+        raise SystemExit(f'public_surface: no version of {family} is named in the code')
+    return [f'{family}/{version}' for version in versions]
+
+
 def formats() -> dict:
-    """Each public family with the versions the source names, as ``'family/N'`` or ``"family/N"``."""
+    """Each public family of ``FORMATS`` with the versions the source names."""
     texts = list(_source_texts())
-    out = {}
-    for _english, _chinese, families in FORMATS:
-        for family in families:
-            pattern = re.compile(r"""['"]""" + re.escape(family) + r"""/([0-9]+)['"]""")
-            versions = sorted({int(found) for text in texts for found in pattern.findall(text)})
-            if not versions:
-                raise SystemExit(f'public_surface: no version of {family} is named in the code')
-            out[family] = [f'{family}/{version}' for version in versions]
-    return out
+    return {family: _versions(family, texts) for _english, _chinese, families in FORMATS for family in families}
+
+
+def format_values() -> dict:
+    """Each family of ``FORMAT_VALUES``: the format whose ``format`` member it is, and the versions the source
+    names."""
+    texts = list(_source_texts())
+    return {family: {'member': 'format', 'of': of, 'versions': _versions(family, texts)}
+            for family, of, _english, _chinese in FORMAT_VALUES}
 
 
 def environment() -> list[str]:
@@ -475,6 +495,7 @@ def surface() -> dict:
         'command_line': command_line(),
         'environment': environment(),
         'formats': formats(),
+        'format_values': format_values(),
     }
 
 
@@ -482,12 +503,18 @@ def lock_text(value: Mapping[str, Any]) -> str:
     return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + '\n'
 
 
-def formats_table(found: Mapping[str, list[str]], chinese: bool) -> str:
+def formats_table(found: Mapping[str, list[str]], values: Mapping[str, Mapping[str, Any]], chinese: bool) -> str:
+    """A row for each kind of ``FORMATS``, then one for the values of a ``format`` member (``FORMAT_VALUES``)."""
     head = ('| 类别 | 格式及其版本 |\n| --- | --- |' if chinese else '| Kind | Formats and their versions |\n| --- | --- |')
     rows = []
     for english, zh, families in FORMATS:
         names = '; '.join(', '.join(f'`{name}`' for name in found[family]) for family in families)
         rows.append(f'| {zh if chinese else english} | {names} |')
+    names = '; '.join(', '.join(f'`{name}`' for name in values[family]['versions']) + (f'：{zh}' if chinese else
+                                                                                         f': {english}')
+                      for family, _of, english, zh in FORMAT_VALUES)
+    rows.append(f'| {"`format` 成员的取值（不是 `schema`）" if chinese else "A value of a `format` member (no `schema`)"} '
+                f'| {names} |')
     return '\n'.join([head, *rows])
 
 
@@ -517,9 +544,9 @@ def environment_table(chinese: bool) -> str:
     return '\n'.join(rows)
 
 
-def page_text(path: Path, found: Mapping[str, list[str]]) -> str:
+def page_text(path: Path, found: Mapping[str, list[str]], values: Mapping[str, Mapping[str, Any]]) -> str:
     chinese = path.name.endswith('.zh-CN.md')
-    text = _between(path, _MARK, formats_table(found, chinese))
+    text = _between(path, _MARK, formats_table(found, values, chinese))
     return _between_text(text, path, _ENV_MARK, environment_table(chinese))
 
 
@@ -530,7 +557,8 @@ def main(argv: Any = None) -> int:
     group.add_argument('--check', action='store_true', help='exit 1 when the lock file or a table differs')
     args = parser.parse_args(argv)
     found = surface()
-    wanted = {LOCK: lock_text(found), **{page: page_text(page, found['formats']) for page in PAGES},
+    wanted = {LOCK: lock_text(found),
+              **{page: page_text(page, found['formats'], found['format_values']) for page in PAGES},
               COMMAND_LINE_PAGE: _between(COMMAND_LINE_PAGE, _EXIT_MARK, exit_codes_table())}
     if args.write:
         for path, text in wanted.items():

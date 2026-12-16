@@ -35,7 +35,7 @@ eeglayoutlab --help
 | `eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--python PATH] [--skip-cross-head] [--update-expected]` | Runs `examples/` and checks all 39 scores against `examples/expected.json` within `1e-6` (`--skip-cross-head` runs 1, 2, 4; Linux also needs `scalp-node-table`; `--update-expected`, in a checkout only, rewrites `examples/expected.json`, whose copy in the package `python -m eeglayoutlab.adapters.resources --write` then updates) | `examples/outputs/` in a checkout, or `./eeglayoutlab-examples` in Conda, where the inputs are the package's copies and an `--out-dir` inside the environment is refused |
 | `eeglayoutlab data list\|verify\|install\|compose\|remove\|build` | Data packages from `data/packages.json` (`--from URL\|DIR` for mirror; installed packages are read in the data directory, `--compose` also links them into a checkout, and the installed environment refuses `compose`; [data packages](data-packages.md)) | Verified read-only packages in user data store |
 
-The request files of `evaluate` and `search`, the request each command-line option sets, and the error file are described below; coordinate formats are in [coordinate file interface](coordinate-file-interface.md). In a batch of `evaluate` or `search`, a failed request writes `<name>.error.json` ([error files](#error-files)), with its message on stderr as `failed: <message>`; a failed recording of `eeg-summary` or case of `study` is reported on stderr, and in `study.json` for a case.
+The request files of `evaluate` and `search`, the request each command-line option sets, and the error file are described below; coordinate formats are in [coordinate file interface](coordinate-file-interface.md). In a batch of `evaluate` or `search`, `<name>` is the request file's name without `.json` (`request` for `evaluate --design`, `search` for an inline search); two request files of one name, ignoring case, would write one file and refuse the run (exit `2`). A failed request writes `<name>.error.json` ([error files](#error-files)), with its message on stderr as `failed: <message>`; a failed recording of `eeg-summary` or case of `study` is reported on stderr, and in `study.json` for a case.
 
 `eeglayoutlab doctor` performs strictly read-only storage and workspace inspection: it never acquires `.eeglayoutlab/lock` (so it runs safely alongside an active `serve` instance), never creates directories, and always omits `runtime.json` launch tokens from both terminal and `--json` (`eeglayoutlab-doctor/2`) outputs. It checks that the data directory (`--data-dir`, else `EEGLAYOUTLAB_DATA_DIR`, else the platform's default) can be written, since the service keeps its records and caches there; the root is only read, so a read-only root is not a failure. `--data-dir` also names the directory whose packages and records it counts. The records that 0.3 and earlier kept under a checkout's `results/v2/*_jobs`, or that an older installation left in `$PREFIX/share/eeglayoutlab/root/results/v2`, which the library lists read-only, are counted apart (`[INFO] Records of 0.3 and earlier: …` when there are any; `legacy_records` in the JSON). Passing `--workspace DIR` explicitly exits `1` if `DIR` is missing or holds an unreadable workspace marker or `queue.json`; omitting `--workspace` reports `[INFO]` with `0` failures when no workspace exists yet.
 
@@ -43,15 +43,15 @@ The request files of `evaluate` and `search`, the request each command-line opti
 
 ## Exit codes
 
-Each command's exit codes are part of its public surface ([stability](stability.md)). One rule holds for every command: `0` when it is done, `1` when it failed once its work began, `2` when it was refused before it began (a usage error, an input that cannot be read or is refused). In `evaluate`, `search` and `eeg-summary` each request or recording is part of the work: one that the checks refuse, by a plugin that cannot be used too, is its own failure (`1`, its error file), wherever it is in the batch. An unexpected error exits `1` too, with its message, or a traceback where the command has no message for it. Help (`--help`, `-h`) exits `0`. A command interrupted (Ctrl+C) is a failure of its own, not one of its outcomes.
+Each command's exit codes are part of its public surface ([stability](stability.md)). One rule holds for every command: `0` when it is done, `1` when it failed once its work began, `2` when it was refused before it began (a usage error, an input that cannot be read or is refused). In `evaluate`, `search` and `eeg-summary` each request or recording is part of the work: one that the checks refuse, by a plugin that cannot be used too, is its own failure (`1`, its error file, or its line on stderr for a recording), wherever it is in the batch. What is checked before the first one runs refuses the whole command (`2`, nothing written): a request file or a recording that cannot be read (missing, a folder, not readable), two that would write one file, an option that is refused (`eeg-summary`'s `--band`, `--epoch` and `--label` among them); and in `study` a case that cannot be prepared (a head that is not installed, a condition or an input), wherever the case is. An unexpected error exits `1` too, with its message, or a traceback where the command has no message for it. Help (`--help`, `-h`) exits `0`. A command interrupted (Ctrl+C) is a failure of its own, not one of its outcomes: `evaluate`, `search`, `study`, `eeg-summary` and `prior` stop the worker that runs (its whole process group) and wait for it, print `interrupted` on stderr and exit `130`, as a shell reports a command that SIGINT ended. The request, recording or case that was running writes nothing, and an interrupted `study` writes no file.
 
 Options are named in full: a shortened option (`--js` for `--json`) is a usage error, exit `2`, so that an option added later cannot change what a shortened one meant.
 
 <!-- exit-codes:start -->
 | Command | `0` | `1` | `2` |
 | --- | --- | --- | --- |
-| `eeglayoutlab --version` | the version was printed | — | — |
-| `eeglayoutlab help` | the help was printed | — | — |
+| `eeglayoutlab --version` | the version was printed | — | an argument after it: a usage error |
+| `eeglayoutlab help` | the help was printed | — | an argument after it: a usage error |
 | `eeglayoutlab serve` | the service stopped, or it was already running and was opened | the service could not start or stop cleanly | refused before the service starts: the service's packages are missing, the root or the data directory cannot be used, no workspace was named without a terminal or none was chosen, the workspace is the Node host's queue directory, cannot be opened or another process holds it, or a usage error |
 | `eeglayoutlab workspace import-legacy` | nothing was refused | a record was refused | refused before anything was copied: pydantic is missing, the root or the queue directory cannot be used, no workspace was named without a terminal or none was chosen, the workspace cannot be opened or it is in use, or a usage error |
 | `eeglayoutlab quickstart` | the data were ready and the app ran | the data could not be installed or verified, or as `serve` | refused: the root or the data directory cannot be used, or as `data install`, `examples run` (`--verify`) and `serve`, or a usage error |
@@ -110,8 +110,8 @@ Because keys name the platform and the versions and builds of the numerical libr
 | `design` | Required. An `eeg-electrode-design/1` object: `schema`, `coordinate_system` (`ernie_native_mm`), `unit` (`mm`), optional `name`, `xyz_mm` (8 to 64 distinct points, at least the minimum spacing apart) and `region_indices` (one region per point: `0` to `R-1` for `R` of 1, 2, 3, 4 or 6; balanced for 64 points, at least 2 per region for 8 to 63). Other members of the design are dropped. |
 | `radius_mm` | Required. `3`, `6` or `10`. |
 | `seed` | Required. An integer from `0` to `9999`. |
-| `noise_model` | Optional. `{"kind": "iid"}` (the default, left out of the key), `{"kind": "spatial", "rho": 0.5, "length_mm": 10, 20 or 40}`, `{"kind": "brain_background", "fraction": 0.5}`, or a noise-model [plugin](plugins.md), `{"kind": "plugin", "id": NAME, "options": {...}}`. Not with `data_prior`. |
-| `data_prior` | Optional. The `request` member of an `eeg-data-prior/1` file (`region_gain`, seven numbers; `rho`; `length_mm`). Not with a `noise_model` other than `iid`, nor with `head_id`. |
+| `noise_model` | Optional. `{"kind": "iid"}` (the default, left out of the key), `{"kind": "spatial", "rho": 0.5, "length_mm": 10, 20 or 40}`, `{"kind": "brain_background", "fraction": 0.5}`, or a noise-model [plugin](plugins.md), `{"kind": "plugin", "id": NAME, "options": {...}}`. Not with `data_prior`, except `{"kind": "iid"}`. |
+| `data_prior` | Optional. The `request` member of an `eeg-data-prior/1` file (`region_gain`, seven numbers; `rho`; `length_mm`). Not with a `noise_model` other than `{"kind": "iid"}`, nor with `head_id`. |
 | `conductivity_scenario` | Optional. `skull_x0.5` or `skull_x2`; `evaluate` on Ernie only. |
 | `head_id` | Optional. A head package that is installed; `evaluate` only, not with `conductivity_scenario`. |
 | `robustness` | Optional. `standard/1` for 64 points, `standard/2` for 8 to 63; `evaluate` on Ernie only. |
@@ -134,7 +134,7 @@ A request that selects a plugin is `evaluate` on Ernie, without `conductivity_sc
 | `region_count` | Required. `1`, `2`, `3`, `4` or `6`. |
 | `radius_mm` | Required. `15` to `80` in steps of `5`. |
 | `mode` | Required. `whole_surface`, `low_hair`, or `preset` (with `mask_codes`). |
-| `mask_codes` | With `preset`: one site for each region, in order, from `PL`, `PR`, `AL`, `AR`, `FL`, `FM`, `FR`, `OL`, `OR` (repeats allowed). |
+| `mask_codes` | With `preset`: one site for each region, from `PL`, `PR`, `AL`, `AR`, `FL`, `FM`, `FR`, `OL`, `OR` (repeats allowed), sorted into that catalog order: `["AR", "AL"]` is `["AL", "AR"]`, one request and one key. |
 | `electrode_count` | Optional. `8`, `12`, `16`, `24`, `32`, `48` or `64` (the default). |
 | `allocation_mode` | Optional. `balanced` (the default) or `adaptive`; not with one region. |
 | `objective_mode` | Optional. `min` (the default), `composite` or `field`. |
@@ -150,7 +150,7 @@ Any other member is refused. Each request is checked and made canonical as the w
 
 ## Options and request members
 
-`evaluate --design` and `search` without request files build the request from their options:
+`evaluate --design` and `search` without request files build the request from their options. An option given sets its member; a blank one (`--seed`, `--head`, `--conductivity` or `--robustness` of `evaluate`, `--head` or `--seed-index` of `search`) is refused (exit `2`), never read as `0` or left out, and so is `--data-prior` with a `--noise` other than `iid`. With request files, the options that set members are refused (exit `2`), and so is `--design`: a request file is computed as it is written. `--data-prior`, `--time-limit` (`search`) and the options without a member go with either form.
 
 | Option | Request member |
 | --- | --- |
@@ -165,7 +165,7 @@ Any other member is refused. Each request is checked and made canonical as the w
 | `evaluate --head ID`, `search --head ID` | `head_id` |
 | `evaluate --robustness P` | `robustness` |
 | `evaluate --min-spacing MM`, `search --min-spacing MM` | `min_spacing_mm` |
-| `evaluate --data-prior PRIOR.json`, `search --data-prior PRIOR.json` | `data_prior`, the prior file's `request` member, added to every request of the run (request files included; a request that has a `noise_model` is refused) |
+| `evaluate --data-prior PRIOR.json`, `search --data-prior PRIOR.json` | `data_prior`, the prior file's `request` member, added to every request of the run, request files included. A request file whose `noise_model` is other than `{"kind": "iid"}`, which the prior would replace, fails with its error file (exit `1`; given by `--noise`, it is refused, exit `2`); the other requests are computed |
 | `search --regions N` | `region_count` |
 | `search --radius MM` | `radius_mm` |
 | `search --mode M` | `mode` |
@@ -193,11 +193,13 @@ Any other member is refused. Each request is checked and made canonical as the w
 | Member | Value |
 | --- | --- |
 | `schema` | `eeglayoutlab-cli-run/2`. |
-| `request` | The request as it was given (the request file's content, or what the options built), with `--data-prior`'s prior put in, not made canonical. |
+| `request` | The request as it was given (the request file's content, or what the options built), with `--data-prior`'s prior put in where the request takes it, not made canonical. |
 | `error` | The message, as the web service gives it (stderr gives it in English). |
 | `reason` | When the refusal has one, its reason, a word that does not change with the language of the message: a plugin's (`missing`, `disabled`, `bounds`, `options`, … when it cannot be selected; `not_enabled`, `plugin_failed`, `invalid_outputs`, … once it ran: [plugins](plugins.md)), the bound of `configs/radius_capacity.json` that refuses a search (`region_capacity`, `each_region_capacity`, `total_capacity`), or a head search's refusal (`head_region_capacity`, `head_region_share`, `head_reference_screen`). Left out otherwise. |
 
-A plugin that cannot be selected for the first request of a run refuses the run: nothing is written, exit `2`. For a later request, it is that request's failure.
+A plugin that cannot be selected fails its request, wherever it is in the run: its error file, with the reason, and exit `1`; the other requests are computed. The options that name plugins are checked before the run: a `--noise-plugin` or `--metric` name that is no plugin's name, a `--metric` given twice or more than 8 of them exit `2`, with nothing written.
+
+A request's result file and its error file are its two outcomes: once one is written, the other, left by an earlier run into the same folder, is removed.
 
 ## `doctor --json`
 

@@ -142,6 +142,8 @@ def run_examples(
             cmd.extend(['--python', python_override])
         print(f"$ eeglayoutlab {' '.join(cmd)}", flush=True)
         status = science_cli.run_science(cmd)
+        if status == 130:  # the step was interrupted (Ctrl+C) and said so: the run ends with it (T41)
+            raise _Interrupted
         if status != 0:
             raise RuntimeError(f'command failed: {parameters[0]}')
 
@@ -230,6 +232,8 @@ def run_examples(
             'evaluation': _evaluation_scores(result4),
             'robustness': _robustness_scores(result4),
         }
+    except _Interrupted:
+        return 130
     except Exception as error:  # noqa: BLE001 - a step that failed once the examples began: exit status 1
         return _error_exit(str(error), 1)
 
@@ -283,6 +287,10 @@ def run_examples(
     print(f'\nAll scores of {compared} of {len(expected)} examples match expected.json within {tol_str}.{suffix}',
           flush=True)
     return 0
+
+
+class _Interrupted(Exception):
+    """A step interrupted by Ctrl+C, which printed ``interrupted`` and returned 130: the examples end with 130."""
 
 
 def run_examples_cli(args: argparse.Namespace) -> int:

@@ -434,9 +434,12 @@ def import_legacy(args: argparse.Namespace) -> int:
     try:
         root: Optional[str] = repository_root(nodepath.resolve(args.root) if args.root else None)
     except ValueError as error:
-        if args.root or not args.queue_directory:
+        # A root that is named (``--root``, or ``EEG_REPOSITORY_ROOT`` set and not empty, as ``--root``: D8) and
+        # cannot be used is refused. Without one, the queue directory given, the default root is not needed: it only
+        # says which records have a stored result.
+        if args.root or os.environ.get('EEG_REPOSITORY_ROOT') or not args.queue_directory:
             return _fail(str(error), 2)
-        root = None  # the queue directory is given; the root only says which records have a stored result
+        root = None
     if args.queue_directory:
         queue = nodepath.resolve(args.queue_directory)
     else:
@@ -469,9 +472,23 @@ def import_legacy(args: argparse.Namespace) -> int:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Runs the command ``argv`` and returns its exit code. Ctrl+C ends any command with ``interrupted`` on stderr
+    and 130, as a shell gives a command that SIGINT ended, with no traceback (plan 0007, slice 7, T41); a command
+    that runs a worker stops it first (``cli.run.execute``)."""
+    try:
+        return _main(argv)
+    except KeyboardInterrupt:
+        print('interrupted', file=sys.stderr, flush=True)
+        return 130
+
+
+def _main(argv: Optional[Sequence[str]] = None) -> int:
     actual = list(sys.argv[1:] if argv is None else argv)
     logging.basicConfig(level=logging.WARNING, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     if actual and actual[0] in VERSION_FORMS:
+        if len(actual) > 1:  # the version takes no arguments: one after it is a usage error (plan 0007, slice 7)
+            print(f'error: {actual[0]} takes no arguments', file=sys.stderr, flush=True)
+            return 2
         from ..data.store import code_version
         print(f'{PROGRAM} {code_version()}', flush=True)
         return 0

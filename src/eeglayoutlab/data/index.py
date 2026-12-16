@@ -188,9 +188,18 @@ def build_index(
     version: str,
     *,
     url_base: Optional[str] = None,
+    unpublished: Iterable[str] = (),
 ) -> DataIndex:
+    """The index of ``manifests`` for code ``version``; with ``url_base``, each package's manifest URL is the base and
+    ``<name>-<version>.json``, except for the ``unpublished`` packages, which get none (plan 0007, slice 7: the IXI
+    heads wait for their licence, U20, while the packages built from Ernie are published for 1.0)."""
+    manifests = list(manifests)
     entries: list[IndexEntry] = []
     seen: set[str] = set()
+    held = set(unpublished)
+    unknown = sorted(held - {manifest.name for manifest in manifests})
+    if unknown:
+        raise PackageError(f'--unpublished names no package of this index: {", ".join(unknown)}')
     clean_base = (url_base.rstrip('/') + '/') if url_base else None
     if clean_base and urllib.parse.urlsplit(clean_base).scheme not in ('https', 'file'):
         raise PackageError(f'--url-base must be an https:// or file:// URL: {url_base}')
@@ -201,7 +210,8 @@ def build_index(
         raw_text = manifest.dumps().encode('utf-8')
         manifest_sha = hashlib.sha256(raw_text).hexdigest()
         arch_size = int(manifest.archive['size']) if manifest.archive is not None else archive_size(manifest)
-        urls = (urllib.parse.urljoin(clean_base, f'{manifest.stem}.json'),) if clean_base else ()
+        urls = (urllib.parse.urljoin(clean_base, f'{manifest.stem}.json'),) \
+            if clean_base and manifest.name not in held else ()
         entries.append(
             IndexEntry(
                 name=manifest.name,

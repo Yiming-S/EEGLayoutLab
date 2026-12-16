@@ -627,6 +627,15 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
     ]) == 2
     assert capsys.readouterr().err.startswith('eeglayoutlab data: ')
     assert Store(store_legacy).find('head-ixi002') is None
+    # So is an EEG_REPOSITORY_ROOT that cannot be used, as ``--root`` (plan 0007, slice 7, as D8 for the import).
+    for unusable in (tmp_path / 'no-root', mirror / 'packages.json'):
+        with pytest.MonkeyPatch.context() as environment:
+            environment.setenv('EEG_REPOSITORY_ROOT', str(unusable))
+            assert data_cli.main([
+                'data', '--data-dir', str(store_legacy), 'install', str(mirror / 'head-ixi002-1.0.0.json'),
+            ]) == 2
+        assert capsys.readouterr().err.startswith('eeglayoutlab data: ')
+        assert Store(store_legacy).find('head-ixi002') is None
 
 
 OLD_RANGE = '>=0.2.0,<1.0.0'
@@ -669,7 +678,9 @@ def test_a_package_installed_with_its_old_range_is_used_and_each_range_decides_t
     _write(old_mirror, 'packages.json', build_index([old], '0.3.0').dumps().encode())
 
     store_dir = tmp_path / 'store'
-    Store(store_dir).install(read_source(str(old_mirror / 'base-1.0.0.json')))
+    with monkeypatch.context() as earlier:  # installed by a 0.x version, which its old range accepts
+        earlier.setattr(stores, 'code_version', lambda: '0.5.0')
+        Store(store_dir).install(read_source(str(old_mirror / 'base-1.0.0.json')))
     installed = store_dir / 'packages/base/1.0.0/manifest.json'
     assert installed.read_bytes() == old.dumps().encode()
 
@@ -889,3 +900,18 @@ def test_remove_and_install_cleanup_handle_unreadable_subdirs_and_refuse_symlink
     assert stat.S_IMODE(external_pkg.stat().st_mode) == 0o755
 
 
+
+
+def test_an_unpublished_package_gets_no_url_and_a_name_outside_the_index_is_refused(science: Path) -> None:
+    """Plan 0007, slice 7 (Q9): the packages built from Ernie are published for 1.0 while the IXI heads wait for their
+    licence, so ``data build --url-base`` leaves the ``--unpublished`` ones without a URL."""
+    from eeglayoutlab.data.index import build_index
+
+    manifests = [candidate.manifest for candidate in _by_name(science, only={'base', 'head-ixi002'}).values()]
+    index = build_index(iter(manifests), '1.0.0', url_base='https://example.org/files', unpublished=['head-ixi002'])
+    urls = {entry.name: entry.urls for entry in index.entries}
+    assert urls == {'base': ('https://example.org/files/base-1.0.0.json',), 'head-ixi002': ()}
+    assert {entry.name: entry.urls for entry in build_index(manifests, '1.0.0').entries} == \
+        {'base': (), 'head-ixi002': ()}
+    with pytest.raises(PackageError, match='--unpublished names no package of this index: head-ixi999'):
+        build_index(manifests, '1.0.0', url_base='https://example.org/files', unpublished=['head-ixi999'])

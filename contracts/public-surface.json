@@ -669,7 +669,8 @@
         2
       ],
       "help": [
-        0
+        0,
+        2
       ],
       "pareto": [
         0,
@@ -727,7 +728,8 @@
         2
       ],
       "version": [
-        0
+        0,
+        2
       ],
       "workspace import-legacy": [
         0,
@@ -1010,6 +1012,15 @@
     "EEG_REPOSITORY_ROOT",
     "EEG_COMPUTE_PYTHON"
   ],
+  "format_values": {
+    "extension": {
+      "member": "format",
+      "of": "electrode-coordinate-source/4",
+      "versions": [
+        "extension/1"
+      ]
+    }
+  },
   "formats": {
     "design-evaluation": [
       "design-evaluation/1",
@@ -1087,9 +1098,6 @@
     "electrode-editor": [
       "electrode-editor/1",
       "electrode-editor/2"
-    ],
-    "extension": [
-      "extension/1"
     ],
     "research-project": [
       "research-project/1",

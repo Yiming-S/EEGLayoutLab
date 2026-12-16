@@ -17,9 +17,9 @@
   are installed, is refused (exit 2) before anything is checked or installed, also by ``install --compose`` (phase 4,
   slice 13, step 4).
 - ``remove NAME``: removes an installed package.
-- ``build --root R --out DIR [--archive NAME ...] [--digest-archives] [--url-base URL]``: the author side; writes a
-  manifest for every complete package of ``R``, the archives asked for, ``packages.json``, ``catalog.json`` and
-  ``report.md`` (sizes against the Zenodo record limits).
+- ``build --root R --out DIR [--archive NAME ...] [--digest-archives] [--url-base URL [--unpublished NAME ...]]``: the
+  author side; writes a manifest for every complete package of ``R``, the archives asked for, ``packages.json`` (no
+  URL for an ``--unpublished`` package), ``catalog.json`` and ``report.md`` (sizes against the Zenodo record limits).
 
 Exit status (plan 0007, S4): 0 done; 1 when it failed once it began (a download, an archive, a digest, a file that
 cannot be read or written, a path that conflicts, a package that differs from its manifest); 2 when it is refused
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import sys
 from typing import Any, Optional
@@ -105,6 +106,8 @@ def add_commands(commands: Any) -> None:
                        help='record deterministic archive sizes and SHA-256s in manifests without writing .tar files')
     build.add_argument('--url-base', metavar='URL',
                        help='https:// or file:// base URL recorded for each manifest in packages.json')
+    build.add_argument('--unpublished', action='append', default=[], metavar='NAME',
+                       help='record no URL for this package, which is not published yet (repeatable)')
 
 
 class Refusal(PackageError):
@@ -255,7 +258,9 @@ def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Nam
             root = _resolve_root(args.root)
             auto_compose = _should_auto_compose(root, args)
         except ValueError as error:
-            if args.root or args.compose:
+            # A root that is named (``--root``, or ``EEG_REPOSITORY_ROOT`` set and not empty, which acts as
+            # ``--root``) and cannot be used is refused; one only looked for is not needed to install a manifest.
+            if args.root or args.compose or os.environ.get('EEG_REPOSITORY_ROOT'):
                 raise Refusal(str(error)) from None
             root = None
 
@@ -468,7 +473,8 @@ def _build(args: argparse.Namespace) -> int:
         (out / f'{manifest.stem}.json').write_text(manifest.dumps(), 'utf-8')
         manifests.append(manifest)
     ver = code_version()
-    pkg_index = indexing.build_index(manifests, ver, url_base=getattr(args, 'url_base', None))
+    pkg_index = indexing.build_index(manifests, ver, url_base=getattr(args, 'url_base', None),
+                                     unpublished=getattr(args, 'unpublished', []))
     (out / 'packages.json').write_text(pkg_index.dumps(), 'utf-8')
     summary = summarize(candidates, manifests, ver)
     (out / 'catalog.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False) + '\n', 'utf-8')

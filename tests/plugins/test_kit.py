@@ -442,6 +442,36 @@ def test_the_kit_fails_a_plugin_whose_reversed_or_repeated_calls_fail(rule):
     assert words in message, message
 
 
+def _one_file_then_two(self, design):
+    """One file whose text holds the old separators and a second name on the first four calls of an instance (the
+    calls in order, and the reversed calls of the second instance), then that text as two files (review T14)."""
+    self.calls = getattr(self, 'calls', 0) + 1
+    if self.calls <= 4:
+        return [TextFile(name='a.kit', text='X\x01b.kit\x00Y')]
+    return [TextFile(name='a.kit', text='X'), TextFile(name='b.kit', text='Y')]
+
+
+def test_the_kit_fails_a_writer_whose_repeated_calls_give_two_files_for_one():
+    message = _fails_only('calls', lambda: testing.check_format(
+        _variant(Table, 'OneFileThenTwo', write=_one_file_then_two, read=None)))
+    assert 'when repeated on the first instance' in message, message
+
+
+def test_the_kits_bytes_tell_apart_points_and_files_whose_parts_run_together():
+    """The count first, then each part's length before it (as ``_Values.digest`` keeps its parts apart): no two
+    sequences of names, or of files, give the same bytes (review T14)."""
+    def points(names):
+        return {'names': names, 'unit': 'mm', 'frame': 'ernie_native', 'xyz': [[0.0, 0.0, 0.0]] * len(names),
+                'landmarks': None, 'regions': None}
+
+    assert testing._points_bytes(points(['A\x00B', 'C'])) != testing._points_bytes(points(['A', 'B\x00C']))
+    one = [{'name': 'a.kit', 'text': 'X\x01b.kit\x00Y'}]
+    two = [{'name': 'a.kit', 'text': 'X'}, {'name': 'b.kit', 'text': 'Y'}]
+    assert testing._files_bytes(one) != testing._files_bytes(two)
+    assert testing._files_bytes([{'name': 'a', 'text': 'bc'}]) != testing._files_bytes([{'name': 'ab', 'text': 'c'}])
+    assert testing._files_bytes(two) == testing._files_bytes([dict(file) for file in two])
+
+
 def _unit_slip(self, design):
     return [TextFile(name=f'{design["name"]}.kit', text='\n'.join(
         f'{name}\t{x / 10!r}\t{y / 10!r}\t{z / 10!r}\t{region}' for name, (x, y, z), region in
@@ -1025,6 +1055,37 @@ print(json.dumps(results))
     [entry] = exits_answer['entries']
     assert [check['check'] for check in entry['checks'] if not check['passed']] == ['values']
     assert 'note' not in good_answer['entries'][0] and good_out.rstrip().endswith('\n  PASS'), good_out
+
+
+def test_check_distribution_fails_an_entry_the_distribution_does_not_have_as_the_kits_command_line_does(kit_env):
+    """A name it does not have, or has in another group: the command line's answer is that error, exit status 2, and
+    ``check_distribution`` raises it, having checked no entry (review T10)."""
+    scratch, env = kit_env
+    code = '''
+import json, os, subprocess, sys
+from eeglayoutlab.plugins import testing
+results = []
+for arguments in (['kit-good', 'metrics', 'kit.missing'], ['kit-good', 'noise_models', 'kit.metric']):
+    read, write = os.pipe()
+    done = subprocess.run([sys.executable, '-m', 'eeglayoutlab.plugins.testing', '--answer-fd', str(write),
+                           *arguments], pass_fds=(write,), capture_output=True, text=True, timeout=600)
+    os.close(write)
+    with os.fdopen(read, 'rb') as stream:
+        answer = json.loads(stream.read().decode('utf-8'))
+    try:
+        testing.check_distribution(*arguments)
+        message = None
+    except AssertionError as error:
+        message = str(error)
+    results.append([arguments, done.returncode, done.stdout, answer, message])
+print(json.dumps(results))
+'''
+    for (distribution, group, name), status, out, answer, message in json.loads(
+            scratch.run(env, code).strip().splitlines()[-1]):
+        error = f'{distribution} has no installed entry point {name} of eeglayoutlab.{group} here'
+        assert status == 2 and out == '', (status, out)
+        assert answer == {'schema': 'eeglayoutlab-plugin-kit/1', 'entries': [], 'error': error}, answer
+        assert message == error, message
 
 
 def test_the_kit_says_a_reader_that_does_not_write_passed_on_malformed_input_only(kit_env):

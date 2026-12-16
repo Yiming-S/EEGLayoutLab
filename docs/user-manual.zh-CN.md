@@ -454,7 +454,7 @@ print(api.evaluate_design(design, robustness=True)['nominal']['field_relative'])
 
 ### 插件（`eeglayoutlab plugins`）
 
-插件可以增加噪声模型、布局指标或坐标格式。它是安装在计算解释器中、由你自己启用的 Python 发行包；安装了但没有启用的插件绝不会被加载。插件需要 macOS 或 Linux（不支持原生 Windows），其接口为 `API_VERSION` 1.0.0：为 0.5 编写的插件需改为声明 `>=1.0.0,<2.0.0` 才能再次使用，它已算出的记录仍可读取。详见[插件](plugins.md)（英文）和采用 MIT 许可的[示例插件](../examples/plugins/README.md)。
+插件可以增加噪声模型、布局指标或坐标格式。它是安装在计算解释器中、由你自己启用的 Python 发行包；安装了但没有启用的插件绝不会被加载。插件需要 macOS 或 Linux（不支持原生 Windows），其接口为 `API_VERSION` 1.0.0，整个 1.x 保持不变：为 0.5 编写的插件需改为声明 `>=1.0.0,<2.0.0` 才能再次使用，它已算出的记录仍可读取。详见[插件](plugins.md)（英文）和采用 MIT 许可的[示例插件](../examples/plugins/README.md)。
 
 ```sh
 eeglayoutlab plugins                      # 列出计算解释器及其中的插件

@@ -20,6 +20,9 @@ Checks:
    are present and valid.
 5. CHANGELOG.md: its first `## ` heading is `## X.Y.Z — YYYY-MM` for that version. A missing heading is reported
    as the next step, not as a failure: the script reports readiness and does not block work in progress.
+6. The packages a release needs published (`PUBLISHED_FOR_RELEASE`, plan 0007, Q9: those built from Ernie) have an
+   https URL in data/packages.json; a package without one is reported as the next step, like the heading. The
+   others may have none (`data build --unpublished`): the IXI heads wait for their licence (U20).
 """
 from __future__ import annotations
 
@@ -32,6 +35,10 @@ import sys
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Plan 0007, Q9: the packages built from Ernie are published, with a DOI, before the 1.0.0 tag; the two skull tables
+# join them once their archives are written, and the IXI heads once their licence is settled (U20).
+PUBLISHED_FOR_RELEASE = ('base', 'scalp-node-table', 'head-ernie_xh')
 
 EXPECTED_WORKFLOWS = {
     'checks.yml',
@@ -184,6 +191,24 @@ def check_changelog(root: Path, version: str) -> tuple[bool, list[str]]:
     if first is not None and re.fullmatch(rf'## {re.escape(version)} — [0-9]{{4}}-[0-9]{{2}}', first):
         return True, [f'CHANGELOG.md opens with "{first}"']
     return False, []
+
+
+def check_published(root: Path) -> tuple[list[str], list[str]]:
+    """``(notes, missing)``: the packages of data/packages.json with URLs, each an https URL, and the packages of
+    ``PUBLISHED_FOR_RELEASE`` without one (the next step before the tag, Q9). A URL that is not https fails."""
+    packages = json.loads((root / 'data/packages.json').read_text(encoding='utf-8')).get('packages') or []
+    published = []
+    for pkg in packages:
+        urls = pkg.get('urls') or []
+        for url in urls:
+            if not isinstance(url, str) or not url.startswith('https://'):
+                raise ValueError(f"Package {pkg.get('name')} has a URL that is not https: {url!r}")
+        if urls:
+            published.append(pkg['name'])
+    missing = [name for name in PUBLISHED_FOR_RELEASE if name not in published]
+    notes = [f'{len(published)} of {len(packages)} data packages have a published URL'
+             + (f' ({", ".join(published)})' if published else '')] if not missing else []
+    return notes, missing
 
 
 def check_data_packages(root: Path, version: str, manifest_dir: Path | None = None,
@@ -376,21 +401,25 @@ def main(argv: list[str] | None = None) -> int:
         ui_notes = check_onboarding_and_ui_guidance(root)
         wf_notes = check_workflows_and_release_metadata(root)
         changelog_ready, changelog_notes = check_changelog(root, current_ver)
+        published_notes, unpublished = check_published(root)
     except Exception as exc:  # noqa: BLE001
         print(f'[FAIL] release readiness check failed: {exc}', file=sys.stderr)
         return 1
 
     print(f'EEG Layout Lab {current_ver} Pre-Release Check')
-    for line in [*ver_notes, *data_notes, *ui_notes, *wf_notes, *changelog_notes]:
+    for line in [*ver_notes, *data_notes, *ui_notes, *wf_notes, *changelog_notes, *published_notes]:
         print(f'  [ OK ] {line}')
 
-    if changelog_ready:
+    if changelog_ready and not unpublished:
         print(
-            f'  [READY] The version fields and CHANGELOG.md are at {current_ver}; ready for the maintainer\'s '
-            f'commit and v{current_ver} tag (docs/release-checklist.md).'
+            f'  [READY] The version fields and CHANGELOG.md are at {current_ver}, and the packages a release needs '
+            f'are published; ready for the maintainer\'s commit and v{current_ver} tag (docs/release-checklist.md).'
         )
-    else:
+    if not changelog_ready:
         print(f'  [NEXT] add "## {current_ver} — YYYY-MM" to CHANGELOG.md (docs/release-checklist.md).')
+    if unpublished:
+        print(f'  [NEXT] publish {", ".join(unpublished)} and write their URLs into data/packages.json '
+              '(data build --url-base, --unpublished for the others; docs/release-checklist.md).')
     return 0
 
 
