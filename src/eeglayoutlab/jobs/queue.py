@@ -113,8 +113,8 @@ __all__ = [
 ]
 
 QUEUE_FILE = 'queue.json'
-# The version written (1.0's: the receipts hold keys and record ids; phase 4, slice 14) and those read, 0.x's first.
-# Read when the file is read or written: the comparisons with the Node host put 0.x's back.
+# The version written (0.4.0's: the receipts hold keys and record ids; phase 4, slice 14) and those read, 0.3's first.
+# Read when the file is read or written: the comparisons with the Node host put 0.3's back.
 QUEUE_SCHEMA = 'eeglayoutlab-queue/2'
 QUEUE_SCHEMAS = ('eeglayoutlab-queue/1', QUEUE_SCHEMA)
 # The eight statuses of webapp/client/task-client.ts:25.

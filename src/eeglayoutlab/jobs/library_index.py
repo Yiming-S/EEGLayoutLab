@@ -32,8 +32,8 @@ from .records import atomic_bytes
 __all__ = ['INDEX_FILE', 'INDEX_SCHEMA', 'DATASETS', 'context', 'load', 'save', 'plain']
 
 INDEX_FILE = 'library-index.json'
-# /2: no previous-search member (phase 4, slice 5); /3: the records of 0.x (slice 12); /4: the keys and record formats
-# of 1.0 (slice 14). An index of another version is read as empty.
+# /2: no previous-search member (phase 4, slice 5); /3: the records of 0.3 (slice 12); /4: the keys and record formats
+# of 0.4.0 (slice 14). An index of another version is read as empty.
 INDEX_SCHEMA = 'eeglayoutlab-library-index/4'
 DATASETS = ('cache', 'design_evaluation', 'legacy_radius', 'legacy_design_evaluation')
 _STAMP_FIELDS = 8

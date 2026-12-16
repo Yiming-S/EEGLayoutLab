@@ -48,9 +48,9 @@ __all__ = [
     'LayoutRecordEntry', 'NamedEvaluationEntry', 'EditorRecordEntry', 'SignalReceiptEntry',
 ]
 
-# The versions written: 1.0's, since a project and its snapshots name records by id (phase 4, slice 14). The versions
-# read, 0.x's first. The service reads these where it writes and checks a project (``server.workspace_projects``,
-# ``server.delivery``), so the comparisons with the Node host can put 0.x's back.
+# The versions written: 0.4.0's, since a project and its snapshots name records by id (phase 4, slice 14). The versions
+# read, the ``/1`` of earlier versions first. The service reads these where it writes and checks a project
+# (``server.workspace_projects``, ``server.delivery``), so the comparisons with the Node host can put ``/1`` back.
 PROJECT_SCHEMA = 'research-project/2'
 SNAPSHOT_SCHEMA = 'research-project-snapshot/2'
 PROJECT_SCHEMAS = ('research-project/1', PROJECT_SCHEMA)

@@ -4,7 +4,7 @@ Evaluated as a replacement for ``cortech.Surface(vertices, faces).project_points
 pttris=k)`` from cortech 0.1 (design 0001, decision 10; results in
 docs/design/0001-own-projection.md). Nothing calls it yet. The science code keeps calling
 cortech, because adopting this module changes scientific identities (design 0001,
-decision 8) and is reserved for 1.0.
+decision 8); it is left to a plan of its own after 1.0 (plan 0007, "Not in this plan").
 
 Method. The candidate triangles of a point are those incident to its ``k`` nearest
 vertices (``scipy.spatial.cKDTree``). On each candidate, the closest point is found with

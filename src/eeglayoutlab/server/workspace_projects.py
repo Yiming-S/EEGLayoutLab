@@ -42,11 +42,12 @@ Differences from Node, deliberate (plan, slice 9):
   (``workspace_studies.iso_date_finite``), as slice 8's studies do; every time the store writes is ``toISOString()``.
 - File work runs in worker threads, one serialized write at a time; the clock, the identifiers and the random keys
   can be injected.
-- The versions of 1.0 (phase 4, slice 14; ``schemas.projects``): a project and its snapshots name records by id, so
-  the store writes ``research-project/2`` and ``research-project-snapshot/2`` and reads 0.x's ``/1`` as well. A
-  project of 0.x that the store changes is saved as ``/2``; its snapshots stay as they were written. A signal entry
-  takes a reception result of either version (``jobs.reception.V1_RESULT_SCHEMAS``, ``V2_RESULT_SCHEMAS``). The
-  versions are read when a project is checked or written, so the comparisons with the Node host put 0.x's back.
+- The versions of 0.4.0 (phase 4, slice 14; ``schemas.projects``): a project and its snapshots name records by id, so
+  the store writes ``research-project/2`` and ``research-project-snapshot/2`` and reads the ``/1`` of earlier versions
+  as well. A project of ``/1`` that the store changes is saved as ``/2``; its snapshots stay as they were written. A
+  signal entry takes a reception result of either version (``jobs.reception.V1_RESULT_SCHEMAS``,
+  ``V2_RESULT_SCHEMAS``). The versions are read when a project is checked or written, so the comparisons with the
+  Node host put ``/1`` back.
 - A design evaluation of 8 to 63 electrodes (plan 0005 slices 3 and 4; Node's library never lists one, decision K2)
   is a layout entry like any other, bare or with its annotation of one name per point. A layout snapshot's annotation
   carries one name per point of its layout of 8 to 63 points (``jobs.annotations.snapshot_name_count``), where Node
@@ -192,7 +193,7 @@ def _one_of(value: Any, versions: tuple) -> bool:
 
 
 def _signal_schemas() -> tuple:
-    """The versions of a reception result a signal entry takes: 0.x's and 1.0's of both kinds."""
+    """The versions of a reception result a signal entry takes: 0.3's and 0.4.0's of both kinds."""
     from ..jobs import reception  # here: the store does not load the run paths
     return (*reception.V1_RESULT_SCHEMAS, *reception.V2_RESULT_SCHEMAS)
 
@@ -531,7 +532,7 @@ class ProjectStore:
             record = self.load_sync(id)
             if not same(record['revision'], expected):
                 raise ProjectError(CHANGED, 409)
-            # A project of 0.x is saved in the version written now (phase 4, slice 14): it may name records of 1.0.
+            # A project of 0.3 is saved in the version written now (phase 4, slice 14): it may name records of 0.4.0.
             record['schema'] = project_formats.PROJECT_SCHEMA
             extra = operation(record) or {}
             record['revision'] = record['revision'] + 1

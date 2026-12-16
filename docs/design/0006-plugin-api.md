@@ -346,6 +346,13 @@ Beyond the plugin API, 1.0 needs (listed, not designed):
 - the data packages published (U18): skull-table archives, uploads, index URLs, DOIs, the IXI licence (U20);
 - the 0.4.0 tag and release (the date in `CITATION.cff`), and the Python API frozen together with plugin API 1.0.0.
 
+**Departure (2026-12-16; [plan 0007](0007-one-zero-plan.md), Q9 and Q10).** 1.0 does without some of these needs:
+- conda-forge (U22, U28) is not a gate, and so neither is the phase 3 exit's install from it on a fresh Mac and a fresh Linux machine (Q9);
+- Linux is checked by the CI tiers on the release commit (Fast checks, and the data tier's real-data tests within their recorded tolerances); the Linux half of "same numbers" (F6) is dropped, since bit-for-bit same numbers stay a macOS rule (Q10);
+- of the data packages, those built from Ernie (`base`, `scalp-node-table`, `head-ernie_xh`, and both skull tables once their archives are written) are published for 1.0, with a DOI and their URLs in the index; the IXI heads, and the IXI licence (U20) they wait on, follow in a later version of the same Zenodo record, where U18 had one record of all 15 packages (Q9).
+
+What stays: the 0.4.0 tag (with 0.5.0's), every CI tier green on the release commit, and the Python API frozen with plugin API 1.0.0 (Q9, Q1).
+
 ## Alternatives considered
 
 - **1.0 without a plugin API,** added in 1.x: sooner, but against 0001's versioning row and the decision of 2026-12-13.

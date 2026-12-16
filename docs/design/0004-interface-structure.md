@@ -171,6 +171,8 @@ A new condition is then added to the contract and its Python mirror, and appears
 
 Redirects run in the page, since the interface is static. They stay for the 0.x series.
 
+**Departure (2026-12-16; [plan 0007](0007-one-zero-plan.md), Q3).** The redirects stay through 1.x: 1.0 removes nothing users can see.
+
 ### 10. Order of work
 
 1. **Now, on either host.** None of these changes an address that is stored or a request flow.
@@ -206,7 +208,7 @@ Redirects run in the page, since the interface is static. They stay for the 0.x 
 - `layout_key` is a new field of the library API, though not of any record or identity.
 - The phase 3 package grows by the built documentation, and its build needs MkDocs.
 - The full method is in English until Chinese chapters are written; the per-page explanations stay bilingual.
-- Redirect code stays in the interface until 1.0.
+- Redirect code stays in the interface until 1.0. (2026-12-16: through 1.x instead; [plan 0007](0007-one-zero-plan.md), Q3.)
 - Screenshots and wording in the guide and in `docs/` that name the old areas need updating.
 
 ## Implementation

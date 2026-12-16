@@ -3,8 +3,8 @@
 (``runtimeLockPath``, ``deliveryVersions`` and ``ProjectDelivery``, lines 14-44), statement by statement (design 0001,
 phase 2, slice 9).
 
-A delivery (``eeg-research-delivery/2``, 1.0's; 0.x's ``eeg-research-delivery/1`` is verified too) is one JSON object
-that hands a project's saved science to a reader::
+A delivery (``eeg-research-delivery/2``, 0.4.0's; ``eeg-research-delivery/1``, from before, is verified too) is one
+JSON object that hands a project's saved science to a reader::
 
     {schema, exported_at, project, host, records, files, scientific_results_recomputed: false, manifest_sha256}
 
@@ -14,7 +14,7 @@ that hands a project's saved science to a reader::
 - ``host`` names the exporting host only through explicitly selected values (``delivery_versions``), never the
   environment. ``manifest_sha256`` is the SHA-256 of ``JSON.stringify`` of the delivery without that member and
   without the file contents, in the delivery's own key order.
-- A delivery names records by id, so 1.0 gave it its next version (phase 4, slice 14), with the project's and its
+- A delivery names records by id, so 0.4.0 gave it its next version (phase 4, slice 14), with the project's and its
   snapshots' (``schemas.projects``): a project and a snapshot of either version are delivered as they are saved.
 - ``build_research_delivery`` refuses, with Node's statuses and messages, a project or entry list that does not
   match the saved snapshots byte for byte, and a delivery over ``max_bytes`` (32 MiB) as snapshots or as JSON text.

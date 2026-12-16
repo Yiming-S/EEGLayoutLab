@@ -6,10 +6,10 @@ No ``json`` stdlib import: all JSON parsing, formatting and hashing go through `
 written files and keys are byte-identical to the Node reference CLI. Pydantic and job modules are imported only
 when ``evaluate``, ``search``, ``study`` or ``prior`` runs.
 
-A run file holds its key and identity, so 1.0 writes ``eeglayoutlab-cli-run/2`` (phase 4, slice 14); ``export``,
-``design`` and ``pareto`` read 0.x's ``eeglayoutlab-cli-run/1`` too (``core.pareto.RUN_SCHEMAS``, the same list as
+A run file holds its key and identity, so 0.4.0 writes ``eeglayoutlab-cli-run/2`` (phase 4, slice 14); ``export``,
+``design`` and ``pareto`` read 0.3's ``eeglayoutlab-cli-run/1`` too (``core.pareto.RUN_SCHEMAS``, the same list as
 ``RUN_SCHEMAS`` here). Both are looked up when a run is written or read, so the comparisons with the Node CLI put
-0.x's back.
+0.3's back.
 
 What ``design`` reads and ``export`` writes is ``eeglayoutlab.layout_files``, which the Python interface calls too;
 the options, the files and the messages about them are this module's.

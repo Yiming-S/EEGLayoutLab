@@ -54,10 +54,10 @@ Differences from Node, deliberate (design 0001, phase 2, slice 8; plan section 5
   fails the check (Node parses those). Every time this store writes is ``toISOString()``.
 - The store's file work runs in worker threads, one serialized write at a time; the clock, the identifiers and the
   poll interval can be injected.
-- The versions of 1.0 (phase 4, slice 14): a study holds its cases' keys and its identity's digest, so the store
-  writes ``eeg-robustness-study/2`` and its export ``eeg-robustness-study-export/2``, and reads 0.x's
-  ``eeg-robustness-study/1`` as well. A study of 0.x that the store changes is saved as ``/2``. The versions are read
-  when a study is checked or written, so the comparisons with the Node host put 0.x's back.
+- The versions of 0.4.0 (phase 4, slice 14): a study holds its cases' keys and its identity's digest, so the store
+  writes ``eeg-robustness-study/2`` and its export ``eeg-robustness-study-export/2``, and reads 0.3's
+  ``eeg-robustness-study/1`` as well. A study of 0.3 that the store changes is saved as ``/2``. The versions are read
+  when a study is checked or written, so the comparisons with the Node host put 0.3's back.
 - ``present`` checks a completed case's snapshot bytes, size and SHA-256 on every read, as Node does, but runs
   ``validate_study_cache`` and ``summarizeStudyCase`` once per snapshot, case key and request: the store keeps the
   summaries of the last ``SUMMARY_MEMO`` such snapshots it validated (Node validates on every read). An export
@@ -95,7 +95,7 @@ __all__ = [
     'safe_failure', 'error_answer', 'study_path',
 ]
 
-# The versions written (1.0's) and the study versions read, 0.x's first (phase 4, slice 14).
+# The versions written (0.4.0's) and the study versions read, 0.3's first (phase 4, slice 14).
 STUDY_SCHEMA = 'eeg-robustness-study/2'
 STUDY_SCHEMAS = ('eeg-robustness-study/1', STUDY_SCHEMA)
 EXPORT_SCHEMA = 'eeg-robustness-study-export/2'

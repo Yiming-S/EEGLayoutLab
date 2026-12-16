@@ -89,7 +89,7 @@ class UserContext:
     workspace: str
     """W: projects, studies, task history and name sets of this workspace."""
     records_root: str
-    """The scientific root R, which held the shared record trees ``results/v2/*_jobs`` until 1.0 (decision U1);
+    """The scientific root R, which held the shared record trees ``results/v2/*_jobs`` until 0.4.0 (decision U1);
     since phase 4, slice 11 they are in ``data_dir``."""
     data_dir: str
     """D, the user data directory (decision 7): the packages, the records, the caches."""

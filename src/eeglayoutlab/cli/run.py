@@ -12,8 +12,8 @@ with ``config.native_python`` and the worker module ``run_head_radius_compute``;
 key equals the service's, and a refusal of the worker fails with the service's message.
 
 Phase 4, slice 14: a run file (``science.RUN_SCHEMA``) and a study file (``STUDY_SCHEMA``) hold keys and identities,
-so 1.0 writes ``eeglayoutlab-cli-run/2`` and ``eeglayoutlab-cli-study/2``. Both are read when a file is written, so
-the comparisons with the Node CLI put 0.x's ``/1`` back.
+so 0.4.0 writes ``eeglayoutlab-cli-run/2`` and ``eeglayoutlab-cli-study/2``. Both are read when a file is written,
+so the comparisons with the Node CLI put 0.3's ``/1`` back.
 """
 from __future__ import annotations
 
@@ -398,8 +398,10 @@ def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
     if 'allocation' in options:
         request['allocation_mode'] = options['allocation']
     if 'objective' in options:
+        # The objectives' names in the study's records; ``min_field_sensitivity20`` is the default ``min`` (plan
+        # 0007, slice 6: it named ``default``, which the request check refuses).
         obj_aliases = {
-            'min_field_sensitivity20': 'default',
+            'min_field_sensitivity20': 'min',
             'subspace_info_composite': 'composite',
         }
         request['objective_mode'] = obj_aliases.get(options['objective'], options['objective'])

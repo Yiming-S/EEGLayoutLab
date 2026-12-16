@@ -255,3 +255,21 @@ def test_booleans_the_functions_refused_already_stay_refused(function, keywords,
     with pytest.raises(kind) as caught:
         getattr(api, function)(**keywords)
     assert type(caught.value) is kind, caught.value
+
+
+@pytest.mark.parametrize('peak, index, shown', [
+    ({'fwhm_mm': 0}, 1, 'fwhm_mm is 0.0'), ({'fwhm_mm': 1}, 2, 'fwhm_mm is 1.0'),
+    ({'fwhm_mm': 120.5}, 1, 'fwhm_mm is 120.5'), ({'fwhm_mm': -12}, 1, 'fwhm_mm is -12.0'),
+    ({'fwhm_mm': float('nan')}, 1, 'fwhm_mm is nan'), ({'stat': float('inf')}, 1, 'stat is inf'),
+    ({'mni_mm': [40, float('nan'), 50]}, 1, r'mni_mm is \[40.0, nan, 50.0\]'),
+])
+def test_a_peak_a_table_would_refuse_is_refused_as_a_mapping(peak, index, shown, empty_root):
+    """Plan 0007, slice 6: a kernel of 0 divided by zero, and other kernels and numbers a peak table refuses gave a
+    prior; each is refused, naming its peak and the value."""
+    peaks = [{**PEAKS[0], **peak}] if index == 1 else [PEAKS[0], {**PEAKS[0], **peak}]
+    with pytest.raises(ValueError, match=f'^peak {index}: {shown}; mni_mm and stat must be finite and fwhm_mm above 1'):
+        api.project_fmri_peaks(peaks, root=empty_root)
+
+
+def test_a_kernel_of_120_mm_the_largest_a_table_takes_is_taken():
+    assert api.project_fmri_peaks([{**PEAKS[0], 'fwhm_mm': 120}], root=ROOT)['summary']['peak_count'] == 1

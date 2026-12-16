@@ -48,7 +48,7 @@ jobs:
       matrix:
         image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'rockylinux:8', 'rockylinux:9']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Start a fresh ${{ matrix.image }} container
         run: |
           docker run -d --name eeglayoutlab -p 127.0.0.1:8765:8765 \

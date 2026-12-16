@@ -29,8 +29,8 @@ checks its value after the data prior (``SPACING_VALUE``) and, after every check
 it (``spacing_message``); a result's evaluated coordinates and completed offset trials keep at least that spacing,
 with Node's messages. ``node_refusal`` stays Node's: the field is unknown (``设计评价字段错误``).
 
-Phase 4, slice 14: a result of 1.0 is ``design-evaluation/2`` (its ``provenance.code_sha256`` is the digest of its
-identity's ``code``); one of 0.x, ``design-evaluation/1``, is read too (``RESULT_SCHEMAS``, read when a result is
+Phase 4, slice 14: a result of 0.4.0 is ``design-evaluation/2`` (its ``provenance.code_sha256`` is the digest of its
+identity's ``code``); one of 0.3 and earlier, ``design-evaluation/1``, is read too (``RESULT_SCHEMAS``, read when a result is
 checked, so the frozen Node rules of the tests can put back the host's one version).
 
 Plan 0006, slice 6: a request that selects a plugin (a noise model ``{"kind": "plugin", "id", "options"}``, or
@@ -69,7 +69,7 @@ __all__ = ['DesignResultError', 'RESULT_SCHEMAS', 'PLUGIN_RESULT_SCHEMA', 'PLUGI
            'valid_robustness', 'k_dropout_levels', 'request_spacing_mm', 'describe_refusal', 'describe_path_like',
            'PLUGIN_BOUNDS', 'PLUGIN_EXCLUDED', 'PLUGIN_METRICS_LIMIT', 'PLUGIN_METRICS_COUNT', 'PLUGIN_METRICS_TWICE']
 
-# The versions of a result that are read: 0.x's and 1.0's, which the design worker writes (phase 4, slice 14), and
+# The versions of a result that are read: 0.3's and 0.4.0's, which the design worker writes (phase 4, slice 14), and
 # the records of requests that select a plugin (plan 0006, slice 6).
 RESULT_SCHEMAS = ('design-evaluation/1', 'design-evaluation/2', 'design-evaluation/3')
 PLUGIN_RESULT_SCHEMA = 'design-evaluation/3'

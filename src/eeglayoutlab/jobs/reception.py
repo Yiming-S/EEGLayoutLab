@@ -97,8 +97,8 @@ V2_SCRIPT = launch.worker('run_source_reception_v2')
 # versions back.
 V1_CACHE_SCHEMA = 'source-reception-v1-cache/2'
 V2_CACHE_SCHEMA = 'source-reception-v2-cache/2'
-# The versions of a result: 1.0's, which the workers write (``core.simulation.source_reception`` and ``_v2``), and the
-# results read, 0.x's first. Read when a result is checked, so the comparisons with the Node host can put its back.
+# The versions of a result: 0.4.0's, which the workers write (``core.simulation.source_reception`` and ``_v2``), and the
+# results read, 0.3's first. Read when a result is checked, so the comparisons with the Node host can put its back.
 V1_RESULT_SCHEMA = 'source-reception-v1/2'
 V2_RESULT_SCHEMA = 'source-reception-v2/2'
 V1_RESULT_SCHEMAS = ('source-reception/1', V1_RESULT_SCHEMA)

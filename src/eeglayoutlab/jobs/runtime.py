@@ -56,8 +56,8 @@ NATIVE_RUNTIME_RELATIVE = '.runtime/simnibs-4.6.0'
 # Linux runtime without SimNIBS (configs/runtime/manifest-linux-64.json): new coordinates come from published
 # scalp-node tables; it cannot solve FEM.
 TABLE_RUNTIME_RELATIVE = '.runtime/compute-linux-64'
-# Where 0.x installed its scientific root, relative to the prefix (design 0002, layout), and where its records may
-# still be (``legacy_root``). Nothing else of it is read, and 1.0 installs nothing there (phase 4, slice 13, step 4).
+# Where 0.3 installed its scientific root, relative to the prefix (design 0002, layout), and where its records may
+# still be (``legacy_root``). Nothing else of it is read, and 0.4.0 installs nothing there (phase 4, slice 13, step 4).
 LEGACY_ROOT_RELATIVE = 'share/eeglayoutlab/root'
 # The built interface and the documentation site of the installed form, relative to the prefix (phase 4, slice 13,
 # step 4; answer c): ``interface_dir`` and ``docs_dir``.

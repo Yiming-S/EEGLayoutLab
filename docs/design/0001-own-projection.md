@@ -1,6 +1,6 @@
 # 0001 — Own surface projection
 
-- **Status:** evaluated; reproduces cortech 0.1 to the last bit; not adopted (reserved for the 1.0 identity change)
+- **Status:** evaluated; reproduces cortech 0.1 to the last bit; not adopted. It was reserved for the 1.0 identity change, which shipped as 0.4.0 without it; since it changes numbers and keys, it waits for a plan of its own after 1.0 ([plan 0007](0007-one-zero-plan.md), "Not in this plan")
 - **Date:** 2026-11-23
 - **Decision:** [design 0001](0001-local-first-architecture.md), decision 10 (cortech)
 - **Code:** `src/eeglayoutlab/forward/projection.py`; nothing calls it

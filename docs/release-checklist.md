@@ -89,6 +89,7 @@ PYTHONPATH=src .venv/bin/python -m pytest -m 'not data_bundle and not native_run
 ## 5. 维护者手动执行的步骤
 
 1. **推送 `main`**：由维护者决定时机，触发 `checks.yml`。
+   - **推送前刷新 Action 的固定版本**（计划 0007，Q11；不用 dependabot）。各工作流按提交固定 action，写作 `uses: owner/repo@<40 位 sha> # vX.Y.Z`。逐行核对 `grep -n 'uses:' .github/workflows/*.yml` 列出的每一行：用 `gh api repos/<owner>/<repo>/git/matching-refs/tags/vN.`（`vN` 为该行的主版本；`actions/cache/restore` 与 `actions/cache/save` 查的是仓库 `actions/cache`）列出同一主版本的标签，按版本号（而非文本顺序，如 `sort -V`）取最新的 `vX.Y.Z`，取它指向的提交（对象类型为 `tag` 时，再用 `gh api repos/<owner>/<repo>/git/tags/<sha>` 解引用）；与该行不同时，sha 和注释里的标签一起更新。主版本不变，换主版本另行决定。这样的改动单独提交，CI 各层在其上运行。
 2. **补打 `v0.4.0`**（决定 G1）：若仍未打，在 `907fb55` 上 `git tag -a v0.4.0` 并推送，先于 `v0.5.0`。
 3. **播种 CI 数据缓存并跑完第 4 节的 CI 各层**：手动触发 `data.yml`（`seed_cache=true`，`release_tag` 指向含 `base` 与 `scalp-node-table` 清单和归档的标签；私有预发布标签即可）；`package.yml` 的 `data_release_tag` 同理。
 4. **打标签**：`git tag -a v0.5.0` 并推送。`release.yml` 会构建 Conda 包、客户端/展示站归档与校验文件，用 `mike` 发布 `0.5`（`latest`）文档，并创建 **Draft GitHub Release**。

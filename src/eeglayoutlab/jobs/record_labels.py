@@ -7,8 +7,8 @@ hex digits)::
     {"schema": "eeglayoutlab-record-label/2", "record_id": <key>, "preset_id"?: <id>, "name"?: <text>,
      "updated_at": <ISO ms Z>}
 
-A label names its record by key, so 1.0 writes ``/2`` (phase 4, slice 14) and reads 0.x's
-``eeglayoutlab-record-label/1`` too (``SCHEMAS``); a label of 0.x that is updated is written as ``/2``.
+A label names its record by key, so 0.4.0 writes ``/2`` (phase 4, slice 14) and reads 0.3's
+``eeglayoutlab-record-label/1`` too (``SCHEMAS``); a label of 0.3 that is updated is written as ``/2``.
 
 - ``preset_id`` names a scenario preset of the interface (``SCENARIO_PRIOR_PRESETS`` in webapp/lib/fmri-prior.ts):
   a lowercase letter, then up to 63 lowercase letters, digits or underscores. The service does not know the

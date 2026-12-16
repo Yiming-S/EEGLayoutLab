@@ -395,6 +395,11 @@ def _no_boolean(name: str, value: Any, error: type[Exception] = ValueError) -> A
     return value
 
 
+def _shown_numbers(values: Sequence[float]) -> str:
+    """``values`` as a refusal names them: one number alone, several as a list."""
+    return repr(values[0]) if len(values) == 1 else repr(list(values))
+
+
 def _no_booleans(name: str, value: Any, error: type[Exception] = ValueError) -> None:
     """``_no_boolean`` for ``value`` and, when it is a list or a tuple, for each of its items, at any depth."""
     _no_boolean(name, value, error)
@@ -1159,8 +1164,11 @@ def project_fmri_peaks(peaks: Any, *, rho: Optional[float] = 0.25, length_mm: An
     left out), the text of a peak table (CSV, TSV, JSON or whitespace-separated), or a ``pathlib.Path`` of one.
     ``rho`` and ``length_mm`` are the prior's noise correlation (default 0.25 at 20 mm), ``baseline_floor`` the gain
     floor of regions without activation (default 0.2), ``title`` the summary's title. Refuses peaks the format
-    refuses (``ValueError``)."""
-    from .adapters.formats.fmri_peaks import parse_fmri_peak_table
+    refuses (``ValueError``), mappings too: coordinates and ``stat`` finite, ``fwhm_mm`` above 1 and at most 120 mm
+    (plan 0007, slice 6: a kernel of 0 divided by zero)."""
+    import math
+
+    from .adapters.formats.fmri_peaks import normalized_peaks, parse_fmri_peak_table
     from .workflows import fmri_prior
 
     root = _root(root)
@@ -1175,6 +1183,13 @@ def project_fmri_peaks(peaks: Any, *, rho: Optional[float] = 0.25, length_mm: An
                 _no_booleans('mni_mm', peak.get('mni_mm'))
                 _no_boolean('stat', peak.get('stat'))
                 _no_boolean('fwhm_mm', peak.get('fwhm_mm'))
+        for index, peak in enumerate(normalized_peaks(peaks)):
+            for member, values in (('mni_mm', peak['mni_mm']), ('stat', (peak['stat'],)),
+                                   ('fwhm_mm', (peak['fwhm_mm'],))):
+                if not all(math.isfinite(value) for value in values) or \
+                        (member == 'fwhm_mm' and not 1.0 < peak['fwhm_mm'] <= 120.0):
+                    raise ValueError(f'peak {index + 1}: {member} is {_shown_numbers(values)}; mni_mm and stat must be '
+                                     'finite and fwhm_mm above 1 and at most 120 mm, as in a peak table')
     return _as_written(fmri_prior.project_mni_peaks_to_data_prior(
         peaks, rho=rho, length_mm=length_mm, baseline_floor=baseline_floor, title=title, root=root))
 

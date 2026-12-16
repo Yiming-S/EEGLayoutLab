@@ -57,7 +57,7 @@ __all__ = ['EDITOR_RESULT_SCHEMA', 'EDITOR_RESULT_SCHEMAS', 'RESTORED_AS', 'Edit
            'parents', 'parent_spacing_mm', 'PARENT_LAYOUT_SCHEMA', 'PARENT_LAYOUT_MEMBERS', 'PARENT_PROVENANCE_MEMBERS',
            'parent_layout', 'parent_layout_digest']
 
-# 1.0's version of a result, which the worker writes (``workflows.electrode_editor.SCHEMA``), and the versions read.
+# 0.4.0's version of a result, which the worker writes (``workflows.electrode_editor.SCHEMA``), and the versions read.
 EDITOR_RESULT_SCHEMA = 'electrode-editor/2'
 EDITOR_RESULT_SCHEMAS = ('electrode-editor/1', EDITOR_RESULT_SCHEMA)
 RESTORED_AS = 'draft_requires_current_evaluation'

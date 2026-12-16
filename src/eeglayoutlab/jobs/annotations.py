@@ -30,9 +30,9 @@ One difference: a ``.<uuid>.tmp`` that disappears between the directory listing 
 ``design_submission`` unwraps the ``design-submission/1`` envelope with Node's checks and messages, before the
 request is normalized.
 
-An annotation names its record by key, so 1.0 writes ``eeg-electrode-annotation/2`` (phase 4, slice 14) and reads
-0.x's ``eeg-electrode-annotation/1`` too (``SCHEMAS``), in a directory and in a snapshot or delivery. Both are read
-when a file is written or checked, so the comparisons with the Node host put 0.x's back.
+An annotation names its record by key, so 0.4.0 writes ``eeg-electrode-annotation/2`` (phase 4, slice 14) and reads
+0.3's ``eeg-electrode-annotation/1`` too (``SCHEMAS``), in a directory and in a snapshot or delivery. Both are read
+when a file is written or checked, so the comparisons with the Node host put 0.3's back.
 """
 from __future__ import annotations
 

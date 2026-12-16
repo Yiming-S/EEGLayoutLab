@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 import worker_files
 
-from eeglayoutlab.core.pareto import comparison_group
+from eeglayoutlab.core.decision import comparison_group
 from eeglayoutlab.jobs import editor_records, radius as radius_module, reception_records
 from eeglayoutlab.jobs.editor import NOT_A_PARENT, EditorContextError, EditorJobs
 from eeglayoutlab.jobs.head_search import HEAD_WORKER, SHARED_SCHEMA, SHARED_WORKER, SHARED_WORKER_SCRIPT

@@ -1,7 +1,7 @@
 """Read-only experiment packaging (``eeg-reproducibility-bundle/2``): Node's ``webapp/server/experiment-bundle.mjs``,
-statement by statement. No rescoring, rekeying or invented history. A bundle names its record by id and key, so 1.0
-writes the next version of 0.x's ``eeg-reproducibility-bundle/1`` (phase 4, slice 14); ``BUNDLE_SCHEMA`` is read when
-a bundle is built, so the comparisons with the Node host put 0.x's back. The interface reads both.
+statement by statement. No rescoring, rekeying or invented history. A bundle names its record by id and key, so 0.4.0
+writes the next version of 0.3's ``eeg-reproducibility-bundle/1`` (phase 4, slice 14); ``BUNDLE_SCHEMA`` is read when
+a bundle is built, so the comparisons with the Node host put 0.3's back. The interface reads both.
 
 ``experiment_bundle(root, record, python=...)`` packs a library record (``Library.get``) with the exact bytes of its
 source file: the saved radius cache, the strict-area report, the radius optimization report the pointer

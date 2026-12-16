@@ -71,7 +71,7 @@ python3 scripts/prepare_verification_workspace.py \
   --link-node-modules --copy-dist
 ```
 
-Preview first, then re-run with `--execute`. On APFS, `cp -cR` (excluding `.git`, `node_modules`, `.runtime`) with `EEG_COMPUTE_PYTHON` pointing to your runtime is a faster copy, though coordinate-evaluation keys differ by path.
+Preview first, then re-run with `--execute`. On APFS, `cp -cR` (excluding `.git`, `node_modules`, `.runtime`) with `EEG_COMPUTE_PYTHON` pointing to your runtime is a faster copy. Since 0.4.0 keys no longer depend on where the checkout is ([design 0003](docs/design/0003-identity-at-1.0.md)), so the copy computes the checkout's keys.
 
 ### The local service
 
@@ -118,7 +118,7 @@ Key scripts:
 
 ### Interface development
 
-Run `npm run dev` in `webapp/` with `EEG_WORKSPACE=/absolute/path/to/workspace` (reads `.eeglayoutlab/runtime.json` on each request) or `EEG_API_TARGET=http://127.0.0.1:<port>`, then open `/open?token=<token>` once on the Vite port to set the cookie. Use `EEG_NODE_API=1 npm run dev` for the legacy Node API.
+Run `npm run dev` in `webapp/` with `EEG_WORKSPACE=/absolute/path/to/workspace` (reads `.eeglayoutlab/runtime.json` on each request) or `EEG_API_TARGET=http://127.0.0.1:<port>`, then open `/open?token=<token>` once on the Vite port to set the cookie. The legacy Node API (`EEG_NODE_API=1`) left with the Node host in phase 4; the tag `node-host-freeze` keeps the Node host, whose `npm run dev` mounts the Node API.
 
 ## Review and release
 

@@ -6,9 +6,25 @@ build-backend = "setuptools.build_meta"
 name = "eeglayoutlab"
 version = "0.5.0"
 description = "Local-first design, evaluation, and comparison of compact multi-region EEG electrode layouts"
+readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+# As CITATION.cff lists them.
+authors = [{ name = "Yiming Shen" }]
 requires-python = ">=3.11,<3.14"
+# No "License ::" classifier: the PEP 639 expression above declares the licence, and setuptools refuses both together.
+# Windows is not supported.
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
 dependencies = [
   "matplotlib==3.10.8",
   "numpy==2.3.0",
@@ -16,6 +32,13 @@ dependencies = [
   "scipy==1.17.1",
   "threadpoolctl==3.6.0",
 ]
+
+[project.urls]
+Homepage = "https://eeglayout.org/"
+Documentation = "https://eeglayout.org/docs/"
+Source = "https://github.com/Yiming-S/EEGLayoutLab"
+Issues = "https://github.com/Yiming-S/EEGLayoutLab/issues"
+Changelog = "https://github.com/Yiming-S/EEGLayoutLab/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # The local service and its request schemas (src/eeglayoutlab); the science code does not need them.

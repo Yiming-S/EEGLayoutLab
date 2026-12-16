@@ -61,9 +61,9 @@ jobs:
             c_stdlib: macosx_deployment_target
             c_stdlib_version: '14.0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up micromamba and rattler-build
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         with:
           micromamba-version: '2.0.5-0'
           environment-name: builder
@@ -94,7 +94,7 @@ jobs:
             -c "$RUNNER_TEMP/channel" -c conda-forge \
             --output-dir "$RUNNER_TEMP/channel"
       - name: Upload built conda channel (${{ matrix.subdir }})
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: conda-channel-${{ matrix.subdir }}
           path: ${{ runner.temp }}/channel/
@@ -106,8 +106,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
       - name: Build the three example plugins' wheels (pure Python, one for both platforms)
@@ -117,7 +117,7 @@ jobs:
           python -m pip install 'setuptools==84.0.0'
           python scripts/plugin_examples.py wheels "$RUNNER_TEMP/plugin-example-wheels" --offline
       - name: Upload the example plugins' wheels
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: plugin-example-wheels
           path: ${{ runner.temp }}/plugin-example-wheels/
@@ -138,7 +138,7 @@ jobs:
           - os: macos-15
             subdir: osx-arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: checkout-meta
       - name: Compute default-set cache key and remove checkout before testing installed package
@@ -157,11 +157,11 @@ jobs:
           cp checkout-meta/scripts/plugin_examples.py "$RUNNER_TEMP/plugin_examples.py"
           rm -rf checkout-meta
       - name: Download noarch and platform channels (and the example plugins' wheels)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: ${{ runner.temp }}/artifacts
       - name: Merge local conda channel and index with rattler-index
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         with:
           micromamba-version: '2.0.5-0'
           environment-name: indexer
@@ -184,7 +184,7 @@ jobs:
             eeglayoutlab pip
       - name: Restore cached default data store when available
         id: default-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/eeglayoutlab-data-store
           key: ${{ steps.meta.outputs.cache_key }}

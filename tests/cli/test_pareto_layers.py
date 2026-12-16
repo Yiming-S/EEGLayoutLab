@@ -1,8 +1,8 @@
 """The three layers of the Pareto comparison: ranking mathematics, eligibility rules, and records and reports.
 
 ``core.decision.ranking`` ranks points and knows no objective; ``core.decision.eligibility`` holds the rules of a
-comparison and ranks nothing; ``core.pareto`` reads records and writes the command line's report, and still gives
-every name it gave before the split. ``tests/cli/test_pareto_eeg_channels.py`` compares the whole with
+comparison and ranks nothing; ``core.pareto`` reads records and writes the command line's report, and exports its own
+names only (plan 0007, slice 6). ``tests/cli/test_pareto_eeg_channels.py`` compares the whole with
 ``webapp/lib/pareto.ts`` byte for byte; this file checks each layer by its own definition and that the layers stay
 apart, so a new ranking algorithm changes one module and no rule, and a new rule no mathematics.
 """
@@ -39,17 +39,11 @@ def test_the_layers_import_only_what_they_stand_on():
     assert _imports(CORE / 'pareto.py') == {'__future__', 'typing', '..schemas', '.decision'}
 
 
-def test_the_report_module_gives_the_layers_names_as_before():
-    moved = {'dominates': ranking, 'pareto_ranks': ranking, 'pareto_analysis': analysis,
-             'PARETO_OBJECTIVES': eligibility, 'DEFAULT_OBJECTIVES': eligibility, 'PARETO_REFERENCE': eligibility,
-             'comparison_group': eligibility, 'is_standard64_reference': eligibility, 'seed_group': eligibility,
-             'seed_index_of': eligibility, 'aggregate_seeds': eligibility}
-    for name, module in moved.items():
-        assert getattr(pareto, name) is getattr(module, name) is getattr(decision, name), name
-    assert set(moved) | {'PARETO_SCHEMA', 'robustness_summary_from_block', 'summary_objectives', 'run_objectives',
-                         'pareto_cli_report'} == set(pareto.__all__)
+def test_the_report_module_exports_its_own_names_and_defines_none_of_the_layers():
+    assert pareto.__all__ == ['PARETO_SCHEMA', 'RUN_SCHEMAS', 'robustness_summary_from_block', 'summary_objectives',
+                              'run_objectives', 'pareto_cli_report']
     source = (CORE / 'pareto.py').read_text(encoding='utf-8')
-    for name in moved:
+    for name in decision.__all__:
         assert f'def {name}(' not in source and f'\n{name}' not in source, name  # one definition, in its layer
 
 
@@ -130,6 +124,6 @@ def test_a_comparison_ranks_with_the_ranking_layer_alone(monkeypatch):
     monkeypatch.setattr(analysis, 'ranked_rows', reversed_rows)
     items = [{'item': 'a', 'values': {'field': .2, 'p90': 9}}, {'item': 'b', 'values': {'field': None, 'p90': 1}},
              {'item': 'c', 'values': {'field': .7, 'p90': 4}}]
-    result = pareto.pareto_analysis(items, ['p90', 'field'])
+    result = decision.pareto_analysis(items, ['p90', 'field'])
     assert seen == [(['a', 'c'], [[9.0, .2], [4.0, .7]], ['min', 'max'])]
     assert [row['item'] for row in result['rows']] == ['c', 'a'] and result['excluded'] == ['b']

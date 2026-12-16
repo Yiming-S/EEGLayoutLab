@@ -1,6 +1,6 @@
 """Node's record store (``webapp/server/storage/records.mjs``) and the ``fs`` calls of the library.
 
-The five record trees are ``<data dir>/results/<kind>`` (phase 4, slice 11; ``R/results/v2/*_jobs`` until 1.0,
+The five record trees are ``<data dir>/results/<kind>`` (phase 4, slice 11; ``R/results/v2/*_jobs`` until 0.4.0,
 decision U1, and under the frozen Node rules); a directory's name is the request key. Reads
 follow Node's checks: ``path`` refuses a key that is not 64 lowercase hex digits and a suffix that leaves the key's
 directory (lexically), ``contained`` resolves the root and the target with ``realpath(3)`` (``nodefs.realpath``) and
@@ -52,8 +52,8 @@ RECORD_DIRECTORIES = {
     'source': 'source-reception',
     'sourceV2': 'source-reception-v2',
 }
-# Where they were until 1.0, below a scientific root: read by the import of a legacy workspace and by the reader of
-# 0.x records, written by nothing.
+# Where they were until 0.4.0, below a scientific root: read by the import of a legacy workspace and by the reader of
+# the records of 0.3 and earlier, written by nothing.
 LEGACY_RECORD_DIRECTORIES = {
     'radius': 'results/v2/local_app_jobs',
     'design': 'results/v2/design_evaluation_jobs',

@@ -80,7 +80,7 @@ nav:
       - Read-only showcase: docs/showcase.md
       - Access and dependencies: docs/security.md
       - Architecture: docs/architecture.md
-      - Legacy Node host (until phase 4):
+      - Legacy Node host (frozen at node-host-freeze):
           - Server deployment: docs/server-deployment.md
           - Web operations: docs/web-operations.md
           - Anonymous queue: docs/anonymous-queue.md
@@ -95,7 +95,7 @@ nav:
       - "0001: Phase 3 plan": docs/design/0001-phase-3-plan.md
       - "0001: Phase 4 plan": docs/design/0001-phase-4-plan.md
       - "0002: Installed scientific root": docs/design/0002-installed-scientific-root.md
-      - "0003: Identity change at 1.0": docs/design/0003-identity-at-1.0.md
+      - "0003: Identity change (0.4.0)": docs/design/0003-identity-at-1.0.md
       - "0004: Structure of the interface": docs/design/0004-interface-structure.md
       - "0005: 8–64-channel layouts, in slices": docs/design/0005-k-channel-workflow-plan.md
       - "0006: Plugin API": docs/design/0006-plugin-api.md

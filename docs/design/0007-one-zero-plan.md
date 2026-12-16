@@ -312,6 +312,36 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
 - **Checked.** The gate; `mkdocs build --strict` for both sites; `prepare_release.py --check`; a local rattler-build of both recipes with CI's new version, and `run_test.py` in the built package.
 - **Keys.** None. The six closure modules keep their comments (Q4).
 
+**Result: done on 2026-12-16.**
+- **Built.**
+  - **`pyproject.toml`:** `readme`, `authors` (the name, as `CITATION.cff` gives it), five `[project.urls]` and nine classifiers. There is no licence classifier: setuptools 84 refuses one next to the `GPL-3.0-only` expression, which already declares the licence.
+  - **Actions:** the 54 `uses:` lines of the eight workflows are pinned to the commit of the newest tag of their major version (11 actions), with the tag in a comment. Each pin is today's commit of its major tag, so CI runs what it ran. The release checklist refreshes the pins before the push (Q11).
+  - **Wording:**
+    - "1.0" that meant 0.4.0 in 21 modules of `src/eeglayoutlab` outside the closures, and in 0001 and its phase 2 plan;
+    - 0003's nav title and its note;
+    - "Reserved for 1.0" in 0001-own-projection and `forward/projection.py`;
+    - `CONTRIBUTING.md:74` and `:121`;
+    - the nav's Node host entry;
+    - the departure notes in 0004 (Q3) and in 0006's Phasing (Q9, Q10).
+  - **`core.pareto.__all__`** lists its six names; the tests that took the comparison's names from it take them from `core.decision`.
+  - **The two defects.**
+    - `api.project_fmri_peaks` holds mappings to a table's limits and names the peak and value it refuses. A kernel of 0 divided by zero; kernels of 1 mm, −12 mm or 120.5 mm gave a prior.
+    - `search --objective min_field_sensitivity20` is `min`.
+- **Departures.**
+  - **rattler-build.** CI keeps 0.35.5 for now. Moving it needs a local build of both recipes with the new version, and that build needs about 4 GB of conda-forge packages, which waits on the maintainer's word; the last local build (0.81.0, 2026-11-23) predates the recipes' changes since.
+  - **The v0.2.0 data asset pages move to slice 7.** The packages are not published yet: every `urls` is empty, and `scripts/setup_local.py` still fetches the v0.2.0 asset. Pointing the pages at published packages now would make them wrong.
+  - **`jobs/launch.py` keeps its "1.0".** An edit to it needs a capture (rule 1), and 0003's note names it with the six closure modules.
+  - **The tests and the web app keep "1.0"** in their comments; 0003's note says so.
+- **Checked.**
+  - The tests of the changed modules: the API surface (with the seven peak refusals and the 120 mm kernel), pareto's layers, the fMRI layers, the objective names, the lock, CI tiers, the recipe and resources, the examples and delivery (144 and 127 passed).
+  - A wheel built with the pinned setuptools 84.0.0 carries the new metadata. `prepare_release.py --check` reports nothing new.
+  - The YAML of the eight workflows parses, and every pin was checked against its tag with `gh api`.
+  - Both documentation sites build with `--strict`.
+  - No changed module is in a closure, and `jobs/launch.py` and `jobs/worker.py` are unchanged, so no capture.
+  - **Review.** One independent review found no blocking question, two medium findings and eight low ones, all fixed:
+    - medium: 0003's note claimed the web app's and the tests' comments too, and this plan did not record the slice's departures;
+    - low: "0.3" where `/1` was older; the peak refusal quoting the kernel whatever failed; a weakened test of the pareto layers; the pin step's `actions/cache` and tag order; the Node API's tag; a key statement in 0001 without 0.3.0's exception; the API page's wording; the CHANGELOG's order.
+
 ### Slice 7 — 1.0.0
 
 - **Builds.**
@@ -323,6 +353,7 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
     - the key change of slice 5, under "Scientific and identity changes".
   - **`docs/release-checklist.md` for `v1.0.0`,** with the maintainer's gates (Q9).
   - **`prepare_release.py`** accepts a package without URLs when the index marks it unpublished, as the IXI heads are until U20 (Q9).
+  - **The data asset pages (from slice 6).** Once the Ernie packages are published, the pages that offer the v0.2.0 asset `eeglayoutlab-data-v1.tar.gz` point to them: `README.md`, `data/README.md`, `docs/installation.md` and `docs/source-installation.md` with their `.zh-CN` twins, `docs/data-and-reproducibility.md`, `docs/reproduce-softwarex.md`, `docs/getting-started.zh-CN.md`, and `scripts/setup_local.py`, which fetches it.
 - **Order:**
   1. Astra tests the whole frozen surface, as it tested 0.5.0.
   2. Its defects are fixed, each with a test.

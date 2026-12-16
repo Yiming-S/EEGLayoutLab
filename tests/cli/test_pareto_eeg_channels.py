@@ -11,10 +11,11 @@ from typing import Any
 import pytest
 
 from eeglayoutlab.core.recordings.channel_subset import channel_subsets, generator
-from eeglayoutlab.core.pareto import (
-    aggregate_seeds, comparison_group, dominates, is_standard64_reference, pareto_analysis, pareto_ranks,
-    robustness_summary_from_block, seed_group, seed_index_of, summary_objectives,
+from eeglayoutlab.core.decision import (
+    aggregate_seeds, comparison_group, dominates, is_standard64_reference, pareto_analysis, pareto_ranks, seed_group,
+    seed_index_of,
 )
+from eeglayoutlab.core.pareto import robustness_summary_from_block, summary_objectives
 from eeglayoutlab.figures.channel_subset import channel_subset_figure_svg
 from eeglayoutlab.schemas import jsjson
 

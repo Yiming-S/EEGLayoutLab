@@ -172,7 +172,7 @@ Any other member is refused. Each request is checked and made canonical as the w
 | `search --masks CODE,...` | `mask_codes` |
 | `search --electrodes N` | `electrode_count` |
 | `search --allocation A` | `allocation_mode` |
-| `search --objective O` | `objective_mode` (`subspace_info_composite` is another name of `composite`) |
+| `search --objective O` | `objective_mode` (`min_field_sensitivity20` is another name of `min`, `subspace_info_composite` of `composite`) |
 | `search --seed-index I` | `seed_index` (`0` is left out) |
 | `search --time-limit SECONDS` | `time_limit_seconds`, the run's time limit, for every request of the run; not part of the request |
 | `--out-dir DIR`, `--root DIR`, `--python PATH` | No member: where the results go, the root and the interpreter |

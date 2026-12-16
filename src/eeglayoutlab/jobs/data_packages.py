@@ -1,7 +1,7 @@
 """The data packages a request uses, named and identified by their content (phase 4 plan, slice 9, step 1; design
-0003, section 2). Nothing builds an identity with this module yet.
+0003, section 2). ``jobs.identity`` names a key's data with it.
 
-A key of 1.0 names its data as ``{package name: content_sha256}``. This module gives the two halves:
+A key of 0.4.0 names its data as ``{package name: content_sha256}``. This module gives the two halves:
 
 - **The names.** ``BASE``, ``NOMINAL_TABLE``, ``scenario_table(scenario)`` (``scalp-node-table-<scenario>``) and
   ``head(head_id)`` (``head-<id>``). A personal head's id is ``personal-`` and 12 hexadecimal digits, so its

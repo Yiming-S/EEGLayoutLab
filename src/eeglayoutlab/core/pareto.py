@@ -5,7 +5,8 @@ Three layers. The mathematics (dominance, fronts, row order) is ``core.decision.
 (objectives, comparison groups, the standard64 reference, seed runs, complete items) are
 ``core.decision.eligibility``; this module reads the objective values out of a record or a run file
 (``robustness_summary_from_block``, ``summary_objectives``, ``run_objectives``) and writes the report
-(``pareto_cli_report``). The names the first two layers define are given here too, as before.
+(``pareto_cli_report``). The names the first two layers define are imported from ``core.decision``, where they are
+defined; ``__all__`` lists this module's own (plan 0007, slice 6).
 
 Pure Python floats, V8 TimSort (``compat/jssort.py``) and ``schemas/jsjson`` only (no ``numpy``, no stdlib ``json``,
 no ``pydantic``).
@@ -26,14 +27,12 @@ from .decision import (DEFAULT_OBJECTIVES, OBJECTIVE_IDS, PARETO_OBJECTIVES, PAR
                        pareto_analysis, pareto_ranks, score_head as _score_head, seed_group, seed_index_of)
 
 __all__ = [
-    'PARETO_SCHEMA', 'PARETO_OBJECTIVES', 'DEFAULT_OBJECTIVES', 'PARETO_REFERENCE',
-    'robustness_summary_from_block', 'summary_objectives', 'comparison_group',
-    'is_standard64_reference', 'seed_group', 'seed_index_of', 'aggregate_seeds',
-    'dominates', 'pareto_ranks', 'pareto_analysis', 'run_objectives', 'pareto_cli_report',
+    'PARETO_SCHEMA', 'RUN_SCHEMAS', 'robustness_summary_from_block', 'summary_objectives', 'run_objectives',
+    'pareto_cli_report',
 ]
 
 PARETO_SCHEMA = 'eeglayoutlab-cli-pareto/1'
-# The versions of a run file read: 0.x's and 1.0's (``cli.science.RUN_SCHEMAS``; phase 4, slice 14).
+# The versions of a run file read: ``/1``, from before 0.4.0, and ``/2`` (``cli.science.RUN_SCHEMAS``; phase 4, slice 14).
 RUN_SCHEMAS = ('eeglayoutlab-cli-run/1', 'eeglayoutlab-cli-run/2')
 
 

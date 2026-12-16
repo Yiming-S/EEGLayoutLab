@@ -524,3 +524,20 @@ def test_study_runs_a_k_point_design_in_every_protocol(
                 assert len(result['trials']) == 4 and all(len(trial['xyz_mm']) == count for trial in result['trials'])
             else:
                 assert result['trials'] == []
+
+
+@pytest.mark.parametrize('given, objective', [('min', None), ('min_field_sensitivity20', None),
+                                              ('composite', 'composite'), ('subspace_info_composite', 'composite'),
+                                              ('field', 'field')])
+def test_each_objective_name_of_search_is_one_the_request_check_takes(given, objective):
+    """``--objective`` takes the request's names and the study's (plan 0007, slice 6): ``min_field_sensitivity20``
+    is the default ``min``, which the canonical request leaves out; it named ``default``, which was refused."""
+    from eeglayoutlab.cli.run import search_request_from_options
+    from eeglayoutlab.schemas.radius_search import normalize_request
+
+    request = search_request_from_options({'regions': '2', 'radius': '30', 'mode': 'whole_surface',
+                                           'objective': given})
+    assert normalize_request(request).get('objective_mode') == objective
+    with pytest.raises(ValueError):
+        normalize_request(search_request_from_options({'regions': '2', 'radius': '30', 'mode': 'whole_surface',
+                                                       'objective': 'default'}))
