@@ -73,8 +73,8 @@ def audit(event, args):
         return
     if event == 'open':
         path, mode, flags = args
-        if path is None or isinstance(path, int):
-            return
+        if path is None or isinstance(path, int) or os.fsdecode(path) == os.devnull:
+            return  # a descriptor, or subprocess.DEVNULL (opened read-write on Linux): no file changes
         if (set(mode) & set('wax+')) if isinstance(mode, str) else bool(flags & WRITE_FLAGS):
             WRITES.append([event, os.fsdecode(path)])
     elif event in CHANGES:
