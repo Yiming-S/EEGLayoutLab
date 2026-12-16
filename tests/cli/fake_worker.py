@@ -400,6 +400,10 @@ def main() -> int:
         sys.stderr.flush()
         _emit({'type': 'error', 'message': 'synthetic worker error event'})
         return 1
+    if mode == 'error_code':  # an error line with a code (``EEG_FAKE_WORKER_CODE``), as a plugin's failure gives
+        _emit({'type': 'error', 'message': 'synthetic worker error with a code',
+               'code': os.environ.get('EEG_FAKE_WORKER_CODE', 'plugin_failed')})
+        return 1
     if mode == 'stderr_only':
         sys.stderr.write('first line\nfinal diagnostic line\n')
         sys.stderr.flush()

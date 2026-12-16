@@ -84,24 +84,45 @@ REASONS = (
     ('declaration', 'eeglayoutlab.adapters.extensions.options', 'DECLARATION_REASONS'),
     ('options', 'eeglayoutlab.adapters.extensions.options', 'OPTION_REASONS'),
     ('plugin_status', 'eeglayoutlab.jobs.extensions', 'REASONS'),
-    ('SelectionError', 'eeglayoutlab.jobs.extensions', 'SELECTION_REASONS'),
+    ('PluginSelectionError', 'eeglayoutlab.jobs.extensions', 'SELECTION_REASONS'),
     ('PluginRunError', 'eeglayoutlab.adapters.extensions.running', 'REASONS'),
     ('FormatRunError', 'eeglayoutlab.adapters.extensions.formats', 'REASONS'),
-    ('FormatError', 'eeglayoutlab.jobs.formats', 'FORMAT_REASONS'),
+    ('FormatPluginError', 'eeglayoutlab.jobs.formats', 'FORMAT_REASONS'),
     ('HeadSearchRefusal', 'eeglayoutlab.workflows.head_search', 'HEAD_REFUSAL_CODES'),
+    ('CapacityRefusal', 'eeglayoutlab.jobs.radius_capacity', 'CapacityRefusal.REASONS'),
 )
 
+# The refusal classes of ``eeglayoutlab.api`` (plan 0007, S3) are public by their name, their public bases and the
+# attributes a caller reads, which their constructors set; their modules and constructors are not public, so the lock
+# names the attributes by hand. Every exception class of ``api.__all__`` must be here.
+REFUSAL_ATTRIBUTES: dict[str, tuple[str, ...]] = {
+    'MissingDataPackage': ('package',),
+    'NeedsFEM': ('package',),
+    'PluginSelectionError': ('reason', 'key', 'detail'),
+    'PluginRunError': ('reason', 'key', 'detail'),
+    'FormatPluginError': ('reason', 'key'),
+    'FormatRunError': ('reason', 'key', 'detail'),
+    'MappedLayoutRefusal': ('geometry',),
+    'HeadSearchRefusal': ('event',),
+    'CapacityRefusal': ('reason',),
+}
+
+# Names of a public module outside its ``__all__``, locked by hand: ``api.__version__`` (S12), whose value is the
+# version.
+HAND: dict[str, dict[str, dict]] = {'eeglayoutlab.api': {'__version__': {'kind': 'value', 'type': 'str'}}}
+
 # Each command's exit codes and when (Q1, Q6). ``tests/test_public_surface.py`` runs each, or names the test that
-# does (``EXIT_CASES`` there). ``KIT`` is the conformance kit's own command.
+# does (``EXIT_CASES`` there). ``KIT`` is the conformance kit's own command. One rule holds for every command (plan
+# 0007, S4): 0 done, 1 failed once its work began, 2 refused before it began.
 KIT = 'python -m eeglayoutlab.plugins.testing'
 _USAGE = 'a usage error'
-_DATA = {'0': 'done', '1': 'it failed: a package or path it names is wrong, or a file cannot be read or written',
-         '2': _USAGE}
+_DATA = {'0': 'done', '1': 'it failed: a file cannot be read or written', '2': _USAGE}
 _SCIENCE = {'0': 'every request, recording or case was computed and written',
-            '1': 'a request, recording or case failed (its error is written or reported); the others were computed',
-            '2': 'refused before any was computed: a usage error, an input that cannot be read, or a plugin that '
-                 'cannot be used'}
-_CONVERSION = {'1': 'a format plugin failed once it ran; nothing was written',
+            '1': 'a request, recording or case failed or was refused, a plugin that cannot be used among them (its '
+                 'error is written or reported; the others were computed), or what was computed cannot be written',
+            '2': 'refused before any was computed: a usage error, a file that cannot be read, or an option or a '
+                 'prior that is refused'}
+_CONVERSION = {'1': 'a format plugin failed once it ran (nothing was written), or the design cannot be written',
                '2': 'refused before anything was written: a usage error, an input that cannot be read or is refused, '
                     'or a format plugin that cannot be used'}
 _REPORT = 'refused: a usage error, or an input that cannot be read or is refused'
@@ -109,24 +130,35 @@ EXIT_CODES: dict[str, dict[str, str]] = {
     'version': {'0': 'the version was printed'},
     'help': {'0': 'the help was printed'},
     'serve': {'0': 'the service stopped, or it was already running and was opened',
-              '1': 'the workspace could not be opened, none was chosen or another process holds it, or the service '
-                   'could not start or stop cleanly',
-              '2': "refused before a workspace is opened: the service's packages are missing, the root or the data "
-                   "directory cannot be used, no workspace was named without a terminal, the workspace is the Node "
-                   "host's queue directory, or " + _USAGE},
+              '1': 'the service could not start or stop cleanly',
+              '2': "refused before the service starts: the service's packages are missing, the root or the data "
+                   "directory cannot be used, no workspace was named without a terminal or none was chosen, the "
+                   "workspace is the Node host's queue directory, cannot be opened or another process holds it, or "
+                   + _USAGE},
     'workspace import-legacy': {
         '0': 'nothing was refused',
-        '1': 'a record was refused, or the workspace could not be opened, none was chosen or it is in use',
+        '1': 'a record was refused',
         '2': 'refused before anything was copied: pydantic is missing, the root or the queue directory cannot be '
-             'used, no workspace was named without a terminal, or ' + _USAGE},
+             'used, no workspace was named without a terminal or none was chosen, the workspace cannot be opened or '
+             'it is in use, or ' + _USAGE},
     'quickstart': {'0': 'the data were ready and the app ran',
                    '1': 'the data could not be installed or verified, or as `serve`',
                    '2': 'refused: the root or the data directory cannot be used, or as `data install`, `examples run` '
                         '(`--verify`) and `serve`, or ' + _USAGE},
     'doctor': {'0': 'no check failed', '1': 'a check failed', '2': 'the root cannot be found, or ' + _USAGE},
-    'data list': _DATA, 'data verify': _DATA, 'data remove': _DATA, 'data build': _DATA,
-    'data install': {**_DATA, '2': 'refused: the root cannot be used or written, or ' + _USAGE},
-    'data compose': {**_DATA, '2': 'refused: the root cannot be used or written, or ' + _USAGE},
+    'data list': _DATA,
+    'data verify': {**_DATA, '1': 'a package differs from its manifest or is not installed, or a file cannot be read'},
+    'data remove': {**_DATA, '1': 'it failed: a file cannot be removed, or the package is a symbolic link',
+                    '2': 'refused: the package is not installed, or ' + _USAGE},
+    'data install': {**_DATA,
+                     '1': 'it failed once it began: a manifest or an archive cannot be read or does not match, a file '
+                          'cannot be written, or placing the packages (`--compose`) failed',
+                     '2': 'refused before any package was installed: a package that does not exist, an index that '
+                          'cannot be read, a package that does not accept this version, a root that cannot be used or '
+                          'written, or ' + _USAGE},
+    'data compose': {**_DATA, '1': 'it failed once it began: a path conflicts, or a file cannot be read or written',
+                     '2': 'refused before anything was compared: a package that is not installed, a root that is no '
+                          'checkout or cannot be used or written, or ' + _USAGE},
     'plugins': {'0': 'every environment was listed', '1': 'an environment could not be probed',
                 '2': 'the root cannot be found, or ' + _USAGE},
     'plugins enable': {'0': 'done', '1': 'an environment could not be probed, or the enablement cannot be written',
@@ -136,16 +168,28 @@ EXIT_CODES: dict[str, dict[str, str]] = {
     'plugins check': {'0': 'every rule holds', '1': 'a check failed, or an environment could not be probed',
                       '2': 'it cannot be done, with its reason (`not_installed`, `not_enabled`, ...), or ' + _USAGE},
     KIT: {'0': 'every rule holds', '1': 'a rule failed, or the kit stopped', '2': 'no such entry, or ' + _USAGE},
-    'examples run': {'0': 'every score is within its tolerance', '1': 'a score differs, or an example did not run',
-                     '2': 'refused, or a step failed'},
+    'examples run': {'0': 'every score is within its tolerance',
+                     '1': 'a score differs, an example did not run, or a step failed',
+                     '2': 'refused before any example ran: the root, its examples or the output directory cannot be '
+                          'used, or ' + _USAGE},
     'design': {'0': 'the design was written', **_CONVERSION},
     'export': {'0': 'the files were written', **_CONVERSION,
-               '1': _CONVERSION['1'] + ', or two of its files would be one file on the disk'},
-    'evaluate': _SCIENCE, 'search': _SCIENCE, 'eeg-summary': _SCIENCE, 'study': _SCIENCE,
-    'prior': {'0': 'the prior was written', '2': 'refused, or the fit failed'},
-    'channels': {'0': 'the report was written', '2': _REPORT},
-    'pareto': {'0': 'the report was written', '2': _REPORT},
+               '1': 'a format plugin failed once it ran, or two of its files would be one file on the disk (nothing '
+                    'was written), or the files cannot be written'},
+    'evaluate': _SCIENCE, 'search': _SCIENCE, 'eeg-summary': _SCIENCE,
+    'study': {**_SCIENCE, '1': 'a case failed (its error is in `study.json`; the others were computed), or the study '
+                               'failed once its cases began, or what was computed cannot be written'},
+    'prior': {'0': 'the prior was written',
+              '1': 'the fit failed, a summary it cannot use among its causes, or the prior cannot be written',
+              '2': 'refused before the fit: a usage error, no summary found, or a file that cannot be read or is no '
+                   'covariance summary'},
+    'channels': {'0': 'the report was written', '1': 'the report or the figure cannot be written', '2': _REPORT},
+    'pareto': {'0': 'the report was written', '1': 'the report cannot be written', '2': _REPORT},
 }
+
+# The maintainer's tools, which are not public (plan 0007, S8; ``docs/stability.md``): a command left out of the lock
+# whole (no options named), or the options named of a public command.
+MAINTAINER: dict[str, tuple[str, ...]] = {'data build': (), 'examples run': ('--update-expected',)}
 
 _MARK = ('<!-- public-formats:start -->', '<!-- public-formats:end -->')
 _EXIT_MARK = ('<!-- exit-codes:start -->', '<!-- exit-codes:end -->')
@@ -241,14 +285,42 @@ def describe(value: Any) -> dict:
         return {'kind': 'function', 'parameters': parameters(value)}
     if isinstance(value, _SIMPLE):
         return {'kind': 'value', 'value': value}
+    if isinstance(value, tuple) and all(isinstance(item, _SIMPLE) for item in value):
+        return {'kind': 'value', 'value': list(value)}  # the kit's FINDING_CODES and CHECKS (plan 0007, S9)
     return {'kind': 'value', 'type': type(value).__name__}
+
+
+def refusal(value: type, name: str, public: Mapping[type, str]) -> dict:
+    """A refusal class of ``eeglayoutlab.api``: its public bases (the API's own, by their public names, and Python's),
+    the attributes a caller reads (``REFUSAL_ATTRIBUTES``) and its constants (``CapacityRefusal.REASONS``); no module,
+    no constructor, no other class attribute (``CapacityRefusal.status`` is the service's)."""
+    if name not in REFUSAL_ATTRIBUTES:
+        raise SystemExit(f'public_surface: the refusal class {name} of eeglayoutlab.api has no REFUSAL_ATTRIBUTES')
+    bases = [public.get(base, _qualified(base)) for base in value.__mro__[1:]
+             if base in public or (base.__module__ == 'builtins' and base is not object)]
+    out: dict[str, Any] = {'kind': 'class', 'bases': bases, 'attributes': list(REFUSAL_ATTRIBUTES[name])}
+    members = {key: _member(item) for key, item in sorted(vars(value).items())
+               if key.isupper() and not inspect.isfunction(item)}
+    if members:
+        out['members'] = members
+    return out
 
 
 def python_surface() -> dict:
     out = {}
+    api = _imported('eeglayoutlab.api')
+    public = {getattr(api, item): f'eeglayoutlab.api.{item}' for item in api.__all__
+              if inspect.isclass(getattr(api, item))}
     for name in MODULES:
         module = _imported(name)
-        out[name] = {item: describe(getattr(module, item)) for item in module.__all__}
+        out[name] = {item: refusal(getattr(module, item), item, public)
+                     if module is api and inspect.isclass(getattr(module, item))
+                     and issubclass(getattr(module, item), BaseException)
+                     else describe(getattr(module, item)) for item in module.__all__}
+        for item, entry in HAND.get(name, {}).items():
+            if not hasattr(module, item):
+                raise SystemExit(f'public_surface: {name}.{item} is locked by hand but does not exist')
+            out[name][item] = entry
     return out
 
 
@@ -274,7 +346,9 @@ def declaration() -> dict:
 def reasons() -> dict:
     out = {}
     for name, module, attribute in REASONS:
-        value = getattr(_imported(module), attribute)
+        value = _imported(module)
+        for part in attribute.split('.'):
+            value = getattr(value, part)
         out[name] = list(value.keys()) if isinstance(value, Mapping) else list(value)
     command = _imported('eeglayoutlab.cli.plugins')
     out['plugins_command'] = list(command.REASONS)
@@ -327,9 +401,16 @@ def command_line() -> dict:
     main = _imported('eeglayoutlab.cli.main')
     science = _imported('eeglayoutlab.cli.science')
     kit = _imported('eeglayoutlab.plugins.testing')
+    commands = parser_surface(main._parser())
+    for command, options in MAINTAINER.items():  # a renamed tool fails here, not silently
+        if options:
+            for option in options:
+                del commands[command]['options'][option]
+        else:
+            del commands[command]
     return {
         'version': list(main.VERSION_FORMS),
-        'commands': parser_surface(main._parser()),
+        'commands': commands,
         'science_options': {command: sorted(names) for command, names in sorted(science._ALLOWED_OPTIONS.items())},
         'science_repeated': {command: dict(sorted(names.items()))
                              for command, names in sorted(science.REPEATED_OPTIONS.items())},

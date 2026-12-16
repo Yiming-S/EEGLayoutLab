@@ -203,6 +203,23 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
 - **Checked.** The gate. For any page change, 0006's rule 7: typecheck, lint, `test:fast`, `test:i18n`, build, and a browser check in Chinese and English.
 - **Keys.** None. A change that would need a closure module is dropped, or kept for 2.0, with the maintainer's word.
 
+**Result: done on 2026-12-16.** S1–S12 as decided; three agents worked on disjoint files (the Python API, the command line, the kit), and this session wrote S1, S2 and S8, the lock and the CHANGELOG.
+- **Built.**
+  - **S1, S2, S8** in `docs/stability.md` (both languages) and `docs/plugins.md`. `scripts/public_surface.py` leaves the maintainer's tools out of the lock (`MAINTAINER`).
+  - **S3.** `api.py` names the seven refusal classes through a module `__getattr__`; `SelectionError` and `FormatError` are renamed `PluginSelectionError` and `FormatPluginError`, with the old names kept as internal aliases. `CapacityRefusal` gains `reason` and `REASONS`. `MissingDataPackage`, `NeedsFEM`, `CapacityRefusal` and the two renamed classes survive a pickle. The lock names each refusal class by its public bases and attributes (`REFUSAL_ATTRIBUTES`), not its module or constructor.
+  - **S4.** The rule holds for every command. Besides the cases listed under S4, `serve` and `workspace import-legacy` refuse with 2 a workspace that cannot be opened, is held by another process or was not chosen; `data verify` of a package that is not installed stays 1, a finding of the verification. In `evaluate`, `search` and `eeg-summary`, a request the checks refuse, by a plugin that cannot be used too, is that request's failure (exit 1, its error file) wherever it stands in the batch: 0.5 refused the whole command with 2 for a plugin, which made the code depend on the request's place (the review). `prior` refuses with 2, before the fit, a file that is no covariance summary, and `pareto` a run of another shape than a result's.
+  - **S5.** `allow_abbrev=False` in the command line's parsers (every subparser inherits it), the data commands' and the kit's.
+  - **S7.** The API refuses a boolean wherever it asks for a number; files are still read as the command line reads them.
+  - **S9.** `plugins.testing` gains `Finding` (a public value of `code` and `message`; `resolver.py`, a closure module, is untouched), `FINDING_CODES` and `CHECKS`, which the lock records by value; `check_declaration` takes `name` by keyword only.
+  - **S10, S11.** `<name>.error.json` gains `reason`; `docs/command-line.md` and `docs/python-api.md` document what S10 and S11 list.
+  - **S12.** `api.__version__`, locked by hand (`HAND`).
+- **Departures.**
+  - `PluginRunError`, `FormatRunError`, `MappedLayoutRefusal` and `HeadSearchRefusal` live in closure modules, so they do not survive a pickle yet; `docs/python-api.md` says so. Slice 5 may fix any of them whose module is in no closure beyond those its key change moves.
+  - Node gave 2 where the rule now gives 1; no recorded Node call reaches such a case, so no parity test changed.
+  - `channels`, `pareto` and `design` check and compute in one step, so a numerical `ValueError` there exits 2; `docs/stability.md` states it.
+- **Found.** Two defects, for slice 6: `project_fmri_peaks` with `fwhm_mm=0` divides by zero (`core/models/cortical_prior.py`); `search --objective min_field_sensitivity20` becomes `default`, which the request check refuses (`cli/run.py`).
+- **Checked.** Each change's test, seen to fail first; the lock test with two new mutations (a refusal's attribute, a kit check); `tests/cli/` whole; `mkdocs build --strict` for both sites. No page change, so no rule 7. No closure module is edited. The first gate refused the snapshot on two tests (the command line imported a worker module for the plugin reasons; a test read a capacity table the gate's tree has no base package for), both fixed. One independent review: one question (the exit code of a request refused in a batch, settled as above), two high (the gate; `prior` gave 1 to a file that is no summary), one medium (`pareto`'s malformed runs gave 1) and five low findings, all fixed or stated. The gate (see the commit).
+
 ### Slice 4 — known defects
 
 - **Builds.** The eight items of "Left open, with an effect users see" that need no closure module, each with a test that fails first, where it can be shown on macOS.
@@ -270,6 +287,7 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
     - 0004's redirects stay through 1.x (Q3), as a dated note in 0004;
     - the 1.0 needs that Q9 and Q10 do not keep, as a dated note in 0006's "Phasing".
   - **`core/pareto.py`'s `__all__`** lists its own names only, and its forwarding test goes. `core` is not public, so this needs no decision.
+  - **The two defects slice 3 found:** `project_fmri_peaks` with `fwhm_mm=0` (a division by zero), and `search --objective min_field_sensitivity20` (an alias the request check refuses).
 - **Tests.** The lock test, and the tests of `core/pareto.py`'s users.
 - **Checked.** The gate; `mkdocs build --strict` for both sites; `prepare_release.py --check`; a local rattler-build of both recipes with CI's new version, and `run_test.py` in the built package.
 - **Keys.** None. The six closure modules keep their comments (Q4).

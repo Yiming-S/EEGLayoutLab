@@ -43,8 +43,8 @@ from . import extensions, launch
 from .worker import STDERR_LIMIT, _tail
 
 __all__ = ['WORKER', 'WORKER_SCRIPT', 'SECONDS', 'GROUP', 'ROLE', 'REQUEST_SCHEMA', 'ANSWER_SCHEMA', 'FORMAT_REASONS',
-           'FormatError', 'select_format', 'run', 'prepare_read', 'finish_read', 'read_design', 'prepare_write',
-           'finish_write', 'write_files']
+           'FormatPluginError', 'FormatError', 'select_format', 'run', 'prepare_read', 'finish_read', 'read_design',
+           'prepare_write', 'finish_write', 'write_files']
 
 WORKER = 'coordinate_format'
 WORKER_SCRIPT = launch.worker(WORKER)
@@ -64,13 +64,21 @@ FORMAT_REASONS = {
 _MESSAGE_LIMIT = 2000
 
 
-class FormatError(ValueError):
+class FormatPluginError(ValueError):
     """A conversion that could not be done: ``reason`` (``FORMAT_REASONS`` or the worker's), ``key``
-    (``coordinate_formats:<name>``) and a public message (no path, no text of the plugin's)."""
+    (``coordinate_formats:<name>``) and a public message (no path, no text of the plugin's). Public as
+    ``eeglayoutlab.api.FormatPluginError`` (plan 0007, S3); ``FormatError`` is its internal alias."""
 
     def __init__(self, reason: str, key: str, message: Optional[str] = None):
         self.reason, self.key = reason, key
         super().__init__(message or f'{FORMAT_REASONS.get(reason, reason)}（插件 {extensions.shown(key)}，原因 {reason}）')
+
+    def __reduce__(self) -> tuple:
+        # Its args hold the message only: a pickle (a refusal in a worker process) needs the constructor's.
+        return type(self), (self.reason, self.key, str(self)), self.__dict__
+
+
+FormatError = FormatPluginError
 
 
 def select_format(root: str, python: str, name: str, given: Any, *, half: str,

@@ -78,7 +78,7 @@ def test_the_module_lists_what_it_defines_and_nothing_else():
     # The kit lists what it defines too.
     assert testing.__all__ == ['check_api_range', 'check_declaration', 'check_noise_model', 'check_metric',
                                'check_format', 'check_fresh_processes', 'check_distribution', 'resolver_report',
-                               'check_resolution', 'audit'] \
+                               'check_resolution', 'audit', 'Finding', 'FINDING_CODES', 'CHECKS'] \
         and _defined(KIT) == set(testing.__all__)
 
 

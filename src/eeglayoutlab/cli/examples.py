@@ -8,6 +8,9 @@ In a checkout the default output directory is ``R/examples/outputs``; in the ins
 step 4: the package's resources), or ``--update-expected`` is refused with exit 2. Without a checkout and with a root
 given by hand, an ``--out-dir`` inside that root is refused.
 
+Exit status (plan 0007, S4): 0 when every score is within its tolerance; 1 once the examples began, when a score
+differs, an example did not run or a step failed; 2 when the run is refused before any example runs.
+
 In a checkout the inputs and ``expected.json`` are read in ``R/examples``, where ``--update-expected`` writes; without
 one they are resources of the package (``adapters.resources``, phase 4, slice 13, step 4), copies of the checkout's.
 """
@@ -33,10 +36,12 @@ _EVALUATION_KEYS = ('field_relative', 'sensitivity_tail', 'localization_relative
 _SEARCH_KEYS = ('field_relative', 'sensitivity_tail', 'localization_relative', 'conditional_global')
 
 
-def _error_exit(message: str) -> int:
+def _error_exit(message: str, status: int = 2) -> int:
+    """``error: message`` and exit ``status``: 2 when the run is refused before any example runs, 1 when a step
+    fails once they run (plan 0007, S4)."""
     sys.stderr.write(f'error: {message}\n')
     sys.stderr.flush()
-    return 2
+    return status
 
 
 def _pick(mapping: dict[str, Any], keys: Sequence[str]) -> dict[str, Any]:
@@ -225,8 +230,8 @@ def run_examples(
             'evaluation': _evaluation_scores(result4),
             'robustness': _robustness_scores(result4),
         }
-    except Exception as error:  # noqa: BLE001
-        return _error_exit(str(error))
+    except Exception as error:  # noqa: BLE001 - a step that failed once the examples began: exit status 1
+        return _error_exit(str(error), 1)
 
     expected_path = example('expected.json')
     if update_expected and not_run:

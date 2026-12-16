@@ -222,21 +222,27 @@ def held_at(reports: list, count: int, control: list) -> None:
 # --- Importing --------------------------------------------------------------------------------------------------
 
 def test_importing_the_api_sets_nothing_and_loads_nothing_of_the_service(tmp_path, control_pools):
+    """What the import loaded is recorded before the names of ``__all__`` are resolved: the refusal classes (plan
+    0007, S3) are imported only when they are asked for, and resolving them, which imports their modules (numpy and
+    threadpoolctl among them), sets nothing either and loads nothing of the service."""
     out = fresh(r'''
 import importlib
 record = call(lambda: importlib.import_module('eeglayoutlab.api') and None)
 import eeglayoutlab.api as api
-finish(record=record, public=sorted(name for name in api.__all__ if hasattr(api, name)), names=list(api.__all__),
-       numerical=sorted(name for name in ('numpy', 'scipy', 'threadpoolctl') if name in sys.modules),
-       ours=sorted(name for name in sys.modules if name.startswith('eeglayoutlab')))
+numerical = sorted(name for name in ('numpy', 'scipy', 'threadpoolctl') if name in sys.modules)
+ours = sorted(name for name in sys.modules if name.startswith('eeglayoutlab'))
+resolved = call(lambda: sorted(name for name in api.__all__ if hasattr(api, name)))
+finish(record=record, resolved=resolved, names=list(api.__all__), numerical=numerical, ours=ours)
 ''', tmp_path)
-    record = out['record']
-    assert record['error'] is None
+    record, resolved = out['record'], out['resolved']
+    assert record['error'] is None and resolved['error'] is None
     left_alone(record, tmp_path, control_pools)
     assert record['after']['pools'] is None and out['numerical'] == []
     assert not any(name in record['after']['env'] for name in CLEARED)
     assert out['ours'] == ['eeglayoutlab', 'eeglayoutlab.api']
-    assert sorted(out['names']) == out['public'] and len(out['names']) == len(set(out['names']))
+    left_alone(resolved, tmp_path, control_pools)
+    assert not any(name in resolved['after']['env'] for name in CLEARED)
+    assert sorted(out['names']) == resolved['value'] and len(out['names']) == len(set(out['names']))
     assert data_files(tmp_path) == []
 
 
@@ -621,7 +627,7 @@ def test_a_plugin_that_cannot_be_used_is_refused_before_anything_is_computed(tmp
              ('evaluate_design', {**points, 'noise_model': PLUGIN, 'robustness': True})]
     out = fresh(REFUSE, tmp_path, {'calls': calls})
     missing, head, shape, robust = out['records']
-    assert missing['error']['type'] == 'SelectionError' and 'ValueError' in missing['error']['mro']
+    assert missing['error']['type'] == 'PluginSelectionError' and 'ValueError' in missing['error']['mro']
     assert '原因 missing' in missing['error']['message'] and '解释器 api' in missing['error']['message']
     for record in (head, robust):
         assert record['error']['type'] == 'ValueError'
@@ -652,7 +658,7 @@ def test_a_metric_that_cannot_be_used_is_refused_before_anything_is_computed(tmp
              ('evaluate_design', {**points, 'extension_metrics': [{'id': 's8.spread', 'other': 1}]})]
     out = fresh(REFUSE, tmp_path, {'calls': calls})
     missing, head, robust, twice, many, options, member = out['records']
-    assert missing['error']['type'] == 'SelectionError' and 'ValueError' in missing['error']['mro']
+    assert missing['error']['type'] == 'PluginSelectionError' and 'ValueError' in missing['error']['mro']
     assert '原因 missing' in missing['error']['message'] and 'metrics:s8.spread' in missing['error']['message']
     for record in (head, robust):
         assert record['error']['type'] == 'ValueError'

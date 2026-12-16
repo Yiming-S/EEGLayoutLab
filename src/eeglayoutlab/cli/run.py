@@ -18,6 +18,7 @@ the comparisons with the Node CLI put 0.x's ``/1`` back.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from dataclasses import dataclass, replace
 import importlib.util
 import math
@@ -56,6 +57,7 @@ __all__ = [
 STUDY_SCHEMA = 'eeglayoutlab-cli-study/2'
 # The worker of recorded EEG (covariance summaries and data-prior fits); only the command line starts it.
 EEG_DATA_WORKER_SCRIPT = launch.worker('eeg_data')
+SUMMARY_SCHEMA = 'eeg-covariance-summary/1'  # what ``prior`` reads; the fit checks the rest
 MAX_CLI_OUTPUT_BYTES = 8 * 1024 * 1024
 
 _NOISE_PRESETS: dict[str, Optional[dict[str, Any]]] = {
@@ -74,6 +76,40 @@ class CliEnvironment:
     inputs: InputIntegrity
     # Plan 0005 slice 15: the native interpreter, which runs a search on another head.
     native_python: Optional[str] = None
+
+
+class WorkerFailed(RuntimeError):
+    """A worker that failed: its message, and ``reason``, the code of its error line when that says why the request
+    was refused (``refusal_reason``), else ``None`` (plan 0007, S10)."""
+
+    def __init__(self, message: str, reason: Optional[str] = None):
+        super().__init__(message)
+        self.reason = reason
+
+
+# The reasons a job with a plugin fails, as ``design_evaluation``'s error line carries them: the keys of
+# ``adapters.extensions.running.REASONS``, a module the workers run, which the task system does not import
+# (``tests/test_worker_closure.py``); ``tests/cli/test_exit_rule.py`` holds the two equal.
+PLUGIN_RUN_REASONS = ('not_enabled', 'changed', 'origin', 'load', 'invalid_options', 'plugin_failed',
+                      'invalid_covariance', 'calibration', 'invalid_describe', 'invalid_outputs')
+
+
+def refusal_reason(code: Any) -> Optional[str]:
+    """The ``code`` of a worker's error line when it says why the request was refused: a plugin's reason
+    (``PLUGIN_RUN_REASONS``) or a head search's refusal (``jobs.head_search.REFUSAL_CODES``); else ``None``, also for
+    the radius workers' ``invalid_request`` and ``compute_error``, which only say where a search stopped."""
+    return code if isinstance(code, str) and (code in PLUGIN_RUN_REASONS or code in REFUSAL_CODES) else None
+
+
+def error_record(raw: Any, error: BaseException) -> dict[str, Any]:
+    """``<name>.error.json``: the request as it was given, the service's message (``error``) and, when the refusal has
+    one, its ``reason`` (plan 0007, S10): a plugin's (``SelectionError``, ``PluginRunError``), a capacity refusal's,
+    a worker's (``WorkerFailed``)."""
+    record: dict[str, Any] = {'schema': science.RUN_SCHEMA, 'request': raw, 'error': _error_text(error)}
+    reason = getattr(error, 'reason', None)
+    if isinstance(reason, str) and reason:
+        record['reason'] = reason
+    return record
 
 
 def _error_text(error: BaseException) -> str:
@@ -107,6 +143,7 @@ async def _run_worker_async(
 ) -> Any:
     terminal: list[Any] = [None]
     failure: list[Optional[str]] = [None]
+    reason: list[Optional[str]] = [None]  # the refusal's code of the last error line (plan 0007, S10)
     errored = [False]
     stopped: list[Optional[str]] = [None]
     last_progress = [-1]
@@ -140,6 +177,7 @@ async def _run_worker_async(
             # Plan 0005 slice 15: a head search's refusal line has numbers, not a message.
             refused = refusal(event) if refusal is not None else None
             message, code = event.get('message', UNDEFINED), event.get('code', UNDEFINED)
+            reason[0] = refusal_reason(code)
             if refused is not None:
                 failure[0] = refused
             elif message is not UNDEFINED and message is not None:
@@ -193,7 +231,7 @@ async def _run_worker_async(
             if outcome.code != 0 and not errored[0] else None
         if death:
             text += f' (plugin{"s" if len(death[0]) > 1 else ""} {", ".join(death[0])}; {death[1]})'
-        raise RuntimeError(text)
+        raise WorkerFailed(text, reason[0])
     return terminal[0]
 
 
@@ -409,8 +447,9 @@ def _normalized(body: Any) -> dict[str, Any]:
     plugins than ``PLUGIN_METRICS_LIMIT`` (``PLUGIN_METRICS_COUNT``, plan 0006 slice 8), is refused as a selection is,
     ``SelectionError`` with ``bounds`` and the member as its detail (``extension_metrics`` for the number of metrics),
     naming the first plugin it selects in key order, so the command line exits with status 2 before anything is
-    written (the review of slice 7, N). The service and the Python interface answer the same request with their own
-    message, as a request they cannot read."""
+    written (the review of slice 7, N) when it is the first request of the run; a later request fails with it, its
+    ``reason`` in its error file (plan 0007, S4 and S10). The service and the Python interface answer the same request
+    with their own message, as a request they cannot read."""
     try:
         return normalize_design_request(body)
     except DesignResultError as error:
@@ -549,10 +588,13 @@ def run_study(env: CliEnvironment, raw_input: Any) -> dict[str, Any]:
             label = f'seed {seed_s}, {rad_s} mm'
         sys.stderr.write(f'case {index + 1}/{total} ({label})\n')
         sys.stderr.flush()
-        context = design_context(env.root, env.python, env.inputs, request)
-        identity_sha256 = jsjson.sha256_hex(context.identity)
-        if not heads and cases and identity_sha256 != cases[0]['identity_sha256']:
-            raise RuntimeError('scientific identity changed between cases')
+        # Before the first case runs, what is raised refuses the study (exit status 2); once one ran, it is a failure
+        # of the study (exit status 1, plan 0007, S4).
+        with science.working() if cases else contextlib.nullcontext():
+            context = design_context(env.root, env.python, env.inputs, request)
+            identity_sha256 = jsjson.sha256_hex(context.identity)
+            if not heads and cases and identity_sha256 != cases[0]['identity_sha256']:
+                raise RuntimeError('scientific identity changed between cases')
         try:
             result = run_worker_sync(
                 env, design_jobs.WORKER_SCRIPT, request, threads=1, timeout_ms=600000, label=label
@@ -588,19 +630,20 @@ def run_study(env: CliEnvironment, raw_input: Any) -> dict[str, Any]:
                 'error': _error_text(error),
                 'summary': None,
             })
-    metadata = {k: v for k, v in normalized.items() if k != 'requests'}
-    study_identity_sha = (
-        jsjson.sha256_hex([entry['identity_sha256'] for entry in cases])
-        if heads
-        else cases[0]['identity_sha256']
-    )
-    study_record = {
-        'schema': STUDY_SCHEMA,
-        **metadata,
-        'identity_sha256': study_identity_sha,
-        'cases': cases,
-        'aggregation': aggregate_study(normalized['protocol'], cases),
-    }
+    with science.working():
+        metadata = {k: v for k, v in normalized.items() if k != 'requests'}
+        study_identity_sha = (
+            jsjson.sha256_hex([entry['identity_sha256'] for entry in cases])
+            if heads
+            else cases[0]['identity_sha256']
+        )
+        study_record = {
+            'schema': STUDY_SCHEMA,
+            **metadata,
+            'identity_sha256': study_identity_sha,
+            'cases': cases,
+            'aggregation': aggregate_study(normalized['protocol'], cases),
+        }
     return {'runs': runs, 'study': study_record}
 
 
@@ -620,42 +663,47 @@ def execute(
         from ..schemas.options import DATA_PRIOR_REGIONS, data_prior_from_file
         from .science import summary_files
 
-        env = build_environment('prior', options)
         inputs = summary_files(files)
         if not inputs:
             raise ValueError('no covariance summaries found')
+        for path in inputs:  # refused before the fit (exit 2): a file that is no summary; what the fit refuses is 1
+            summary = science.read_json(path)
+            if not isinstance(summary, dict) or summary.get('schema') != SUMMARY_SCHEMA:
+                raise ValueError(f'{path} is not a covariance summary ({SUMMARY_SCHEMA})')
+        env = build_environment('prior', options)
         sys.stderr.write(f'scientific root {env.root}\npython {env.python}\n{len(inputs)} summaries\n')
         sys.stderr.flush()
-        prior_res = run_worker_sync(
-            env, EEG_DATA_WORKER_SCRIPT, {'action': 'prior', 'files': inputs},
-            threads=4, timeout_ms=3600000, label='prior',
-        )
-        data_prior_from_file(prior_res)
-        write_json(options['out'], prior_res)
-        req = prior_res['request']
-        held = prior_res['fit'].get('held_out')
-        lines = [
-            f"{region}\t{jsjson.number_to_string(float(req['region_gain'][k]))}"
-            for k, region in enumerate(DATA_PRIOR_REGIONS)
-        ]
-        noise_str = (
-            f"rho {jsjson.number_to_string(float(req['rho']))}, L {jsjson.number_to_string(float(req['length_mm']))} mm"
-            if js_truthy(req.get('rho'))
-            else 'independent'
-        )
-        lines.append(f'noise\t{noise_str}')
-        if js_truthy(held):
-            lines.append(
-                f"held-out\t{jsjson.number_to_string(float(held['prior_better_count']))}/"
-                f"{jsjson.number_to_string(float(held['summaries']))} better than the area prior, "
-                f"shrinkage {jsjson.number_to_string(float(held['selected_shrinkage']))}"
+        with science.working():  # the fit, and the prior it writes: a failure is exit status 1 (plan 0007, S4)
+            prior_res = run_worker_sync(
+                env, EEG_DATA_WORKER_SCRIPT, {'action': 'prior', 'files': inputs},
+                threads=4, timeout_ms=3600000, label='prior',
             )
-        else:
-            lines.append('held-out\tnot run (fewer than 3 summaries)')
-        sys.stdout.write('\n'.join(lines) + '\n')
-        sys.stdout.flush()
-        sys.stderr.write(f"wrote {options['out']} ({len(prior_res['channels'])} channels, id {prior_res['id']})\n")
-        sys.stderr.flush()
+            data_prior_from_file(prior_res)
+            write_json(options['out'], prior_res)
+            req = prior_res['request']
+            held = prior_res['fit'].get('held_out')
+            lines = [
+                f"{region}\t{jsjson.number_to_string(float(req['region_gain'][k]))}"
+                for k, region in enumerate(DATA_PRIOR_REGIONS)
+            ]
+            noise_str = (
+                f"rho {jsjson.number_to_string(float(req['rho']))}, L {jsjson.number_to_string(float(req['length_mm']))} mm"
+                if js_truthy(req.get('rho'))
+                else 'independent'
+            )
+            lines.append(f'noise\t{noise_str}')
+            if js_truthy(held):
+                lines.append(
+                    f"held-out\t{jsjson.number_to_string(float(held['prior_better_count']))}/"
+                    f"{jsjson.number_to_string(float(held['summaries']))} better than the area prior, "
+                    f"shrinkage {jsjson.number_to_string(float(held['selected_shrinkage']))}"
+                )
+            else:
+                lines.append('held-out\tnot run (fewer than 3 summaries)')
+            sys.stdout.write('\n'.join(lines) + '\n')
+            sys.stdout.flush()
+            sys.stderr.write(f"wrote {options['out']} ({len(prior_res['channels'])} channels, id {prior_res['id']})\n")
+            sys.stderr.flush()
         return 0
 
     if command == 'eeg-summary':
@@ -720,11 +768,12 @@ def execute(
     if command == 'study':
         outcome = run_study(env, read_json(files[0]))
         record = outcome['study']
-        for item in outcome['runs']:
-            idx_str = str(item['index'] + 1).zfill(2)
-            write_json(nodepath.join(out_dir, 'cases', f'{idx_str}.result.json'), item['run'])
-        study_path = nodepath.join(out_dir, 'study.json')
-        write_json(study_path, record)
+        with science.working():  # the cases ran: what fails now is no refusal (plan 0007, S4)
+            for item in outcome['runs']:
+                idx_str = str(item['index'] + 1).zfill(2)
+                write_json(nodepath.join(out_dir, 'cases', f'{idx_str}.result.json'), item['run'])
+            study_path = nodepath.join(out_dir, 'study.json')
+            write_json(study_path, record)
         completed = record['aggregation']['completed_cases']
         sys.stderr.write(f"wrote {study_path}: {completed}/{len(record['cases'])} cases completed\n")
         sys.stderr.flush()
@@ -739,7 +788,6 @@ def execute(
         raw_jobs = [(stem(path), read_json(path)) for path in files]
     jobs = [(name, with_data_prior(raw, prior)) for name, raw in raw_jobs]
     time_limit = search_time_limit(options) if command == 'search' else UNDEFINED
-    from ..jobs.extensions import SelectionError  # here: the catalog of plugins is read for a plugin request only
     failed = 0
     for name, raw in jobs:
         sys.stderr.write(f'{name}\n')
@@ -752,17 +800,14 @@ def execute(
             if command == 'search' and deadline_flagged(run_record.get('result')):
                 sys.stderr.write(deadline_warning(run_record['result']))
             sys.stderr.flush()
-        except SelectionError:
-            raise  # a plugin that cannot be used is refused before its worker runs: exit 2 (plan 0006, slice 7)
         except Exception as error:  # noqa: BLE001 - batch item failure writes <name>.error.json and exits 1
+            # Every request of a batch is the command's work: one the service's checks refuse, a plugin that cannot
+            # be used among them, is that request's failure, whatever its place (plan 0007, S4; 0.5 exited 2).
             failed += 1
-            err_msg = _error_text(error)
-            write_json(nodepath.join(out_dir, f'{name}.error.json'), {
-                'schema': science.RUN_SCHEMA,
-                'request': raw,
-                'error': err_msg,
-            })
+            record = error_record(raw, error)
+            with science.working():
+                write_json(nodepath.join(out_dir, f'{name}.error.json'), record)
             from .english import english  # the file keeps the service's text; the terminal reads English
-            sys.stderr.write(f'  failed: {english(err_msg)}\n')
+            sys.stderr.write(f"  failed: {english(record['error'])}\n")
             sys.stderr.flush()
     return 1 if failed else 0

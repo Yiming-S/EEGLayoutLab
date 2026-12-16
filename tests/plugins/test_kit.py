@@ -206,7 +206,7 @@ class NarrowMetric(Metric):
 def test_well_behaved_plugins_pass_every_rule_of_their_kind():
     for plugin, group in ((Noise, 'noise_models'), (Metric, 'metrics'), (Table, 'coordinate_formats'),
                           (HeadTable, 'coordinate_formats'), (NarrowMetric, 'metrics')):
-        testing.check_declaration(plugin, group, 'kit.plugin')
+        testing.check_declaration(plugin, group, name='kit.plugin')
     testing.check_noise_model(Noise)
     testing.check_metric(Metric)
     testing.check_metric(NarrowMetric)  # the layouts of fewer than 16 electrodes are left out
@@ -249,7 +249,7 @@ def test_the_kit_fails_a_declaration_that_breaks_one_rule(rule):
         message = _fails_only('declaration', lambda: testing.check_noise_model(plugin))
     else:
         with pytest.raises(AssertionError) as raised:
-            testing.check_declaration(plugin, 'noise_models', 'kit.plugin')
+            testing.check_declaration(plugin, 'noise_models', name='kit.plugin')
         message = str(raised.value)
         assert message.startswith(f'{plugin.__qualname__}: declaration: '), message
     assert words in message, message
@@ -577,7 +577,7 @@ def test_the_kit_takes_what_a_plugin_raises_as_its_failure():
     assert 'raised SystemExit: 0, which is no Exception' in message, message
     with pytest.raises(AssertionError, match='declaration: constructed with its defaults') as raised:
         testing.check_declaration(_variant(Noise, 'ExitsBuilt', __init__=lambda self, options: sys.exit(3)),
-                                  'noise_models', 'kit.plugin')
+                                  'noise_models', name='kit.plugin')
     assert 'raised SystemExit: 3' in str(raised.value)
 
 
@@ -728,7 +728,7 @@ def test_the_kit_reads_a_large_double_default_as_the_host_does():
     plugin = _variant(LargeDefault, 'LargeDefault', seeds=[])
     declaration = options.declare(plugin, 'metrics', 'kit.plugin')
     assert declaration.defaults.text == '{"x":1000000000000000100}'
-    testing.check_declaration(plugin, 'metrics', 'kit.plugin')
+    testing.check_declaration(plugin, 'metrics', name='kit.plugin')
     testing.check_metric(plugin, name='kit.plugin')
     typed = running.typed_options(json.loads(declaration.text), {'x': 1000000000000000128.0})
     assert set(plugin.seeds) == {running.metric_seed(42, 'kit.plugin', typed)}, plugin.seeds

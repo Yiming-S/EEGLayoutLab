@@ -128,6 +128,22 @@ def test_examples_run_matches_expected_handles_skip_missing_heads_drift_and_upda
         'random_removed_2_median', 'single_removal_minimum']
 
 
+def test_a_step_that_fails_once_the_examples_began_exits_1(tmp_path: Path, capsys, monkeypatch) -> None:
+    """Plan 0007, S4: a step that fails is a failure once the examples began (exit 1, as a score that differs or an
+    example that did not run), not a refusal (exit 2, which Node's ``run-examples.mjs`` gave it)."""
+    fake_py = _make_fake_python(tmp_path)
+    root = _examples_root(tmp_path / 'root', with_heads=False)
+    monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'error_event')
+    code, out, err = run_python_cli_inproc(
+        ['examples', 'run', '--root', str(root), '--out-dir', str(tmp_path / 'out'), '--skip-cross-head',
+         '--python', str(fake_py)],
+        capsys,
+    )
+    assert code == 1, err
+    assert err.endswith('error: command failed: evaluate\n')
+    assert '$ eeglayoutlab evaluate' in out
+
+
 def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_update(tmp_path: Path) -> None:
     """The installed form (phase 4, slice 13, step 4: no scientific root) reads the examples among the package's
     resources and the data in the store, writes to ``./eeglayoutlab-examples``, refuses an output directory in P and

@@ -804,7 +804,7 @@ def test_a_served_workspace_is_refused(tmp_path):
         with pytest.raises(WorkspaceInUse):
             import_legacy(str(workspace), str(queue))
         assert not (workspace / 'projects').exists()
-        assert cli.main(['workspace', 'import-legacy', str(workspace), '--queue-directory', str(queue)]) == 1
+        assert cli.main(['workspace', 'import-legacy', str(workspace), '--queue-directory', str(queue)]) == 2
     finally:
         served.close()
 

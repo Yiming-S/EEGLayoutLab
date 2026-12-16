@@ -6,9 +6,9 @@
 
 ## 哪些是公开的
 
-- **Python API：** `eeglayoutlab.api` 的 `__all__` 中的名字、它们的参数和抛出的异常（[Python API](python-api.md)）。
-- **插件 API：** `eeglayoutlab.plugins` 和 `eeglayoutlab.plugins.testing`（各自 `__all__` 中的名字）；`python -m eeglayoutlab.plugins.testing` 及其答复 `eeglayoutlab-plugin-kit/1`；入口点组 `eeglayoutlab.noise_models`、`eeglayoutlab.metrics` 和 `eeglayoutlab.coordinate_formats`；插件声明的语法及其 reason 码（[插件](plugins.md)）。
-- **命令行：** 各命令及其参数、选项、退出码、写出的文件，`eeglayoutlab doctor --json` 和 `eeglayoutlab --version`（[命令行](command-line.md)）。
+- **Python API：** `eeglayoutlab.api` 的 `__all__` 中的名字、它们的参数和抛出的异常，以及 `eeglayoutlab.api.__version__`。其中的拒绝类以名字、公开的基类和调用方读取的属性（`reason`、`key`、`detail`、`package`、`geometry`、`event`）为公开内容，所在模块和构造函数不属于公开内容（[Python API](python-api.md)）。
+- **插件 API：** `eeglayoutlab.plugins` 和 `eeglayoutlab.plugins.testing`（各自 `__all__` 中的名字，包括检查工具的 `FINDING_CODES` 和 `CHECKS`）；`python -m eeglayoutlab.plugins.testing` 及其答复 `eeglayoutlab-plugin-kit/1`；入口点组 `eeglayoutlab.noise_models`、`eeglayoutlab.metrics` 和 `eeglayoutlab.coordinate_formats`；插件声明的语法及其 reason 码（[插件](plugins.md)）。
+- **命令行：** 各命令及其参数、选项（须写全名，缩写会被拒绝）、退出码、写出的文件，`eeglayoutlab doctor --json` 和 `eeglayoutlab --version`（[命令行](command-line.md)）。每个命令完成时退出 0，开始工作后失败时退出 1，开始之前拒绝时退出 2。
 - **reason 码：** 拒绝的 `reason`，无论它出现在异常类型、结果文件还是答复里。
 - **环境变量：**
 
@@ -43,6 +43,7 @@
 - **数据目录和工作区的内部布局。** 请通过命令、应用和 Python API 读取和修改。
 - **其他环境变量，** 例如托管版、网页端构建和测试所用的变量。
 - **`python -m eeglayoutlab.workers.*`，** 即服务和命令行启动的计算进程。
+- **维护者工具：** `eeglayoutlab data build` 及其写出的格式（`eeglayoutlab-data-catalog/1`），以及 `eeglayoutlab examples run --update-expected`。它们只为维护者写了说明，任何版本都可能改变。
 - **给人看的文字：** 消息、进度、帮助和报告的措辞与语言，例如 `eeglayoutlab plugins check` 输出的各行（Q6）。程序应依赖的是类型、`reason` 码、退出码和格式名。
 - **应用各页面的地址。** 旧地址在整个 1.x 期间都会重定向（0004 第 9 节）。
 
@@ -54,6 +55,13 @@
 - **次版本** 可以新增：函数、带默认值的参数、命令、选项、reason 码、格式或某个格式的新版本。它也可以改动非公开的部分，以及下文所说的 key 和数值。
 - **主版本** 可以删除或改动公开的部分。
 - **弃用。** 要删除的公开名字、选项或格式，先在某个次版本中弃用：给出 `DeprecationWarning`（命令行上为一条提示），并写进更新日志。直到下一个主版本才真正删除。
+
+**已有内容上可以增加什么。** 在整个 1.x 中：
+
+- 本软件写出的格式（结果、记录、报告、回答）可以增加成员，而不改变其 schema 的版本号。读取它的程序应忽略不认识的成员。
+- 本软件读取的格式仍然拒绝不认识的成员。次版本可以给输入增加可选成员；较早的版本会拒绝含有该成员的输入。
+- 插件协议不会增加必需的方法或属性：新能力是一个新协议，插件可以实现，也可以不实现。`eeglayoutlab.plugins` 的值类只增加带默认值的字段。`EvaluatedLayout.SCORES` 保持不变；新的评分会放在另一个可选成员中。
+- 插件的 `capabilities: {}` 始终表示 1.0 的范围（在 Ernie 上评估 8 到 64 个电极）：某个 1.x 版本向插件开放更多操作或头模型时，只有在 `capabilities` 中写明它们的插件才会在那里使用（[插件](plugins.md)）。
 
 插件接口有自己的版本号 `eeglayoutlab.plugins.API_VERSION`，规则相同；插件用 `api` 声明它接受的版本范围。
 
@@ -80,3 +88,5 @@
 - 联合搜索的拒绝只显示其代码，不会指出涉及的是哪个头模。
 - 重新构建已发布的头模时，每个阶段都会重新计算，不会复用已发布构建中的阶段。构建器记录旧代码的列表（`SAME_STAGE_CODE`）位于构建器自身的闭包内，本版本不改动它。
 - 命令行借助网页端的翻译目录以英文显示服务的拒绝消息；目录中没有的文本按服务原文显示，即中文；计算过程中的进度信息也是中文。
+- `channels`、`pareto` 和 `design` 在同一步里检查输入并计算：其中由 Python 作为 `ValueError` 抛出的数值失败（NumPy 的 `LinAlgError`）与拒绝一样退出 2，而不是 1。
+- Python API 的四个拒绝类（`PluginRunError`、`FormatRunError`、`MappedLayoutRefusal`、`HeadSearchRefusal`）无法经 pickle 往返：它们所在的模块属于计算进程的闭包，本版本不改动这些模块。

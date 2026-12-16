@@ -133,15 +133,15 @@ def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -
     design_file, out = root / 'design.json', root / 'out'
     design_file.write_text(json.dumps(raw['design']), encoding='utf-8')
     capsys.readouterr()
-    assert science.run_science(['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]) == 2
+    assert science.run_science(['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]) == 1
     err = capsys.readouterr().err
     # Printed in English (plan 0007, slice 4): the detail is the service's, as the app shows it in English.
     match = re.search(r'reason (\w+)(?:, (.*?))?, interpreter evaluation', err)
-    assert match and not out.exists(), err
+    assert match and sorted(path.name for path in out.iterdir()) == ['request.error.json'], err  # plan 0007, S4
     assert (match[2] or '') == english(refused.value.detail or ''), (match[2], refused.value.detail)
     found.append((match[1], refused.value.detail))
     (answer,) = ns.api(interpreter, [ns.api_keywords(raw)])
-    assert answer['error'] == 'SelectionError', answer
+    assert answer['error'] == 'PluginSelectionError', answer
     found.append((answer['reason'], answer['detail']))
     return found
 
@@ -171,4 +171,4 @@ def test_the_python_interface_refuses_what_the_check_of_options_refuses(plugin_p
     answers = ns.api(plugin_python, calls)
     expected = [*values.values(), 'not_finite']
     assert [(answer.get('error'), answer.get('reason'), answer.get('detail')) for answer in answers] == [
-        ('SelectionError', 'options', f'{code} scale') for code in expected]
+        ('PluginSelectionError', 'options', f'{code} scale') for code in expected]

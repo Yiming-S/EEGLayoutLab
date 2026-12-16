@@ -153,16 +153,18 @@ def test_a_request_with_a_plugin_that_cannot_be_used_is_refused_before_anything_
         ns.service(interpreter, raw)
     assert refused.value.reason == reason and refused.value.key == f'{group}:{plugin_id}'
     assert public_failure(refused.value) == (400, str(refused.value))
-    # The command line: exit status 2, before its worker, nothing written.
+    # The command line: before its worker, the request fails (plan 0007, S4): exit status 1, its error file.
     monkeypatch.setattr(cli_run, 'build_environment', lambda command, options_: ns.cli_environment(interpreter))
     design_file, out = tmp_path / 'design.json', tmp_path / 'out'
     design_file.write_text(json.dumps(raw['design']), encoding='utf-8')
     argv = ['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]
-    assert science.run_science(argv) == 2
-    assert f'reason {reason}' in capsys.readouterr().err and not out.exists()
+    assert science.run_science(argv) == 1
+    assert f'reason {reason}' in capsys.readouterr().err
+    assert sorted(path.name for path in out.iterdir()) == ['request.error.json']
+    assert jsjson.parse((out / 'request.error.json').read_text(encoding='utf-8'))['reason'] == reason
     # The Python interface: a ValueError before anything is computed.
     (answer,) = ns.api(interpreter, [ns.api_keywords(raw)])
-    assert (answer['error'], answer['reason']) == ('SelectionError', reason)
+    assert (answer['error'], answer['reason']) == ('PluginSelectionError', reason)
 
 
 def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -> list:
@@ -179,15 +181,15 @@ def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -
     design_file.write_text(json.dumps(raw['design']), encoding='utf-8')
     capsys.readouterr()
     argv = ['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]
-    assert science.run_science(argv) == 2
+    assert science.run_science(argv) == 1  # the request's failure (plan 0007, S4)
     err = capsys.readouterr().err
     # Printed in English (plan 0007, slice 4): the detail is the service's, as the app shows it in English.
     match = re.search(r'reason (\w+)(?:, (.*?))?, interpreter evaluation', err)
-    assert match and not out.exists(), err
+    assert match and sorted(path.name for path in out.iterdir()) == ['request.error.json'], err
     assert (match[2] or '') == english(refused.value.detail or ''), (match[2], refused.value.detail)
     found.append((match[1], refused.value.detail))
     (answer,) = ns.api(interpreter, [ns.api_keywords(raw)])
-    assert answer['error'] == 'SelectionError', answer
+    assert answer['error'] == 'PluginSelectionError', answer
     found.append((answer['reason'], answer['detail']))
     return found
 

@@ -223,8 +223,9 @@ __all__ = ['GROUPS', 'BUILTIN_BOUNDS', 'NOISE', 'SCORES', 'FORMATS', 'BUILTINS',
            'ExtensionsError', 'interpreters', 'executable_path', 'normalized_name', 'enabled_path', 'catalog_path',
            'enablement_state', 'read_enabled', 'catalog', 'environment_catalog',
            'enable', 'disable', 'check', 'shown', 'public', 'route_document', 'disagreements', 'SELECTION_REASONS',
-           'PAYLOAD_SCHEMA', 'SelectionError', 'Selection', 'Selected', 'select', 'checked_selection', 'worker_death',
-           'refuse_unready', 'in_process_entry', 'kept_catalog', 'kept_selection', 'interface_skew']
+           'PAYLOAD_SCHEMA', 'PluginSelectionError', 'SelectionError', 'Selection', 'Selected', 'select',
+           'checked_selection', 'worker_death', 'refuse_unready', 'in_process_entry', 'kept_catalog', 'kept_selection',
+           'interface_skew']
 
 GROUPS = ('noise_models', 'metrics', 'coordinate_formats')
 _ELECTRODES = {'minimum': 8, 'maximum': 64}
@@ -1551,14 +1552,22 @@ _SELECTION_TEXTS = {
 PAYLOAD_SCHEMA = 'eeglayoutlab-worker-extensions/1'
 
 
-class SelectionError(ExtensionsError):
+class PluginSelectionError(ExtensionsError):
     """A plugin a request selects that cannot be used: ``reason`` (``SELECTION_REASONS``), the plugin's ``key``
-    (``<group>:<name>``), the interpreter's ``role`` and a ``detail``; the message is public (no path)."""
+    (``<group>:<name>``), the interpreter's ``role`` and a ``detail``; the message is public (no path). Public as
+    ``eeglayoutlab.api.PluginSelectionError`` (plan 0007, S3); ``SelectionError`` is its internal alias."""
 
     def __init__(self, reason: str, key: str, role: str, detail: str = ''):
         self.key, self.role, self.detail = key, role, detail
         given = f'，{shown(detail)}' if detail else ''
         super().__init__(reason, f'{_SELECTION_TEXTS[reason]}（插件 {shown(key)}，原因 {reason}{given}，解释器 {role}）')
+
+    def __reduce__(self) -> tuple:
+        # Its args hold the message only: a pickle (a refusal in a worker process) needs the constructor's.
+        return type(self), (self.reason, self.key, self.role, self.detail), self.__dict__
+
+
+SelectionError = PluginSelectionError
 
 
 @dataclasses.dataclass(frozen=True)

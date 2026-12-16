@@ -86,6 +86,15 @@ def _changed_class_constant(monkeypatch):
     monkeypatch.setattr(plugins.HeadPoints, 'UNITS', ('mm', 'm'))
 
 
+def _dropped_refusal_attribute(monkeypatch):
+    monkeypatch.setitem(SURFACE.REFUSAL_ATTRIBUTES, 'PluginRunError', ('reason', 'key'))
+
+
+def _dropped_kit_check(monkeypatch):
+    from eeglayoutlab.plugins import testing
+    monkeypatch.setattr(testing, 'CHECKS', testing.CHECKS[:-1])
+
+
 def _new_format_version(monkeypatch):
     texts = list(SURFACE._source_texts())
     monkeypatch.setattr(SURFACE, '_source_texts', lambda: [*texts, "SCHEMA = 'eeg-data-prior/2'\n"])
@@ -93,7 +102,7 @@ def _new_format_version(monkeypatch):
 
 @pytest.mark.parametrize('mutation', [_renamed_keyword, _added_option, _changed_exit_code, _dropped_reason_code,
                                       _narrower_declaration, _failure_moved_to_2, _changed_class_constant,
-                                      _new_format_version])
+                                      _dropped_refusal_attribute, _dropped_kit_check, _new_format_version])
 def test_a_change_of_the_surface_fails_the_check(monkeypatch, mutation):
     mutation(monkeypatch)
     status, err = _check()
@@ -146,6 +155,31 @@ def test_the_lock_leaves_out_annotations_and_what_python_adds_to_every_class():
     assert 'Optional[' not in text and 'ArrayLike' not in text
 
 
+def test_every_refusal_class_of_the_api_is_locked_by_the_attributes_it_has():
+    """The refusal classes of ``eeglayoutlab.api`` (plan 0007, S3) are locked by hand, by the attributes a caller
+    reads: the table names every exception class of ``__all__``, and an instance of each has every attribute named."""
+    import eeglayoutlab.api as api
+
+    classes = {name for name in api.__all__
+               if isinstance(getattr(api, name), type) and issubclass(getattr(api, name), BaseException)}
+    assert classes == set(SURFACE.REFUSAL_ATTRIBUTES)
+    instances = {
+        'MissingDataPackage': api.MissingDataPackage('base', 'm'), 'NeedsFEM': api.NeedsFEM('scalp-node-table', 'm'),
+        'PluginSelectionError': api.PluginSelectionError('disabled', 'metrics:a.b', 'api'),
+        'PluginRunError': api.PluginRunError('plugin_failed', 'metrics:a.b'),
+        'FormatPluginError': api.FormatPluginError('not_a_reader', 'coordinate_formats:a.b'),
+        'FormatRunError': api.FormatRunError('plugin_failed', 'coordinate_formats:a.b'),
+        'MappedLayoutRefusal': api.MappedLayoutRefusal('m', 'head', __import__('numpy').zeros((1, 3))),
+        'HeadSearchRefusal': api.HeadSearchRefusal({'code': 'x'}),
+        'CapacityRefusal': api.CapacityRefusal('total_capacity', 'm'),
+    }
+    for name, attributes in SURFACE.REFUSAL_ATTRIBUTES.items():
+        assert all(hasattr(instances[name], attribute) for attribute in attributes), name
+    # __version__, outside __all__, is locked by hand as a string.
+    assert isinstance(api.__version__, str) and SURFACE.HAND['eeglayoutlab.api']['__version__']['type'] == 'str'
+    assert 'object' not in str(SURFACE.surface()['python']['eeglayoutlab.api']['CapacityRefusal'])
+
+
 def test_every_public_environment_variable_and_format_is_named_in_the_source():
     texts = '\n'.join(SURFACE._source_texts())
     for name, _english, _chinese in SURFACE.ENVIRONMENT:
@@ -174,6 +208,11 @@ def _node_queue(tmp: Path) -> None:
                                           encoding='utf-8')
 
 
+def _no_summary(tmp: Path) -> None:
+    """A JSON file that is no covariance summary: ``prior`` refuses it before the fit."""
+    (tmp / 'bad.json').write_text('{}', encoding='utf-8')
+
+
 def _unreadable_store(tmp: Path) -> None:
     (tmp / 'd' / 'packages').mkdir(parents=True)
     (tmp / 'd' / 'packages').chmod(0)
@@ -199,11 +238,11 @@ EXIT_CASES: dict[str, dict[str, Case]] = {
     'version': {'0': ['--version']},
     'help': {'0': ['help']},
     'serve': {'0': _WORKSPACE + 'test_a_second_serve_opens_or_prints_the_running_instance',
-              '1': _WORKSPACE + 'test_a_locked_workspace_without_a_runtime_file_is_explained',
+              '1': _WORKSPACE + 'test_serve_refuses_a_runtime_file_that_stays_open',
               '2': ['serve', '{tmp}', '--port', '70000']},
     'workspace import-legacy': {
         '0': (_node_queue, ['workspace', 'import-legacy', '{tmp}/w', '--queue-directory', '{tmp}/q']),
-        '1': _LEGACY + 'test_a_served_workspace_is_refused',
+        '1': _LEGACY + 'test_a_record_the_node_host_changes_after_an_import_is_refused_by_the_next_run',
         '2': _LEGACY + 'test_the_command_needs_a_workspace_without_a_terminal'},
     'quickstart': {'0': _QUICK + 'test_quickstart_installs_composes_and_reuses_store_across_environments',
                    '1': ['quickstart', '{tmp}/w', '--root', '{tmp}', '--data-dir', '{tmp}/d', '--from', '{tmp}',
@@ -224,11 +263,9 @@ EXIT_CASES: dict[str, dict[str, Case]] = {
     'data compose': {'0': _DATA + 'test_compose_links_installed_files_into_a_root',
                      '1': _DATA + 'test_compose_writes_nothing_while_a_path_conflicts',
                      '2': ['data', 'compose', '--root', '{tmp}/missing']},
-    'data remove': {'0': _DATA + 'test_compose_links_installed_files_into_a_root', '1': ['data', 'remove', 'nothing'],
-                    '2': ['data', 'remove']},
-    'data build': {'0': _DATA + 'test_build_writes_the_catalog_and_the_size_report',
-                   '1': ['data', 'build', '--root', '{tmp}', '--out', '{tmp}/out'],
-                   '2': ['data', 'build', '--out']},
+    'data remove': {'0': _DATA + 'test_compose_links_installed_files_into_a_root',
+                    '1': _DATA + 'test_remove_and_install_cleanup_handle_unreadable_subdirs_and_refuse_symlinks',
+                    '2': ['data', 'remove', 'nothing']},
     'plugins': {'0': _PLUGINS + 'test_the_command_lists_enables_checks_and_disables',
                 '1': _PLUGINS + 'test_an_environment_that_cannot_be_probed_exits_1',
                 '2': ['plugins', '--root', '{tmp}/missing']},
@@ -270,10 +307,13 @@ EXIT_CASES: dict[str, dict[str, Case]] = {
               '1': _EVALUATE + 'test_study_byte_parity_across_noise_seeds_displacements_heads_and_partial_failure',
               '2': ['study', '{tmp}/a.json', '{tmp}/b.json', '--out-dir', '{tmp}/o']},
     'prior': {'0': _CHANNELS + 'test_eeg_summary_and_prior_commands_match_node_on_fake_worker_and_real_edf',
-              '2': ['prior', '{tmp}/a.json']},
+              '1': 'tests/cli/test_exit_rule.py::test_a_prior_whose_fit_fails_or_cannot_be_written_exits_1',
+              '2': (_no_summary, ['prior', '{tmp}/bad.json', '--out', '{tmp}/p.json'])},
     'channels': {'0': _CHANNELS + 'test_the_channels_command_writes_the_report_from_summary_files_and_directories',
+                 '1': 'tests/cli/test_exit_rule.py::test_what_was_computed_and_cannot_be_written_exits_1[channels]',
                  '2': ['channels', '{tmp}/a.json']},
     'pareto': {'0': _CHANNELS + 'test_the_pareto_command_ranks_the_electrode_count_and_merges_seed_runs',
+               '1': 'tests/cli/test_exit_rule.py::test_what_was_computed_and_cannot_be_written_exits_1[pareto]',
                '2': ['pareto', '{tmp}/a.json']},
 }
 

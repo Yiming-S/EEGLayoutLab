@@ -39,7 +39,7 @@ The module imports only the standard library and NumPy and sets nothing when it 
 - `api`: the range of interface versions it accepts, such as `'>=0.1.0,<0.2.0'`;
 - `label` and `description`: `{'en': ..., 'zh-CN': ...}`, English required (at most 80 and 500 UTF-16 units);
 - `option_schema`: its options (below);
-- `capabilities`: `{}`, or a narrowing of `actions` (`["evaluate"]`), `heads` (`["ernie"]`) and `electrodes` (`{"minimum", "maximum"}` within 8–64);
+- `capabilities`: `{}`, or a narrowing of `actions` (`["evaluate"]`), `heads` (`["ernie"]`) and `electrodes` (`{"minimum", "maximum"}` within 8–64). `{}` means these bounds of 1.0, not whatever a later host allows: if a 1.x version lets plugins into more actions or heads, a plugin is used there only when its `capabilities` name them. `"ernie"` is the head of the Python API's `head_id=None`, not `ernie_xh`;
 - a noise model's `calibration`, a metric's `outputs`, a format's `suffixes`.
 
 The host reads the distribution, its version and the entry point's target from the installed metadata; a plugin cannot state them. A module that reads files of its own lists them in `RESOURCES` and reads them through `importlib.resources`.
@@ -142,7 +142,7 @@ eeglayoutlab design cap.bvef cap_fiducials.bvef --reader example.bvef --out cap.
 eeglayoutlab export cap.json --writer example.bvef --writer-options '{"unit": "cm"}' --out-dir files/
 ```
 
-`--metric` may be repeated, up to 8 metrics. `--reader` does not go with `--unit`, nor `--writer` with `--format` or `--labels`. A plugin that cannot be used is refused before anything runs (exit 2); one that fails once it runs exits 1.
+`--metric` may be repeated, up to 8 metrics. `--reader` does not go with `--unit`, nor `--writer` with `--format` or `--labels`. A plugin that cannot be used fails its request before anything runs, and one that fails once it runs fails it too: the request's error file names the reason, and the command exits 1. A format plugin that cannot be used refuses `design` or `export` (exit 2).
 
 **The Python API.**
 
@@ -182,7 +182,7 @@ See the [Python API](python-api.md) for `reader` and `writer` and for what each 
 | A probe's load | 30 s an entry |
 | A format | 30 s in its worker; 1–16 input files of ≤ 64 KiB; 1–16 written files of ≤ 64 KiB; on HTTP, bodies of ≤ 1.5 MiB (read) and 1 MiB (export) |
 
-**Before anything runs** (HTTP 400 `invalid_request`, exit status 2, `ValueError` in the API; the message names the reason, the plugin and the interpreter's role, never a path): `plugins_off` (`serve --no-plugins`), `host_mismatch` (the service's `eeglayoutlab.plugins` is not the code tree's), `unavailable` (the interpreter cannot be probed), `missing`, `duplicate`, `disabled`, `refused`, `bounds` (an action, head, electrode count or condition outside where it may be used), `options`; for a format also `not_a_reader` and `not_a_writer`.
+**Before anything runs** (HTTP 400 `invalid_request`; on the command line, the request's failure with its error file, exit status 1; `PluginSelectionError`, a `ValueError`, in the API; the message names the reason, the plugin and the interpreter's role, never a path): `plugins_off` (`serve --no-plugins`), `host_mismatch` (the service's `eeglayoutlab.plugins` is not the code tree's), `unavailable` (the interpreter cannot be probed), `missing`, `duplicate`, `disabled`, `refused`, `bounds` (an action, head, electrode count or condition outside where it may be used), `options`; for a format also `not_a_reader` and `not_a_writer`.
 
 **While it runs** (the job fails and writes no record; exit status 1; `PluginRunError` in the API): `not_enabled`, `changed`, `origin`, `load`, `invalid_options`, `plugin_failed`, `invalid_covariance`, `calibration`, `invalid_describe`, `invalid_outputs`; for a format also `invalid_points`, `invalid_files`, `timeout` and `worker_failed`. For a format nothing is stored either way: on HTTP its read or export answers 400, the command line exits 1; the Python API runs it in your process, so `timeout` and `worker_failed`, which come from its worker, arise only in the command line and the service, and the API raises what [the Python API](python-api.md) lists. A plugin's own message and traceback go only to the job's local diagnostics, since they may hold paths.
 
@@ -190,10 +190,62 @@ See the [Python API](python-api.md) for `reader` and `writer` and for what each 
 
 `eeglayoutlab.plugins.testing` holds plain functions that raise `AssertionError` naming the rule that failed, for a plugin's own tests:
 
-- for a plugin class: `check_api_range`, `check_declaration`, `check_noise_model`, `check_metric` and `check_format` (the declaration; the values, with the host's own checks, on the layouts within the plugin's declared electrodes m–n: the standard64 layout when n is 64, and four random layouts of 8, 16, 37 and 64 electrodes, each size brought within the range, so that a plugin of 32 to 32 electrodes is computed on four random layouts of 32; a check computed on no layout fails; the same bytes when the calls are reversed or repeated; a format's file names, round trips and refusal of malformed input);
-- for an installed entry: `resolver_report`, `check_resolution`, `audit` (the calls under an audit hook), `check_fresh_processes` (the same bytes in fresh processes under three `PYTHONHASHSEED`s) and `check_distribution` (all of it, in a fresh process).
+- for a plugin class: `check_api_range`, `check_declaration`, `check_noise_model`, `check_metric` and `check_format` (the declaration; the values, with the host's own checks, on the layouts within the plugin's declared electrodes m–n: the standard64 layout when n is 64, and four random layouts of 8, 16, 37 and 64 electrodes, each size brought within the range, so that a plugin of 32 to 32 electrodes is computed on four random layouts of 32; a check computed on no layout fails; the same bytes when the calls are reversed or repeated; a format's file names, round trips and refusal of malformed input). Each takes the entry point's name by keyword only: `check_declaration(plugin, group, name='example.distance_noise')`, `check_metric(plugin, name=...)`;
+- for an installed entry: `resolver_report`, `check_resolution`, `audit` (the calls under an audit hook), `check_fresh_processes` (the same bytes in fresh processes under three `PYTHONHASHSEED`s) and `check_distribution` (all of it, in a fresh process);
+- `Finding`, what `audit` gives, and the tuples `FINDING_CODES` and `CHECKS`, the names it and the kit's answer use (below).
 
-`eeglayoutlab plugins check DISTRIBUTION` runs the whole kit on each enabled entry, prints one `kit <check>: ok` or `FAIL` line per check and `PASS` or `FAIL` for the entry, and exits 1 when one fails. A format that reads and does not write is checked on malformed input only, and its `PASS` line says so: its own tests give `check_format` valid files. The same kit runs as `python -m eeglayoutlab.plugins.testing DISTRIBUTION [GROUP NAME]`.
+**The audit.** `with audit(DISTRIBUTION, GROUP, NAME) as found:` runs its block under an audit hook and raises `AssertionError` at its end when the plugin did anything its identity does not name. `found` is then a list of `Finding`s, each a frozen value of `code` and `message` (what it was: a module or a file and whose it is, or an event and its arguments). `FINDING_CODES` are the codes:
+
+| Code | What the plugin did |
+| --- | --- |
+| `import` | Loaded a module of `eeglayoutlab` other than `eeglayoutlab.plugins`, a module of its own that its code does not import by a statement, or a module of a distribution its identity does not name |
+| `open` | Opened a file that is not one of its modules or declared resources, nor of the standard library or a distribution its identity names |
+| `process` | Started a process |
+| `network` | Made or used a socket |
+| `native` | Loaded a native library |
+| `environment` | Changed the environment |
+
+The audit is a diagnostic for plugins that cooperate, not enforcement: a plugin can hide from it, and a clock or the global random state leaves no event.
+
+**The kit's process.** `eeglayoutlab plugins check DISTRIBUTION` runs the whole kit on each enabled entry, prints one `kit <check>: ok` or `FAIL` line per check and `PASS` or `FAIL` for the entry, and exits 1 when one fails. A format that reads and does not write is checked on malformed input only, and its `PASS` line says so: its own tests give `check_format` valid files. The same kit runs as `python -m eeglayoutlab.plugins.testing [--answer-fd N] [--seconds S] DISTRIBUTION [GROUP NAME]`, which prints the same lines:
+
+- `--answer-fd N` also writes its answer (below), one JSON line, to the file descriptor `N`, which the process that starts it passes open.
+- `--seconds S`, a positive number, is the time the whole run may take. The kit keeps 30 s of it for its answer and gives each of its three fresh processes what is left, at most 300 s each; a fresh process not started for want of time fails `processes` and `hash_seed` with that reason, and an entry reached once the time is spent gets `processes` alone, failed. Without `--seconds`, each fresh process has 300 s and the run no limit of its own. `plugins check` gives each entry 1200 s.
+- Options are taken only as written: a prefix of one, such as `--sec`, is refused.
+- Exit status: 0 when every check of every entry passed, 1 when one failed or the kit stopped, 2 for a usage error or an entry that is not installed.
+
+**The answer**, `eeglayoutlab-plugin-kit/1`:
+
+```json
+{"schema": "eeglayoutlab-plugin-kit/1",
+ "entries": [{"group": "metrics", "name": "example.nearest_spacing", "distribution": "eeglayoutlab-example-nearest-spacing",
+              "version": "0.1.0",
+              "checks": [{"check": "resolver", "passed": true, "message": "its entry is formed, and no breach is found"},
+                         {"check": "load", "passed": true, "message": "..."}]}]}
+```
+
+- `schema`;
+- `entries`: one for each entry checked, by group (as in [the three groups](#the-three-groups)), then by name: its `group`, `name`, `distribution` and `version`, its `checks` in the order they ran, and, for a format that reads and does not write, a `note`, which its `PASS` line adds;
+- each check: `check`, its name; `passed`, `true` or `false`; `message`, what held or what failed, which may run over several lines;
+- `error`, only when the kit gave no verdict (an entry that is not installed, exit 2; the kit stopped, exit 1), with `entries` empty.
+
+`CHECKS` are the checks' names, in the order they run:
+
+| Check | What holds when it passes |
+| --- | --- |
+| `resolver` | The resolver forms the entry and finds no breach of the contract (`check_resolution`) |
+| `load` | The host loads it, with the worker's checks, as the Python API loads a plugin |
+| `declaration` | `check_declaration`, and the declaration reads the same after the plugin ran |
+| `values` | The host takes every value it gives on the kit's layouts, with each option set |
+| `calls` | The same bytes when the calls are reversed on a second instance and repeated on the first |
+| `names` | The host takes every file name a writer gives (formats only) |
+| `round_trip` | What a format writes reads back as written (formats only) |
+| `malformed` | A reader refuses malformed input (formats only) |
+| `audit` | Its calls, under `audit`, did nothing its identity does not name |
+| `processes` | The same bytes in fresh processes as in the kit's |
+| `hash_seed` | One declaration digest under `PYTHONHASHSEED` 0, 1 and 2 and in the kit's process |
+
+An entry lists the checks that ran: one that cannot run without an earlier one is left out, so a refused `resolver` or a failed `load` ends the entry's list. A declaration the host refuses as it loads the plugin ends it as a failed `declaration`, with no `load` before it. **A reader of the answer takes a check whose name it does not know as it takes the others**, by `passed` and `message`, and ignores members it does not know: a 1.x version may add checks and members ([Stability](stability.md)). `eeglayoutlab plugins check` reads it so.
 
 ## Examples
 

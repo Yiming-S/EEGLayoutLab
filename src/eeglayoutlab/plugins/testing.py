@@ -5,7 +5,7 @@ says what failed, so that a test runner reports a failure; it returns ``None`` w
 **A plugin class** (no installation needed):
 
 - ``check_api_range(plugin)``: the range of interface versions it declares (plan 0006, slice 1).
-- ``check_declaration(plugin, group, name)``: the range, the host's check of the declaration (the declaration
+- ``check_declaration(plugin, group, *, name)``: the range, the host's check of the declaration (the declaration
   document as the probe reads it, ``adapters.extensions.options``), construction with the defaults, and the
   canonical form of every option set the kit uses.
 - ``check_noise_model(plugin)``, ``check_metric(plugin)`` and ``check_format(plugin)``: the declaration as above, then
@@ -17,7 +17,8 @@ says what failed, so that a test runner reports a failure; it returns ``None`` w
 **An installed entry** (``distribution``, ``group``, ``name``):
 
 - ``resolver_report`` and ``check_resolution``: the resolver's report, read in this interpreter (slice 3).
-- ``audit``: the contract under an audit hook (slice 3; below).
+- ``audit``: the contract under an audit hook (slice 3; below); what it saw outside the contract, each a ``Finding``
+  whose ``code`` is one of ``FINDING_CODES``.
 - ``check_fresh_processes``: the entry loaded as the host loads it (``running.in_process``) in fresh processes of
   this interpreter, one for each of ``PYTHONHASHSEED`` ``0``, ``1`` and ``2``: the canonical bytes of every value it
   gives on the kit's scenes are the same in each, and so is the digest of its declaration.
@@ -26,10 +27,12 @@ says what failed, so that a test runner reports a failure; it returns ``None`` w
   processes and the hash seed. That process is ``python -m eeglayoutlab.plugins.testing [--answer-fd N]
   [--seconds S] DISTRIBUTION [GROUP NAME]``, which ``eeglayoutlab plugins check`` starts in the environment of the
   plugin too: it prints a line for each check, writes its answer (``eeglayoutlab-plugin-kit/1``: each entry's
-  checks, each ``{check, passed, message}``, and for a format that reads and does not write a ``note``, which its
-  ``PASS`` line adds: checked on malformed input only, ``_READS_ONLY``) as one JSON line on the descriptor ``N``, and
-  exits 0 when every rule holds and it said so, 1 when one fails or the kit stopped, and 2 for misuse. Its report is
-  printed as ``eeglayoutlab plugins`` prints, control and format characters escaped (``_printable``).
+  checks, each ``{check, passed, message}`` with ``check`` one of ``CHECKS``, in that order, and for a format that
+  reads and does not write a ``note``, which its ``PASS`` line adds: checked on malformed input only,
+  ``_READS_ONLY``) as one JSON line on the descriptor ``N``, and exits 0 when every rule holds and it said so, 1 when
+  one fails or the kit stopped, and 2 for misuse. Its options are taken only as written, never abbreviated (plan
+  0007, S5). Its report is printed as ``eeglayoutlab plugins`` prints, control and format characters escaped
+  (``_printable``).
 
 **Fresh processes** (``check_fresh_processes``, and the kit's process that ``check_distribution`` starts) import the
 ``eeglayoutlab`` this process imported, alone, from its directory, whatever the interpreter's own path holds, as
@@ -123,6 +126,7 @@ form's text) it reads as the host does (``_parsed``, ``schemas.jsjson.parse``): 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import hashlib
 import json
 import math
@@ -135,7 +139,19 @@ from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 from . import API_VERSION, EvaluatedLayout, HeadPoints, NoiseScene, PluginOptionError, TextFile, _accepts
 
 __all__ = ['check_api_range', 'check_declaration', 'check_noise_model', 'check_metric', 'check_format',
-           'check_fresh_processes', 'check_distribution', 'resolver_report', 'check_resolution', 'audit']
+           'check_fresh_processes', 'check_distribution', 'resolver_report', 'check_resolution', 'audit',
+           'Finding', 'FINDING_CODES', 'CHECKS']
+
+# The codes of what an audit finds (``Finding.code``): a module imported, a file opened, a process started, a socket
+# made or used, a native library loaded, a change of the environment (``resolver.AUDIT_KINDS``, which a test holds
+# equal; this module does not import that one when it is imported).
+FINDING_CODES = ('import', 'open', 'process', 'network', 'native', 'environment')
+# The checks of the kit's answer (``eeglayoutlab-plugin-kit/1``), each entry's ``check``, in the order they run. An
+# entry lists those that ran: a check that cannot run without an earlier one is left out, only a format has
+# ``names``, ``round_trip`` and ``malformed``, and an entry reached after the kit's time was spent has ``processes``
+# alone, failed. A reader of the answer takes a check it does not know as it takes the others (plan 0007, S9).
+CHECKS = ('resolver', 'load', 'declaration', 'values', 'calls', 'names', 'round_trip', 'malformed', 'audit',
+          'processes', 'hash_seed')
 
 _GROUPS = ('noise_models', 'metrics', 'coordinate_formats')
 # The kit's scenes (the module's docstring): (electrodes, seed) of each random layout and its regions.
@@ -367,7 +383,7 @@ def _typed(declaration: Any, canonical: Any) -> Mapping[str, Any]:
     return typed
 
 
-def check_declaration(plugin: Any, group: str, name: str = 'example.plugin') -> None:
+def check_declaration(plugin: Any, group: str, *, name: str = 'example.plugin') -> None:
     """``plugin``, a class of ``group`` that the entry point ``name`` names, declares what the host accepts: ``api``
     meets this interface (``check_api_range``), the declaration document the probe reads from it passes the host's
     check, the class is constructed with its defaults, and every option set the kit uses (the defaults and each option
@@ -1084,6 +1100,15 @@ def check_resolution(distribution: str, group: str, name: str) -> None:
                              f'{resolution.key} of {distribution}:\n{resolution.report()}')
 
 
+@dataclasses.dataclass(frozen=True)
+class Finding:
+    """What an audit saw the plugin do outside what the resolver found (``audit``): ``code``, one of
+    ``FINDING_CODES``, and ``message``, what it was (a module and whose it is, a file and whose it is, or an event and
+    its arguments)."""
+    code: str
+    message: str
+
+
 # The audit events the hook records, by what they are (``resolver.AUDIT_KINDS``).
 _EVENTS = {
     'open': 'open',
@@ -1143,10 +1168,9 @@ def _hook(event: str, arguments: tuple) -> None:
 def audit(distribution: str, group: str, name: str) -> Iterator[list]:
     """Runs the block under the audit hook (above) and raises ``AssertionError`` at its end when the plugin did
     anything outside what the resolver found, listing it. The list it gives is filled with the findings at the end
-    (``resolver.Finding``: ``code`` one of ``import``, ``open``, ``process``, ``network``, ``native``,
-    ``environment``), for a test that reads them. The resolver reads the plugin first, and a refusal fails at once;
-    a block that raises raises its own error, unaudited. The block imports under a fresh ``sys.pycache_prefix``
-    (above)."""
+    (``Finding``, each ``code`` one of ``FINDING_CODES``), for a test that reads them. The resolver reads the plugin
+    first, and a refusal fails at once; a block that raises raises its own error, unaudited. The block imports under
+    a fresh ``sys.pycache_prefix`` (above)."""
     import shutil
     import tempfile
 
@@ -1186,7 +1210,8 @@ def audit(distribution: str, group: str, name: str) -> Iterator[list]:
     loaded = [(module, getattr(sys.modules.get(module), '__file__', None))
               for module in sorted(set(sys.modules) - before)]
     with _kit_reading():
-        found.extend(resolver.audited(resolution, loaded, events, ignored=ignored))
+        found.extend(Finding(finding.code, finding.message)
+                     for finding in resolver.audited(resolution, loaded, events, ignored=ignored))
     if found:
         raise AssertionError(f'{resolution.key} of {distribution} did what its identity does not name:\n'
                              + '\n'.join(f'  {finding.code}: {finding.message}' for finding in found))
@@ -1528,7 +1553,7 @@ def _entry_checks(item: Mapping[str, Any],
     try:
         with audit(distribution, group, name):
             try:
-                check_declaration(held.plugin, group, name)
+                check_declaration(held.plugin, group, name=name)
                 declaration = _declared(held.plugin, group, name)
                 sets = _option_sets(declaration, None)
             except AssertionError as error:
@@ -1647,8 +1672,10 @@ def _parser() -> Any:
     """The command line of ``_main`` (``contracts/public-surface.json`` reads it)."""
     import argparse
 
+    # An option is taken only as written: a prefix of one (``--sec``) could name another that a 1.x kit adds.
     parser = argparse.ArgumentParser(prog='python -m eeglayoutlab.plugins.testing',
-                                     description="The conformance kit on an installed distribution's plugins.")
+                                     description="The conformance kit on an installed distribution's plugins.",
+                                     allow_abbrev=False)
     parser.add_argument('--answer-fd', type=int, metavar='N', help='write the answer, one JSON line, to descriptor N')
     parser.add_argument('--seconds', type=float, metavar='S', help='the time the whole run may take')
     parser.add_argument('distribution')

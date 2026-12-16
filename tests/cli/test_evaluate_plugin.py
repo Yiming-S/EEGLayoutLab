@@ -129,8 +129,8 @@ def test_a_plugin_that_fails_fails_the_run_and_writes_nothing(plugin_python, tmp
                                    ['--robustness', 'standard/2']])
 def test_a_plugin_outside_its_bounds_is_refused_before_anything_is_written(extra, tmp_path, capsys, monkeypatch):
     """``--noise-plugin`` with another head, another action, a conductivity scenario or robustness: the plugin is
-    refused as a selection is (exit status 2, reason ``bounds``, the member named), no ``request.error.json`` is
-    written and no catalog is read (the review of slice 7, N)."""
+    refused as a selection is (reason ``bounds``, the member named) and no catalog is read (the review of slice 7,
+    N). The request fails: exit status 1, ``request.error.json`` with its reason and no result (plan 0007, S4)."""
     from eeglayoutlab.jobs import extensions
 
     def never(*arguments, **keywords):
@@ -145,10 +145,15 @@ def test_a_plugin_outside_its_bounds_is_refused_before_anything_is_written(extra
     status = science.run_science(['evaluate', '--design', str(design), '--noise-plugin', 's7.exponential',
                                   '--out-dir', str(tmp_path / 'out'), *extra])
     err = capsys.readouterr().err
-    assert status == 2, err
+    assert status == 1, err
     assert 'reason bounds' in err and 'noise_models:s7.exponential' in err, err
-    out = tmp_path / 'out'
-    assert not out.exists() or list(out.iterdir()) == []
+    assert _only_error(tmp_path / 'out')['reason'] == 'bounds'
+
+
+def _only_error(out: Path, name: str = 'request') -> dict:
+    """The one file a refused request leaves (plan 0007, S4): ``<name>.error.json``, no result."""
+    assert sorted(path.name for path in out.iterdir()) == [f'{name}.error.json']
+    return jsjson.parse((out / f'{name}.error.json').read_text(encoding='utf-8'))
 
 
 # --- Metric plugins (plan 0006, slice 8): ``--metric NAME`` and ``--metric-options NAME JSON`` ---------------------
@@ -218,8 +223,8 @@ def test_the_help_names_the_metric_flags():
                                    ['--robustness', 'standard/2']])
 def test_a_metric_outside_its_bounds_is_refused_before_anything_is_written(extra, tmp_path, capsys, monkeypatch):
     """``--metric`` with another head, another action, a conductivity scenario or robustness: refused as a selection
-    is (exit status 2, reason ``bounds``, the first plugin in key order and the member named), nothing written and no
-    catalog read."""
+    is (reason ``bounds``, the first plugin in key order and the member named), no catalog read; the request fails
+    (exit status 1, its error file, no result; plan 0007, S4)."""
     from eeglayoutlab.jobs import extensions
 
     def never(*arguments, **keywords):
@@ -230,10 +235,9 @@ def test_a_metric_outside_its_bounds_is_refused_before_anything_is_written(extra
     status = science.run_science(_argv(tmp_path, '--metric', 's8.spread', '--metric', 's8.echo',
                                        '--noise-plugin', 's7.exponential', *extra))
     err = capsys.readouterr().err
-    assert status == 2, err
+    assert status == 1, err
     assert 'reason bounds' in err and 'metrics:s8.echo' in err, err
-    out = tmp_path / 'out'
-    assert not out.exists() or list(out.iterdir()) == []
+    assert _only_error(tmp_path / 'out')['reason'] == 'bounds'
 
 
 def test_a_request_file_with_more_metrics_than_the_bound_is_refused_as_a_selection(tmp_path, capsys, monkeypatch):
@@ -250,9 +254,9 @@ def test_a_request_file_with_more_metrics_than_the_bound_is_refused_as_a_selecti
                        encoding='utf-8')
     status = science.run_science(['evaluate', str(request), '--out-dir', str(tmp_path / 'out')])
     err = capsys.readouterr().err
-    assert status == 2, err
+    assert status == 1, err
     assert 'reason bounds, extension_metrics' in err and 'metrics:a.m0' in err, err
-    assert not (tmp_path / 'out').exists() or list((tmp_path / 'out').iterdir()) == []
+    assert _only_error(tmp_path / 'out', 'request')['reason'] == 'bounds'
 
 
 @pytest.fixture

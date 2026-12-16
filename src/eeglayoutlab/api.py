@@ -12,7 +12,15 @@ shipped in 0.4.0 and is provisional until 1.0: a 0.x minor release may change it
   (``eeglayoutlab eeg-summary`` and ``prior``); ``project_fmri_peaks`` and ``project_fmri_volume``: the fMRI prior;
 - ``rank_results`` and ``select_channels``: the Pareto report and the channel subsets (``eeglayoutlab pareto`` and
   ``channels``);
-- ``MissingDataPackage`` and ``NeedsFEM``: the refusal of a calculation whose data are not installed.
+- ``MissingDataPackage`` and ``NeedsFEM``: the refusal of a calculation whose data are not installed;
+- the refusals the use cases raise, each a ``ValueError`` (plan 0007, S3): ``PluginSelectionError``,
+  ``PluginRunError``, ``FormatPluginError``, ``FormatRunError`` (a ``PluginRunError``), ``MappedLayoutRefusal``,
+  ``HeadSearchRefusal`` and ``CapacityRefusal``. Each is the class its module defines, imported when it is first asked
+  for (the module's ``__getattr__``), so that importing this module imports nothing beyond the standard library;
+  their modules and constructors are not public, their names and attributes are.
+
+``__version__`` (not in ``__all__``) is the version ``eeglayoutlab --version`` prints (``data.store.code_version``),
+read when it is first asked for.
 
 A study is a loop over ``evaluate_design`` and is left to the caller; signal simulation, the electrode editor and the
 head builders stay in the service and on the command line.
@@ -46,7 +54,9 @@ How a call computes (the plan's decisions 1 to 4):
 - **Progress.** Every function that computes takes ``progress``, a callable ``progress(fraction, message)`` (a float
   from 0 to 1 and the use case's message), called in the caller's thread.
 
-Messages of refusals are the use cases' own, some in Chinese.
+Messages of refusals are the use cases' own, some in Chinese; their wording and language are not part of the
+interface, their types and ``reason`` codes are. A boolean is no number: where a function asks for a number, a
+``bool`` is refused (plan 0007, S7).
 """
 from __future__ import annotations
 
@@ -59,10 +69,21 @@ from pathlib import Path
 import sys
 import threading
 import time
-from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Mapping, Optional, Sequence, Union
+
+if TYPE_CHECKING:  # for type checkers only; at run time ``__getattr__`` imports each when it is asked for
+    from .adapters.extensions.formats import FormatRunError as FormatRunError
+    from .adapters.extensions.running import PluginRunError as PluginRunError
+    from .jobs.extensions import PluginSelectionError as PluginSelectionError
+    from .jobs.formats import FormatPluginError as FormatPluginError
+    from .jobs.radius_capacity import CapacityRefusal as CapacityRefusal
+    from .workflows.design_evaluation import MappedLayoutRefusal as MappedLayoutRefusal
+    from .workflows.head_search import HeadSearchRefusal as HeadSearchRefusal
 
 __all__ = [
     'MissingDataPackage', 'NeedsFEM',
+    'PluginSelectionError', 'PluginRunError', 'FormatPluginError', 'FormatRunError',
+    'MappedLayoutRefusal', 'HeadSearchRefusal', 'CapacityRefusal',
     'evaluate_design', 'search_layout',
     'read_coordinates', 'place_on_ernie', 'export_coordinates',
     'summarize_recording', 'fit_data_prior', 'project_fmri_peaks', 'project_fmri_volume',
@@ -109,17 +130,53 @@ _LOCK = threading.RLock()
 
 class MissingDataPackage(RuntimeError):
     """A calculation needs a data package that is not installed; nothing was computed. ``package`` names it
-    (``base``, ``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``)."""
+    (``base``, ``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``). A pickle keeps the class,
+    ``package`` and the message, so that the refusal crosses to another process (``concurrent.futures``)."""
 
     def __init__(self, package: str, message: str):
         super().__init__(message)
         self.package = package
+
+    def __reduce__(self) -> tuple:
+        return type(self), (self.package, str(self)), self.__dict__
 
 
 class NeedsFEM(MissingDataPackage):
     """New coordinates whose fields this installation could only compute with FEM: without the scalp-node table the
     command line's ``eeglayoutlab evaluate`` solves FEM in the managed interpreter, which this interface never
     starts. ``package`` is ``scalp-node-table``."""
+
+
+# The refusals of the use cases, public here (plan 0007, S3): name -> the module that defines the class. No class
+# moves, and none is imported before it is asked for (``__getattr__``).
+_REFUSALS = {
+    'PluginSelectionError': 'jobs.extensions',
+    'PluginRunError': 'adapters.extensions.running',
+    'FormatPluginError': 'jobs.formats',
+    'FormatRunError': 'adapters.extensions.formats',
+    'MappedLayoutRefusal': 'workflows.design_evaluation',
+    'HeadSearchRefusal': 'workflows.head_search',
+    'CapacityRefusal': 'jobs.radius_capacity',
+}
+
+
+def __getattr__(name: str) -> Any:
+    """The names this module gives on demand: a refusal class of ``_REFUSALS``, imported as a calculation imports
+    its modules (``_quietly``), and ``__version__``. Each is kept once resolved."""
+    if name in _REFUSALS:
+        value = getattr(_quietly(f'{__package__}.{_REFUSALS[name]}'), name)
+    elif name == '__version__':
+        from .data.store import code_version
+
+        value = code_version()
+    else:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *_REFUSALS, '__version__'})
 
 
 # --- What every call shares ----------------------------------------------------------------------------------------
@@ -195,6 +252,19 @@ def _closure(worker: str) -> list[str]:
     if not isinstance(listed, list) or not listed or not all(isinstance(name, str) for name in listed):
         raise ValueError(f'{_CLOSURES} does not record the closure of the worker {worker}')
     return listed
+
+
+def _quietly(name: str) -> Any:
+    """The module ``name``, imported as ``_prepare`` imports a closure: holding ``_LOCK``, with what the import sets
+    in the environment (threadpoolctl's ``KMP_DUPLICATE_LIB_OK``) kept aside for the calculations and undone, so that
+    the caller's environment is as it was."""
+    with _LOCK:
+        before = dict(os.environ)
+        try:
+            return importlib.import_module(name)
+        finally:
+            _IMPORTED_ENVIRONMENT.update((key, value) for key, value in os.environ.items() if before.get(key) != value)
+            _restore_environment(before)
 
 
 def _prepare(worker: str, threads: int) -> Callable[[], Any]:
@@ -311,6 +381,28 @@ def _is_path(value: Any) -> bool:
     return isinstance(value, (str, os.PathLike))
 
 
+def _boolean(value: Any) -> bool:
+    """A ``bool``, or NumPy's (told by its type's module and name, so that numpy is not imported)."""
+    kind = type(value)
+    return kind is bool or (kind.__module__ == 'numpy' and kind.__name__ in ('bool', 'bool_'))
+
+
+def _no_boolean(name: str, value: Any, error: type[Exception] = ValueError) -> Any:
+    """``value``, or ``error`` when it is a boolean given where a number is asked for (plan 0007, S7: Python takes
+    ``True`` and ``False`` for 1 and 0). ``error`` is the type the function gives a value of the wrong type there."""
+    if _boolean(value):
+        raise error(f'{name} takes numbers, not booleans ({value!r})')
+    return value
+
+
+def _no_booleans(name: str, value: Any, error: type[Exception] = ValueError) -> None:
+    """``_no_boolean`` for ``value`` and, when it is a list or a tuple, for each of its items, at any depth."""
+    _no_boolean(name, value, error)
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _no_booleans(name, item, error)
+
+
 def _install(package: str) -> str:
     return f'Install it with: eeglayoutlab data install {package}'
 
@@ -393,7 +485,8 @@ def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: A
     request), as the worker reads it."""
     from .schemas import jsjson
 
-    if _is_path(design):
+    from_file = _is_path(design)
+    if from_file:
         design = _read_json(design)
     if design is not None:
         if not isinstance(design, Mapping):
@@ -402,13 +495,17 @@ def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: A
             raise TypeError('give either design or xyz_mm and region_indices')
         # Only the scientific members: names and source metadata annotate a run, never its request.
         points, labels, design_name = design.get('xyz_mm'), design.get('region_indices'), design.get('name')
+        if not from_file:  # a file is read as the command line reads it
+            _no_booleans('xyz_mm', points)
+            _no_booleans('region_indices', labels)
         scientific = {'schema': design.get('schema'), 'coordinate_system': design.get('coordinate_system'),
                       'unit': design.get('unit')}
     else:
         if xyz_mm is None:
             raise TypeError('evaluate_design needs a design or xyz_mm')
-        points = [[float(value) for value in point] for point in xyz_mm]
-        labels = [0] * len(points) if region_indices is None else [operator.index(value) for value in region_indices]
+        points = [[float(_no_boolean('xyz_mm', value, TypeError)) for value in point] for point in xyz_mm]
+        labels = ([0] * len(points) if region_indices is None
+                  else [operator.index(_no_boolean('region_indices', value, TypeError)) for value in region_indices])
         design_name = None
         scientific = {'schema': _DESIGN_SCHEMA, 'coordinate_system': 'ernie_native_mm', 'unit': 'mm'}
     if name is not None:
@@ -450,7 +547,9 @@ def _search_request(*, region_count: Any, radius_mm: Any, mode: Any, mask_codes:
                     noise_model: Any = None, data_prior: Any = None, min_spacing_mm: Any = None,
                     seed_index: Any = None, head_id: Any = None, design_head_ids: Any = None) -> dict:
     """The request ``eeglayoutlab search`` computes (``submitted_request``: the canonical form, preset masks in
-    catalog order), as the worker reads it."""
+    catalog order), as the worker reads it. ``seed_index`` ``False`` would be the default seed 0, so a boolean is
+    refused here; the search's validation refuses one in every other member."""
+    _no_boolean('seed_index', seed_index)
     request: dict[str, Any] = {'region_count': region_count, 'radius_mm': radius_mm, 'mode': mode}
     codes = None if mask_codes is None else list(mask_codes)
     if codes is not None and (mode == 'preset' or codes):  # a free mode's empty list is no member
@@ -586,12 +685,13 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     validation refuses (``ValueError``, its message); a root without the forward bank (``MissingDataPackage``,
     ``base``); coordinates that are not bank candidates (nor the standard64 reference) when the scalp-node table is
     not installed (``NeedsFEM``: ``eeglayoutlab evaluate`` computes them with FEM); a scenario or head whose package
-    is not installed (``MissingDataPackage``). A layout another head cannot carry raises the use case's
-    ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``). A noise-model or metric plugin that is not
-    installed, not enabled, duplicated, refused, outside its declared bounds or given invalid options is refused
-    before anything is computed (``jobs.extensions.SelectionError``, a ``ValueError`` with ``reason``); one that fails
-    while it computes raises ``adapters.extensions.running.PluginRunError`` (a ``ValueError`` with ``reason``; a
-    metric's outputs that are not its declared ones, finite or ``None``, ``invalid_outputs``)."""
+    is not installed (``MissingDataPackage``). A layout another head cannot carry raises ``MappedLayoutRefusal`` (a
+    ``ValueError`` with ``geometry``). A noise-model or metric plugin that is not installed, not enabled, duplicated,
+    refused, outside its declared bounds or given invalid options is refused before anything is computed
+    (``PluginSelectionError``, a ``ValueError`` with ``reason``); one that fails while it computes raises
+    ``PluginRunError`` (a ``ValueError`` with ``reason``; a metric's outputs that are not its declared ones, finite or
+    ``None``, ``invalid_outputs``). A boolean in ``xyz_mm`` or ``region_indices`` is a ``TypeError``, in a
+    ``design`` mapping's a ``ValueError``."""
     root = _root(root)
     report = _reporter(progress)
     computing = _prepare('design_evaluation', _THREADS['evaluate'])
@@ -648,7 +748,7 @@ def _plugin_selection(request: dict) -> tuple[dict, Any]:
                                         item['source'])
         except running.LoadRefusal as refusal:
             extensions.refuse_unready({'status': refusal.status, 'reason': refusal.reason}, key, _PLUGIN_ROLE)
-            raise extensions.SelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
+            raise extensions.PluginSelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
         declaration, options = extensions.checked_selection(
             group, name, loaded.document, given, action=request['action'], head_id=request.get('head_id'),
             electrodes=len(request['design']['xyz_mm']), role=_PLUGIN_ROLE)
@@ -693,11 +793,10 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
     - ``root`` and ``progress``: see the module.
 
     Refuses before computing: a root that holds another copy of the code, and a request the search's validation
-    refuses (``ValueError``); one the root's capacity table proves impossible
-    (``jobs.radius_capacity.CapacityRefusal``, as the command line); a root without the forward bank (``base``) and
-    a head whose package is not installed (``MissingDataPackage``). A head that cannot hold the request's regions
-    raises the use case's
-    ``HeadSearchRefusal`` (a ``ValueError`` whose ``event`` holds the code and the counts)."""
+    refuses (``ValueError``; a boolean ``seed_index`` too); one the root's capacity table proves impossible
+    (``CapacityRefusal``, with its ``reason``, as the command line); a root without the forward bank (``base``) and a
+    head whose package is not installed (``MissingDataPackage``). A head that cannot hold the request's regions
+    raises ``HeadSearchRefusal`` (a ``ValueError`` whose ``event`` holds the code and the counts)."""
     started = time.perf_counter()
     root = _root(root)
     report = _reporter(progress)
@@ -794,9 +893,9 @@ def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Option
     checked as the built-in imports' are, and the design's ``source_metadata`` is an
     ``electrode-coordinate-source/4`` naming the plugin, its options and the SHA-256 of each file. ``unit`` does not go
     with it, nor ``reader_options`` without it (``ValueError``). Each file is read at most 64 KiB and one byte. A
-    plugin that cannot be used raises ``jobs.extensions.SelectionError`` (or ``jobs.formats.FormatError`` when it does
-    not read); one whose files changed since this process loaded it, ``adapters.extensions.running.PluginRunError``
-    (``changed``); one that fails, ``adapters.extensions.formats.FormatRunError``."""
+    plugin that cannot be used raises ``PluginSelectionError`` (or ``FormatPluginError`` when it does not read); one
+    whose files changed since this process loaded it, ``PluginRunError`` (``changed``); one that fails,
+    ``FormatRunError``."""
     from .layout_files import read_layout
 
     if reader is None and reader_options is not None:
@@ -852,11 +951,12 @@ def place_on_ernie(xyz: Sequence[Sequence[float]], landmarks: Mapping[str, Seque
     if landmark_source not in ('file', 'coordsystem'):
         raise ValueError("landmark_source must be 'file' or 'coordsystem'")
     scale = UNIT_MM[unit]
-    points = [[float(value) * scale for value in point] for point in xyz]
+    points = [[float(_no_boolean('xyz', value, TypeError)) * scale for value in point] for point in xyz]
     missing = [mark for mark in ('NAS', 'LPA', 'RPA') if mark not in landmarks]
     if missing:
         raise ValueError(f"landmarks needs NAS, LPA and RPA; missing {', '.join(missing)}")
-    marks = {mark: [float(value) * scale for value in landmarks[mark]] for mark in ('NAS', 'LPA', 'RPA')}
+    marks = {mark: [float(_no_boolean('landmarks', value, TypeError)) * scale for value in landmarks[mark]]
+             for mark in ('NAS', 'LPA', 'RPA')}
     labels = [f'E{i + 1}' for i in range(len(points))] if names is None else [str(label) for label in names]
     if len(labels) != len(points):
         raise ValueError('names must name every point')
@@ -935,13 +1035,13 @@ def _format_plugin(name: Any, given: Any, half: str) -> tuple[Any, dict, dict]:
                                     item['source'])
     except running.LoadRefusal as refusal:
         extensions.refuse_unready({'status': refusal.status, 'reason': refusal.reason}, key, _PLUGIN_ROLE)
-        raise extensions.SelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
+        raise extensions.PluginSelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
     declaration, options = extensions.checked_selection(group, name, loaded.document, {} if given is None else given,
                                                         action=None, head_id=None, electrodes=None,
                                                         role=_PLUGIN_ROLE)
     declared = jsjson.parse(declaration.text)
     if declared.get(half) is not True:
-        raise formats.FormatError('not_a_reader' if half == 'read' else 'not_a_writer', key)
+        raise formats.FormatPluginError('not_a_reader' if half == 'read' else 'not_a_writer', key)
     canonical = jsjson.parse(options.text)
     spec = {'key': key, 'group': group, 'name': name, 'entry': loaded.entry, 'code_sha256': loaded.code_sha256,
             'identity_sha256': loaded.identity_sha256, 'declaration': declared}
@@ -969,9 +1069,11 @@ def summarize_recording(path: PathLike, *, band_hz: Sequence[float] = (1, 40), e
                                'band_hz': list(band_hz), 'epoch_s': epoch_s, 'label': label})
     # The worker's checks (workers/eeg_data.py).
     band, epoch, label = request['band_hz'], request['epoch_s'], request['label']
-    if not isinstance(band, list) or len(band) != 2 or not all(isinstance(b, (int, float)) for b in band):
+    # A boolean is no number (plan 0007, S7); the command line's options never give one.
+    if (not isinstance(band, list) or len(band) != 2
+            or not all(isinstance(b, (int, float)) and not isinstance(b, bool) for b in band)):
         raise ValueError('band_hz must be two numbers')
-    if not isinstance(epoch, (int, float)) or not .5 <= epoch <= 10:
+    if isinstance(epoch, bool) or not isinstance(epoch, (int, float)) or not .5 <= epoch <= 10:
         raise ValueError('epoch_s must be 0.5 to 10 seconds')
     if label is not None and (not isinstance(label, str) or len(label) > 200):
         raise ValueError('label must be text of at most 200 characters')
@@ -1062,10 +1164,17 @@ def project_fmri_peaks(peaks: Any, *, rho: Optional[float] = 0.25, length_mm: An
     from .workflows import fmri_prior
 
     root = _root(root)
+    _no_boolean('baseline_floor', baseline_floor)
     if isinstance(peaks, os.PathLike):
         peaks = Path(peaks).read_text(encoding='utf-8')
     if isinstance(peaks, str):
-        peaks = parse_fmri_peak_table(peaks)
+        peaks = parse_fmri_peak_table(peaks)  # a table's text is read as the web app reads it
+    elif isinstance(peaks, Sequence):
+        for peak in peaks:
+            if isinstance(peak, Mapping):
+                _no_booleans('mni_mm', peak.get('mni_mm'))
+                _no_boolean('stat', peak.get('stat'))
+                _no_boolean('fwhm_mm', peak.get('fwhm_mm'))
     return _as_written(fmri_prior.project_mni_peaks_to_data_prior(
         peaks, rho=rho, length_mm=length_mm, baseline_floor=baseline_floor, title=title, root=root))
 
@@ -1083,6 +1192,7 @@ def project_fmri_volume(volume: Union[PathLike, bytes, bytearray, memoryview], *
     from .workflows import fmri_prior
 
     root = _root(root)
+    _no_boolean('stat_threshold', stat_threshold)
     data = Path(volume).read_bytes() if _is_path(volume) else volume
     return _as_written(fmri_prior.nifti_volume_to_data_prior(
         decompress_gzip_if_needed(data), stat_threshold=stat_threshold, rho=rho, length_mm=length_mm, title=title,

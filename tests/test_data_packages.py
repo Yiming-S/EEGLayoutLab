@@ -258,6 +258,10 @@ def test_install_verify_and_remove(science: Path, tmp_path: Path, capsys: pytest
     assert store.installed() == [] and not (store_dir / 'packages/head-ixi002').exists()
     with pytest.raises(PackageError, match='not installed'):
         store.remove('head-ixi002')
+    # Plan 0007, S4: a package that is not installed is refused before anything is done (exit 2, not 1).
+    capsys.readouterr()
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'remove', 'head-ixi002']) == 2
+    assert capsys.readouterr().err == 'eeglayoutlab data: head-ixi002 is not installed\n'
 
 
 def test_install_from_a_file_address_and_from_a_root(science: Path, tmp_path: Path) -> None:
@@ -421,9 +425,11 @@ def test_compose_writes_nothing_while_a_path_conflicts(science: Path, tmp_path: 
     assert 'data/SOURCES.md: holds a different file' in out
     assert 'results/v2/heads/ixi002/package.json: results/v2/heads is a symbolic link' in out
     assert _files(root) == before and list(elsewhere.iterdir()) == []
-    assert data_cli.main(['data', '--data-dir', str(store_dir), 'compose', '--root', str(tmp_path)]) == 1
+    # A root that is no checkout, and a package that is not installed, are refused before anything is compared (exit
+    # 2; plan 0007, S4).
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'compose', '--root', str(tmp_path)]) == 2
     assert 'no configs/ directory' in capsys.readouterr().err
-    assert data_cli.main(['data', '--data-dir', str(store_dir), 'compose', 'head-ernie_xh', '--root', str(root)]) == 1
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'compose', 'head-ernie_xh', '--root', str(root)]) == 2
     assert 'not installed: head-ernie_xh' in capsys.readouterr().err
 
 
@@ -571,9 +577,13 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
     assert all(not problems for problems in Store(store_dep).verify().values())
     capsys.readouterr()
 
-    # Unknown package name exits 1 cleanly.
-    assert data_cli.main(['data', '--data-dir', str(store_dep), 'install', 'no-such-pkg', '--root', str(root)]) == 1
+    # An unknown package name, and an index that cannot be read, are refused before anything is installed (exit 2;
+    # plan 0007, S4).
+    assert data_cli.main(['data', '--data-dir', str(store_dep), 'install', 'no-such-pkg', '--root', str(root)]) == 2
     assert 'unknown data package: no-such-pkg' in capsys.readouterr().err
+    assert data_cli.main(['data', '--data-dir', str(store_dep), 'install', 'base', '--root', str(root), '--index',
+                          str(tmp_path / 'no-index.json')]) == 2
+    assert 'cannot read package index' in capsys.readouterr().err
 
     # Tampered manifest SHA-256 is refused against data/packages.json.
     tampered_mirror = tmp_path / 'tampered-mirror'
@@ -609,6 +619,14 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
         'data', '--data-dir', str(store_legacy), 'install', str(mirror / 'head-ernie_xh-1.0.0.json'),
     ]) == 0
     assert Store(store_legacy).find('head-ernie_xh') is not None
+    # A root given that cannot be used is refused (exit 2), not a traceback.
+    capsys.readouterr()
+    assert data_cli.main([
+        'data', '--data-dir', str(store_legacy), 'install', str(mirror / 'head-ixi002-1.0.0.json'),
+        '--root', str(tmp_path / 'no-root'),
+    ]) == 2
+    assert capsys.readouterr().err.startswith('eeglayoutlab data: ')
+    assert Store(store_legacy).find('head-ixi002') is None
 
 
 OLD_RANGE = '>=0.2.0,<1.0.0'
@@ -672,7 +690,7 @@ def test_a_package_installed_with_its_old_range_is_used_and_each_range_decides_t
     with pytest.raises(PackageError, match=r'needs code >=0\.2\.0,<1\.0\.0; this is 1\.0\.0'):
         Store(tmp_path / 'store-old').install(read_source(str(old_mirror / 'base-1.0.0.json')))
     assert data_cli.main(['data', '--data-dir', str(tmp_path / 'store-old'), 'install', 'base', '--root', str(root),
-                          '--index', str(old_mirror / 'packages.json'), '--from', str(old_mirror)]) == 1
+                          '--index', str(old_mirror / 'packages.json'), '--from', str(old_mirror)]) == 2  # refused
     assert 'base-1.0.0 needs code >=0.2.0,<1.0.0; this is 1.0.0' in capsys.readouterr().err
     assert Store(tmp_path / 'store-old').installed() == []
     assert data_cli.main(['data', '--data-dir', str(tmp_path / 'store-new'), 'install', 'base', '--root', str(root),
@@ -824,7 +842,7 @@ def test_remove_and_install_cleanup_handle_unreadable_subdirs_and_refuse_symlink
     try:
         rc = data_cli.main(['data', '--data-dir', str(cli_store_dir), 'remove', 'base'])
         captured = capsys.readouterr()
-        assert rc != 0
+        assert rc == 1  # it failed once it began (plan 0007, S4)
         assert 'TypeError' not in captured.err
     finally:
         for candidate in (cli_store_dir / 'packages').glob('.removing-base-*'):
@@ -866,7 +884,7 @@ def test_remove_and_install_cleanup_handle_unreadable_subdirs_and_refuse_symlink
     capsys.readouterr()
     rc_sym = data_cli.main(['data', '--data-dir', str(sym_store_dir), 'remove', 'base'])
     out_sym = capsys.readouterr()
-    assert rc_sym != 0
+    assert rc_sym == 1
     assert 'Removed base-1.0.0.' not in out_sym.out
     assert stat.S_IMODE(external_pkg.stat().st_mode) == 0o755
 

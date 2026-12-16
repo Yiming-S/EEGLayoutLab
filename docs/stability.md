@@ -6,9 +6,9 @@ The surface is written down in [`contracts/public-surface.json`](../contracts/pu
 
 ## What is public
 
-- **The Python API:** `eeglayoutlab.api`, the names of its `__all__`, their parameters and the exceptions they raise ([Python API](python-api.md)).
-- **The plugin API:** `eeglayoutlab.plugins` and `eeglayoutlab.plugins.testing` (the names of their `__all__`); `python -m eeglayoutlab.plugins.testing` and its answer `eeglayoutlab-plugin-kit/1`; the entry-point groups `eeglayoutlab.noise_models`, `eeglayoutlab.metrics` and `eeglayoutlab.coordinate_formats`; the grammar of a plugin's declaration and its reason codes ([Plugins](plugins.md)).
-- **The command line:** the commands, their arguments and options, their exit codes, the files they write, `eeglayoutlab doctor --json` and `eeglayoutlab --version` ([Command line](command-line.md)).
+- **The Python API:** `eeglayoutlab.api`, the names of its `__all__`, their parameters and the exceptions they raise, and `eeglayoutlab.api.__version__`. Its refusal classes are public by their names, their public bases and the attributes a caller reads (`reason`, `key`, `detail`, `package`, `geometry`, `event`), not by their modules or constructors ([Python API](python-api.md)).
+- **The plugin API:** `eeglayoutlab.plugins` and `eeglayoutlab.plugins.testing` (the names of their `__all__`, the kit's `FINDING_CODES` and `CHECKS` among them); `python -m eeglayoutlab.plugins.testing` and its answer `eeglayoutlab-plugin-kit/1`; the entry-point groups `eeglayoutlab.noise_models`, `eeglayoutlab.metrics` and `eeglayoutlab.coordinate_formats`; the grammar of a plugin's declaration and its reason codes ([Plugins](plugins.md)).
+- **The command line:** the commands, their arguments and options (named in full: an abbreviation is refused), their exit codes, the files they write, `eeglayoutlab doctor --json` and `eeglayoutlab --version` ([Command line](command-line.md)). Every command exits 0 when it is done, 1 when it failed once its work began, and 2 when it refused before beginning.
 - **Reason codes:** the `reason` of a refusal, wherever a type, a result file or an answer carries one.
 - **The environment variables:**
 
@@ -43,6 +43,7 @@ The surface is written down in [`contracts/public-surface.json`](../contracts/pu
 - **The layouts of the data directory and of a workspace.** Read and change them with the commands, the app and the Python API.
 - **Other environment variables,** such as those of the hosted edition, the web app's build and the tests.
 - **`python -m eeglayoutlab.workers.*`,** the workers that the service and the command line start.
+- **The maintainer's tools:** `eeglayoutlab data build` and the format it writes (`eeglayoutlab-data-catalog/1`), and `eeglayoutlab examples run --update-expected`. They are documented for the maintainer and may change in any version.
 - **Text meant for people:** the wording and the language of messages, progress, help and reports, such as the lines of `eeglayoutlab plugins check` (Q6). Types, `reason` codes, exit codes and schema names are what programs rely on.
 - **The addresses of the app's pages.** Old addresses are redirected through 1.x (0004, section 9).
 
@@ -54,6 +55,13 @@ Versions are MAJOR.MINOR.PATCH.
 - **A minor version** may add: a function, a parameter with a default, a command, an option, a reason code, a format or a new version of one. It may also change what is not public, and keys and numbers (below).
 - **A major version** may remove or change what is public.
 - **Deprecation.** A public name, option or format to be removed is deprecated first, in a minor version, with a `DeprecationWarning` (or a message on the command line) and an entry in the changelog. It is removed only in the next major version.
+
+**What may be added to what exists.** Through 1.x:
+
+- A format the code writes (a result, a record, a report, an answer) may gain members without a new version of its schema. A program that reads it ignores the members it does not know.
+- A format the code reads keeps refusing members it does not know. A minor version may add an optional member to an input; an earlier version refuses an input that holds it.
+- A plugin protocol never gains a required method or attribute: a new capability is a new protocol, which a plugin may implement or not. A value class of `eeglayoutlab.plugins` gains only fields with defaults. `EvaluatedLayout.SCORES` stays as it is; a new score would go in a separate, optional member.
+- A plugin's `capabilities: {}` keeps meaning the bounds of 1.0 (evaluation of 8 to 64 electrodes on Ernie): a plugin is used in more actions or heads that a 1.x version opens only when its `capabilities` name them ([Plugins](plugins.md)).
 
 The plugin interface has a version line of its own, `eeglayoutlab.plugins.API_VERSION`, with the same rules; a plugin declares the versions it accepts as `api`.
 
@@ -80,3 +88,5 @@ Every record, design, bundle, prior and project that a released version wrote st
 - A joint search's refusal is printed with its code; it does not name the head it concerns.
 - Rebuilding a published head computes every stage again; it does not reuse a stage of the published build. The builder's list of earlier code (`SAME_STAGE_CODE`) lies in the builder's own closure, which this version does not change.
 - The command line prints the service's refusals in English with the web app's catalogs; a text they do not know is printed as the service wrote it, in Chinese, and so are the progress lines of a calculation.
+- `channels`, `pareto` and `design` check their input and compute in one step: a numerical failure there that Python raises as a `ValueError` (NumPy's `LinAlgError`) exits 2, as a refusal does, not 1.
+- Four refusal classes of the Python API (`PluginRunError`, `FormatRunError`, `MappedLayoutRefusal`, `HeadSearchRefusal`) do not survive a pickle: their modules are in the workers' closures, which this version does not change.

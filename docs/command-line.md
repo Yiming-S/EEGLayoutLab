@@ -23,9 +23,9 @@ eeglayoutlab --help
 | `eeglayoutlab design FILE... --reader NAME [--reader-options JSON] --out DESIGN.json [--name NAME] [--regions N] [--python PATH]` | 1–16 files of ≤ 64 KiB, read by an enabled coordinate-format [plugin](plugins.md) in the evaluation interpreter within 30 s (not with `--unit`) | The design, its `source_metadata` an `electrode-coordinate-source/4` (the plugin, its options, each file's SHA-256); exit `2` when refused before the plugin runs, `1` when it fails once it runs |
 | `eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --format F --out-dir DIR [--labels yes\|no] [--root DIR]` | `DESIGN.json` or any completed `8–64` channel `radius-search` result JSON | `bids`, `mni`, `mne` (`.elc`), `eeglab` (`.sfp`), or 2D `svg` (`--labels yes\|no`) |
 | `eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --writer NAME [--writer-options JSON] --out-dir DIR [--python PATH]` | As `--format`, written by an enabled coordinate-format [plugin](plugins.md) instead (not with `--format` or `--labels`) | 1–16 files, every name checked before any is written, and refused (exit `1`, nothing written) when the file system of `DIR` holds two of them as one file; files of those names in `DIR` are replaced |
-| `eeglayoutlab evaluate REQUEST.json... --out-dir DIR [--data-prior PRIOR.json] [--root DIR] [--python PATH]` | `/api/design-evaluation` or `design-submission/1` request JSONs | One `<name>.result.json` per request |
+| `eeglayoutlab evaluate REQUEST.json... --out-dir DIR [--data-prior PRIOR.json] [--root DIR] [--python PATH]` | Evaluation [request files](#request-files): a request, or a `design-submission/1` envelope that names its electrodes | One `<name>.result.json` per request |
 | `eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42 --out-dir DIR [...]` | Design + flags: `--action evaluate\|perturb`, `--noise iid\|spatial_10\|spatial_20\|spatial_40\|brain_background`, `--conductivity skull_x0.5\|skull_x2`, `--head ID`, `--robustness standard/1\|standard/2` (64: `standard/1`; 8–63: `standard/2`), `--data-prior PRIOR.json`, `--min-spacing MM` (0.01–12 mm in steps of 0.01, default 4) (mm, default 4; cross-head enforces 0.75×), `--noise-plugin NAME [--noise-options JSON]` (an enabled noise-model [plugin](plugins.md) instead of `--noise`), `--metric NAME [--metric-options NAME JSON]` (an enabled metric plugin; repeat for up to 8). Plugins: `evaluate` on Ernie only, not with `--conductivity`, `--head`, `--robustness` or `--data-prior` | `request.result.json` (`design-evaluation/3` when a plugin is selected) |
-| `eeglayoutlab search REQUEST.json... --out-dir DIR [--data-prior PRIOR.json] [--time-limit SECONDS] [--root DIR] [--python PATH]` | `/api/local-compute` request JSONs (optional top-level `time_limit_seconds`; `--time-limit` overrides all) | One `<name>.result.json` per request |
+| `eeglayoutlab search REQUEST.json... --out-dir DIR [--data-prior PRIOR.json] [--time-limit SECONDS] [--root DIR] [--python PATH]` | Search [request files](#request-files) (optional top-level `time_limit_seconds`; `--time-limit` overrides all) | One `<name>.result.json` per request |
 | `eeglayoutlab search --regions N --radius MM --mode M --out-dir DIR [...]` | Inline search flags: `--mode whole_surface\|low_hair\|preset`, `--masks CODE,...`, `--electrodes 8\|12\|16\|24\|32\|48\|64`, `--allocation balanced\|adaptive`, `--objective min\|composite\|field`, `--noise ...`, `--min-spacing MM` (0.01–12 mm in steps of 0.01, default 4) (checked against `configs/radius_capacity.json`), `--seed-index 0–9` ([method details](method-details.md#search-seed-index)), `--head HEAD_ID` (published heads only; no `--data-prior`; [searching on another head](model-and-metrics.md#searching-on-another-head)), `--data-prior PRIOR.json`, `--time-limit SECONDS` | `search.result.json` |
 | `eeglayoutlab eeg-summary RECORDING... --out-dir DIR [--band 1,40] [--epoch 2] [--label TEXT] [--root DIR] [--python PATH]` | EDF/EDF+C, BDF, BrainVision `.vhdr`, or EEGLAB `.set` recordings (read in place) | One `<name>.summary.json` (`eeg-covariance-summary/1`) per recording |
 | `eeglayoutlab prior SUMMARY.json\|DIR... --out PRIOR.json [--root DIR] [--python PATH]` | Single-band covariance summaries or directories | `eeg-data-prior/1` with region gains, noise, and leave-one-out summary |
@@ -35,7 +35,7 @@ eeglayoutlab --help
 | `eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--python PATH] [--skip-cross-head] [--update-expected]` | Runs `examples/` and checks all 39 scores against `examples/expected.json` within `1e-6` (`--skip-cross-head` runs 1, 2, 4; Linux also needs `scalp-node-table`; `--update-expected`, in a checkout only, rewrites `examples/expected.json`, whose copy in the package `python -m eeglayoutlab.adapters.resources --write` then updates) | `examples/outputs/` in a checkout, or `./eeglayoutlab-examples` in Conda, where the inputs are the package's copies and an `--out-dir` inside the environment is refused |
 | `eeglayoutlab data list\|verify\|install\|compose\|remove\|build` | Data packages from `data/packages.json` (`--from URL\|DIR` for mirror; installed packages are read in the data directory, `--compose` also links them into a checkout, and the installed environment refuses `compose`; [data packages](data-packages.md)) | Verified read-only packages in user data store |
 
-Request schemas are in [API formats](../contracts/api-formats.md) and coordinate formats in [coordinate file interface](coordinate-file-interface.md). In a batch of `evaluate` or `search`, a failed request writes `<name>.error.json` (with the service's refusal message on stderr as `failed: <message>`); a failed recording of `eeg-summary` or case of `study` is reported on stderr, and in `study.json` for a case.
+The request files of `evaluate` and `search`, the request each command-line option sets, and the error file are described below; coordinate formats are in [coordinate file interface](coordinate-file-interface.md). In a batch of `evaluate` or `search`, a failed request writes `<name>.error.json` ([error files](#error-files)), with its message on stderr as `failed: <message>`; a failed recording of `eeg-summary` or case of `study` is reported on stderr, and in `study.json` for a case.
 
 `eeglayoutlab doctor` performs strictly read-only storage and workspace inspection: it never acquires `.eeglayoutlab/lock` (so it runs safely alongside an active `serve` instance), never creates directories, and always omits `runtime.json` launch tokens from both terminal and `--json` (`eeglayoutlab-doctor/2`) outputs. It checks that the data directory (`--data-dir`, else `EEGLAYOUTLAB_DATA_DIR`, else the platform's default) can be written, since the service keeps its records and caches there; the root is only read, so a read-only root is not a failure. `--data-dir` also names the directory whose packages and records it counts. The records that 0.3 and earlier kept under a checkout's `results/v2/*_jobs`, or that an older installation left in `$PREFIX/share/eeglayoutlab/root/results/v2`, which the library lists read-only, are counted apart (`[INFO] Records of 0.3 and earlier: …` when there are any; `legacy_records` in the JSON). Passing `--workspace DIR` explicitly exits `1` if `DIR` is missing or holds an unreadable workspace marker or `queue.json`; omitting `--workspace` reports `[INFO]` with `0` failures when no workspace exists yet.
 
@@ -43,39 +43,42 @@ Request schemas are in [API formats](../contracts/api-formats.md) and coordinate
 
 ## Exit codes
 
-Each command's exit codes are part of its public surface ([stability](stability.md)). Help (`--help`, `-h`) exits `0`. Apart from these, a command interrupted (Ctrl+C) or stopped by an unexpected error (a traceback, exit `1`) is a failure of its own, not one of its outcomes.
+Each command's exit codes are part of its public surface ([stability](stability.md)). One rule holds for every command: `0` when it is done, `1` when it failed once its work began, `2` when it was refused before it began (a usage error, an input that cannot be read or is refused). In `evaluate`, `search` and `eeg-summary` each request or recording is part of the work: one that the checks refuse, by a plugin that cannot be used too, is its own failure (`1`, its error file), wherever it is in the batch. An unexpected error exits `1` too, with its message, or a traceback where the command has no message for it. Help (`--help`, `-h`) exits `0`. A command interrupted (Ctrl+C) is a failure of its own, not one of its outcomes.
+
+Options are named in full: a shortened option (`--js` for `--json`) is a usage error, exit `2`, so that an option added later cannot change what a shortened one meant.
 
 <!-- exit-codes:start -->
 | Command | `0` | `1` | `2` |
 | --- | --- | --- | --- |
 | `eeglayoutlab --version` | the version was printed | — | — |
 | `eeglayoutlab help` | the help was printed | — | — |
-| `eeglayoutlab serve` | the service stopped, or it was already running and was opened | the workspace could not be opened, none was chosen or another process holds it, or the service could not start or stop cleanly | refused before a workspace is opened: the service's packages are missing, the root or the data directory cannot be used, no workspace was named without a terminal, the workspace is the Node host's queue directory, or a usage error |
-| `eeglayoutlab workspace import-legacy` | nothing was refused | a record was refused, or the workspace could not be opened, none was chosen or it is in use | refused before anything was copied: pydantic is missing, the root or the queue directory cannot be used, no workspace was named without a terminal, or a usage error |
+| `eeglayoutlab serve` | the service stopped, or it was already running and was opened | the service could not start or stop cleanly | refused before the service starts: the service's packages are missing, the root or the data directory cannot be used, no workspace was named without a terminal or none was chosen, the workspace is the Node host's queue directory, cannot be opened or another process holds it, or a usage error |
+| `eeglayoutlab workspace import-legacy` | nothing was refused | a record was refused | refused before anything was copied: pydantic is missing, the root or the queue directory cannot be used, no workspace was named without a terminal or none was chosen, the workspace cannot be opened or it is in use, or a usage error |
 | `eeglayoutlab quickstart` | the data were ready and the app ran | the data could not be installed or verified, or as `serve` | refused: the root or the data directory cannot be used, or as `data install`, `examples run` (`--verify`) and `serve`, or a usage error |
 | `eeglayoutlab doctor` | no check failed | a check failed | the root cannot be found, or a usage error |
-| `eeglayoutlab data list` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
-| `eeglayoutlab data verify` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
-| `eeglayoutlab data remove` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
-| `eeglayoutlab data build` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | a usage error |
-| `eeglayoutlab data install` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | refused: the root cannot be used or written, or a usage error |
-| `eeglayoutlab data compose` | done | it failed: a package or path it names is wrong, or a file cannot be read or written | refused: the root cannot be used or written, or a usage error |
+| `eeglayoutlab data list` | done | it failed: a file cannot be read or written | a usage error |
+| `eeglayoutlab data verify` | done | a package differs from its manifest or is not installed, or a file cannot be read | a usage error |
+| `eeglayoutlab data remove` | done | it failed: a file cannot be removed, or the package is a symbolic link | refused: the package is not installed, or a usage error |
+| `eeglayoutlab data install` | done | it failed once it began: a manifest or an archive cannot be read or does not match, a file cannot be written, or placing the packages (`--compose`) failed | refused before any package was installed: a package that does not exist, an index that cannot be read, a package that does not accept this version, a root that cannot be used or written, or a usage error |
+| `eeglayoutlab data compose` | done | it failed once it began: a path conflicts, or a file cannot be read or written | refused before anything was compared: a package that is not installed, a root that is no checkout or cannot be used or written, or a usage error |
 | `eeglayoutlab plugins` | every environment was listed | an environment could not be probed | the root cannot be found, or a usage error |
 | `eeglayoutlab plugins enable` | done | an environment could not be probed, or the enablement cannot be written | it cannot be done, with its reason (`not_installed`, ...), or a usage error |
 | `eeglayoutlab plugins disable` | done | an environment could not be probed, or the enablement cannot be written | it cannot be done, with its reason (`not_enabled`, ...), or a usage error |
 | `eeglayoutlab plugins check` | every rule holds | a check failed, or an environment could not be probed | it cannot be done, with its reason (`not_installed`, `not_enabled`, ...), or a usage error |
 | `python -m eeglayoutlab.plugins.testing` | every rule holds | a rule failed, or the kit stopped | no such entry, or a usage error |
-| `eeglayoutlab examples run` | every score is within its tolerance | a score differs, or an example did not run | refused, or a step failed |
-| `eeglayoutlab design` | the design was written | a format plugin failed once it ran; nothing was written | refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used |
-| `eeglayoutlab export` | the files were written | a format plugin failed once it ran; nothing was written, or two of its files would be one file on the disk | refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used |
-| `eeglayoutlab evaluate` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
-| `eeglayoutlab search` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
-| `eeglayoutlab eeg-summary` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
-| `eeglayoutlab study` | every request, recording or case was computed and written | a request, recording or case failed (its error is written or reported); the others were computed | refused before any was computed: a usage error, an input that cannot be read, or a plugin that cannot be used |
-| `eeglayoutlab prior` | the prior was written | — | refused, or the fit failed |
-| `eeglayoutlab channels` | the report was written | — | refused: a usage error, or an input that cannot be read or is refused |
-| `eeglayoutlab pareto` | the report was written | — | refused: a usage error, or an input that cannot be read or is refused |
+| `eeglayoutlab examples run` | every score is within its tolerance | a score differs, an example did not run, or a step failed | refused before any example ran: the root, its examples or the output directory cannot be used, or a usage error |
+| `eeglayoutlab design` | the design was written | a format plugin failed once it ran (nothing was written), or the design cannot be written | refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used |
+| `eeglayoutlab export` | the files were written | a format plugin failed once it ran, or two of its files would be one file on the disk (nothing was written), or the files cannot be written | refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used |
+| `eeglayoutlab evaluate` | every request, recording or case was computed and written | a request, recording or case failed or was refused, a plugin that cannot be used among them (its error is written or reported; the others were computed), or what was computed cannot be written | refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused |
+| `eeglayoutlab search` | every request, recording or case was computed and written | a request, recording or case failed or was refused, a plugin that cannot be used among them (its error is written or reported; the others were computed), or what was computed cannot be written | refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused |
+| `eeglayoutlab eeg-summary` | every request, recording or case was computed and written | a request, recording or case failed or was refused, a plugin that cannot be used among them (its error is written or reported; the others were computed), or what was computed cannot be written | refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused |
+| `eeglayoutlab study` | every request, recording or case was computed and written | a case failed (its error is in `study.json`; the others were computed), or the study failed once its cases began, or what was computed cannot be written | refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused |
+| `eeglayoutlab prior` | the prior was written | the fit failed, a summary it cannot use among its causes, or the prior cannot be written | refused before the fit: a usage error, no summary found, or a file that cannot be read or is no covariance summary |
+| `eeglayoutlab channels` | the report was written | the report or the figure cannot be written | refused: a usage error, or an input that cannot be read or is refused |
+| `eeglayoutlab pareto` | the report was written | the report cannot be written | refused: a usage error, or an input that cannot be read or is refused |
 <!-- exit-codes:end -->
+
+`eeglayoutlab data build` and `examples run --update-expected` are the maintainer's tools and not public ([Stability](stability.md)); `data build` exits as `data list` does.
 
 ## Result files
 
@@ -96,6 +99,130 @@ Each command's exit codes are part of its public surface ([stability](stability.
 `identity.schema` names the kind of identity and its version; `identity.code` holds the digests of the modules the worker imports (its import closure, by module name), then those of the resources its modules declare (`eeglayoutlab/resources/<path>`: the configurations, the atlas, the mapping), so an edit of one of them changes every key of that worker; `identity.data` names each data package by the SHA-256 of its content; `identity.runtime` names the platform and the numerical distributions of the interpreter, with no path; `annotation` preserves electrode names outside the scientific request. A coordinate evaluation's `result.provenance.code_sha256` is the SHA-256 of the JSON text of `identity.code`. `study` writes `eeglayoutlab-cli-study/2` with case requests, keys, summaries, and Type-7 quantiles (per-case identities for `heads`, shared identity otherwise).
 
 Because keys name the platform and the versions and builds of the numerical libraries, compare numerical scores—not keys—across machines (`eeglayoutlab examples run` checks within `1e-6`).
+
+## Request files
+
+`evaluate REQUEST.json...` reads one JSON object per file: an evaluation request, or a `design-submission/1` envelope that adds the electrodes' names to one.
+
+| Member of an evaluation request | Value |
+| --- | --- |
+| `action` | Required. `evaluate` scores the design; `perturb` runs the displacement trials within the forward bank. |
+| `design` | Required. An `eeg-electrode-design/1` object: `schema`, `coordinate_system` (`ernie_native_mm`), `unit` (`mm`), optional `name`, `xyz_mm` (8 to 64 distinct points, at least the minimum spacing apart) and `region_indices` (one region per point: `0` to `R-1` for `R` of 1, 2, 3, 4 or 6; balanced for 64 points, at least 2 per region for 8 to 63). Other members of the design are dropped. |
+| `radius_mm` | Required. `3`, `6` or `10`. |
+| `seed` | Required. An integer from `0` to `9999`. |
+| `noise_model` | Optional. `{"kind": "iid"}` (the default, left out of the key), `{"kind": "spatial", "rho": 0.5, "length_mm": 10, 20 or 40}`, `{"kind": "brain_background", "fraction": 0.5}`, or a noise-model [plugin](plugins.md), `{"kind": "plugin", "id": NAME, "options": {...}}`. Not with `data_prior`. |
+| `data_prior` | Optional. The `request` member of an `eeg-data-prior/1` file (`region_gain`, seven numbers; `rho`; `length_mm`). Not with a `noise_model` other than `iid`, nor with `head_id`. |
+| `conductivity_scenario` | Optional. `skull_x0.5` or `skull_x2`; `evaluate` on Ernie only. |
+| `head_id` | Optional. A head package that is installed; `evaluate` only, not with `conductivity_scenario`. |
+| `robustness` | Optional. `standard/1` for 64 points, `standard/2` for 8 to 63; `evaluate` on Ernie only. |
+| `min_spacing_mm` | Optional. `0.01` to `12` in steps of `0.01`; `4`, the default, is left out of the key. |
+| `extension_metrics` | Optional. Up to 8 metric [plugins](plugins.md), `[{"id": NAME, "options": {...}}]`. |
+
+A request that selects a plugin is `evaluate` on Ernie, without `conductivity_scenario`, `head_id`, `robustness` or `data_prior`. Any other member is refused.
+
+| Member of a `design-submission/1` envelope | Value |
+| --- | --- |
+| `schema` | `design-submission/1`. |
+| `request` | The evaluation request. |
+| `electrode_names` | One name for each point of its design, kept in the result file's `annotation`, outside the request and its key. |
+| `source_metadata` | Optional. Where the coordinates came from (`design` writes it), kept with the names. |
+
+`search REQUEST.json...` reads one search request per file:
+
+| Member of a search request | Value |
+| --- | --- |
+| `region_count` | Required. `1`, `2`, `3`, `4` or `6`. |
+| `radius_mm` | Required. `15` to `80` in steps of `5`. |
+| `mode` | Required. `whole_surface`, `low_hair`, or `preset` (with `mask_codes`). |
+| `mask_codes` | With `preset`: one site for each region, in order, from `PL`, `PR`, `AL`, `AR`, `FL`, `FM`, `FR`, `OL`, `OR` (repeats allowed). |
+| `electrode_count` | Optional. `8`, `12`, `16`, `24`, `32`, `48` or `64` (the default). |
+| `allocation_mode` | Optional. `balanced` (the default) or `adaptive`; not with one region. |
+| `objective_mode` | Optional. `min` (the default), `composite` or `field`. |
+| `noise_model` | Optional. `iid` or `spatial`, as above; not `brain_background` or a plugin. |
+| `data_prior` | Optional. As above; not with `head_id` or `design_head_ids`. |
+| `min_spacing_mm` | Optional. As above, checked against `configs/radius_capacity.json` before the search starts. |
+| `seed_index` | Optional. `0` (the default, left out) to `9` ([method details](method-details.md#search-seed-index)). |
+| `head_id` | Optional. The head the candidates are scored on ([searching on another head](model-and-metrics.md#searching-on-another-head)). |
+| `design_head_ids` | Optional. At least two distinct heads that one common layout must serve; not with `head_id`, `data_prior` or the `composite` objective. |
+| `time_limit_seconds` | Optional. The run's time limit, `30` to `900` (default `135`), which `--time-limit` overrides; not part of the request or its key. |
+
+Any other member is refused. Each request is checked and made canonical as the web service does, so its key is the service's.
+
+## Options and request members
+
+`evaluate --design` and `search` without request files build the request from their options:
+
+| Option | Request member |
+| --- | --- |
+| `evaluate --design DESIGN.json` | `design`, the design file without its `electrode_names` and `source_metadata`; with names, the request goes in a `design-submission/1` envelope with them |
+| `evaluate --action A` | `action` (default `evaluate`) |
+| `evaluate --radius MM` | `radius_mm` (default `6`) |
+| `evaluate --seed N` | `seed` (default `42`) |
+| `evaluate --noise NAME`, `search --noise NAME` | `noise_model`: `spatial_10`, `spatial_20` and `spatial_40` give `{"kind": "spatial", "rho": 0.5, "length_mm": 10, 20 or 40}`, `brain_background` gives `{"kind": "brain_background", "fraction": 0.5}`, and `iid` leaves it out |
+| `evaluate --noise-plugin NAME [--noise-options JSON]` | `noise_model`: `{"kind": "plugin", "id": NAME, "options": JSON}` (options default `{}`) |
+| `evaluate --metric NAME [--metric-options NAME JSON]` | `extension_metrics`: `[{"id": NAME, "options": JSON}]`, sorted by `id` |
+| `evaluate --conductivity S` | `conductivity_scenario` |
+| `evaluate --head ID`, `search --head ID` | `head_id` |
+| `evaluate --robustness P` | `robustness` |
+| `evaluate --min-spacing MM`, `search --min-spacing MM` | `min_spacing_mm` |
+| `evaluate --data-prior PRIOR.json`, `search --data-prior PRIOR.json` | `data_prior`, the prior file's `request` member, added to every request of the run (request files included; a request that has a `noise_model` is refused) |
+| `search --regions N` | `region_count` |
+| `search --radius MM` | `radius_mm` |
+| `search --mode M` | `mode` |
+| `search --masks CODE,...` | `mask_codes` |
+| `search --electrodes N` | `electrode_count` |
+| `search --allocation A` | `allocation_mode` |
+| `search --objective O` | `objective_mode` (`subspace_info_composite` is another name of `composite`) |
+| `search --seed-index I` | `seed_index` (`0` is left out) |
+| `search --time-limit SECONDS` | `time_limit_seconds`, the run's time limit, for every request of the run; not part of the request |
+| `--out-dir DIR`, `--root DIR`, `--python PATH` | No member: where the results go, the root and the interpreter |
+
+## Error files
+
+`<name>.error.json` holds a request of `evaluate` or `search` that failed:
+
+```json
+{
+  "schema": "eeglayoutlab-cli-run/2",
+  "request": { "region_count": 1, "radius_mm": 15, "mode": "preset", "mask_codes": ["AL"], "electrode_count": 64, "min_spacing_mm": 12 },
+  "error": "<the message>",
+  "reason": "region_capacity"
+}
+```
+
+| Member | Value |
+| --- | --- |
+| `schema` | `eeglayoutlab-cli-run/2`. |
+| `request` | The request as it was given (the request file's content, or what the options built), with `--data-prior`'s prior put in, not made canonical. |
+| `error` | The message, as the web service gives it (stderr gives it in English). |
+| `reason` | When the refusal has one, its reason, a word that does not change with the language of the message: a plugin's (`missing`, `disabled`, `bounds`, `options`, … when it cannot be selected; `not_enabled`, `plugin_failed`, `invalid_outputs`, … once it ran: [plugins](plugins.md)), the bound of `configs/radius_capacity.json` that refuses a search (`region_capacity`, `each_region_capacity`, `total_capacity`), or a head search's refusal (`head_region_capacity`, `head_region_share`, `head_reference_screen`). Left out otherwise. |
+
+A plugin that cannot be selected for the first request of a run refuses the run: nothing is written, exit `2`. For a later request, it is that request's failure.
+
+## `doctor --json`
+
+`doctor --json` prints one `eeglayoutlab-doctor/2` object:
+
+| Member | Value |
+| --- | --- |
+| `schema` | `eeglayoutlab-doctor/2`. |
+| `ok` | `true` when no check failed. |
+| `exit_code` | The exit code: `0`, or `1` when a check failed. |
+| `failures` | The number of checks that failed. |
+| `scientific_root` | `path`, and `form`: `source` (a checkout) or `installed` (the installed package). |
+| `data_directory` | `path`, `writable`, and the `error` that makes it not writable, else `null`. |
+| `service_packages` | `ready`, and the Python packages of the service that are `missing`. |
+| `compute_python` | The interpreter that computes: `executable`; `probed`, whether it could be started; its `version`, or the `error` that stopped it; `ready`; the `modules` it has and those `missing`; `direct_fem`, whether it can run SimNIBS; `table_runtime`, whether it can use the scalp-node table. |
+| `model_data` | `base_ready`, `base_present` and `base_total` (the files of the `base` package), `table_ready` (the scalp-node table), and the `heads` and `scenarios` (conductivity scenarios) installed. |
+| `web_interface`, `docs_site` | `path` and `ready`. |
+| `package_store` | The installed packages: `path`, `exists`, `error`, `package_count`, `total_bytes`, and `packages`, each with `name`, `version`, `stem`, `file_count` and `total_bytes`. |
+| `record_cache` | The records in the data directory: `total_records`, `total_bytes`, and `kinds`, each with its `directory`, `records` and `bytes`. |
+| `legacy_records` | The records of 0.3 and earlier, as `record_cache`. |
+| `workspace` | `null` when no workspace was named or found; else `path`, `source`, `exists`, `valid`, `error`, `disk_free_bytes` and, for a workspace that can be read, `workspace_id`, `created_at`, `runtime` (`running`, `pid`, `port`, `started_at`; never the launch token), `assets` (`total_bytes`, and the `count` and `bytes` of `projects`, `studies`, `sweeps`, `personal_heads` with its `ready_count`, `electrode_annotations` and `record_labels`) and `queue` (`present`, `valid`, `task_count`, `status_counts`, `interrupted_count`, `unconfirmed_starting_count`, `blocked_pids`, `recovery_blocked`, `needs_attention`, `clear_hint`, `error`). |
+| `smoke` | `requested`, and `status`: `not_requested`, `skipped`, `failed` or `passed`. |
+| `plugins` | `probed`; the `environments`, each with its `executable`, `roles`, `prefix`, `error`, the plugins `ready` (`group:name`), the numbers `disabled` and `refused`, the `startup` files that run code and the executables `elsewhere` that have its plugins enabled; and the plugins the interpreters `disagree` on. |
+
+When the root cannot be found, it prints `schema`, `ok` (`false`), `exit_code` (`2`), `failures` (`1`) and the `error` instead, and exits `2`.
 
 ## Example
 

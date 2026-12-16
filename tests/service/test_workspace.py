@@ -288,7 +288,7 @@ def test_a_file_system_that_keeps_the_mode_open_is_refused(tmp_path, monkeypatch
         Workspace.open(str(path))
     monkeypatch.setattr(cli.importlib.util, 'find_spec', lambda name: object())
     monkeypatch.setattr(cli, '_run', lambda *args: pytest.fail('the service started'))
-    assert cli.main(['serve', str(path), '--root', str(tmp_path), '--no-browser']) == 1
+    assert cli.main(['serve', str(path), '--root', str(tmp_path), '--no-browser']) == 2  # refused (plan 0007, S4)
     assert f'{path / STATE} cannot be made private' in capsys.readouterr().err
     assert os.listdir(path / STATE) == []
     # A private directory whose files keep 0644: the runtime file is refused before the token goes in.
@@ -1229,5 +1229,5 @@ def test_a_locked_workspace_without_a_runtime_file_is_explained(tmp_path, monkey
 
     monkeypatch.setattr(cli.Workspace, 'open', in_use)
     monkeypatch.setattr(cli.importlib.util, 'find_spec', lambda name: object())
-    assert cli.main(['serve', str(tmp_path / 'w'), '--root', str(tmp_path), '--no-browser']) == 1
+    assert cli.main(['serve', str(tmp_path / 'w'), '--root', str(tmp_path), '--no-browser']) == 2  # plan 0007, S4
     assert 'runtime file is missing or not valid' in capsys.readouterr().err

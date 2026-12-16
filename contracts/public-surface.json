@@ -40,34 +40,6 @@
         },
         "subcommand": "required"
       },
-      "data build": {
-        "arguments": [],
-        "options": {
-          "--archive": {
-            "repeat": true,
-            "values": 1
-          },
-          "--digest-archives": {
-            "values": 0
-          },
-          "--only": {
-            "repeat": true,
-            "values": 1
-          },
-          "--out": {
-            "values": 1
-          },
-          "--root": {
-            "values": 1
-          },
-          "--url-base": {
-            "values": 1
-          },
-          "--version": {
-            "values": 1
-          }
-        }
-      },
       "data compose": {
         "arguments": [
           {
@@ -306,9 +278,6 @@
             "values": 1
           },
           "--skip-cross-head": {
-            "values": 0
-          },
-          "--update-expected": {
             "values": 0
           }
         }
@@ -641,10 +610,6 @@
     "exit_codes": {
       "channels": [
         0,
-        2
-      ],
-      "data build": [
-        0,
         1,
         2
       ],
@@ -708,6 +673,7 @@
       ],
       "pareto": [
         0,
+        1,
         2
       ],
       "plugins": [
@@ -732,6 +698,7 @@
       ],
       "prior": [
         0,
+        1,
         2
       ],
       "python -m eeglayoutlab.plugins.testing": [
@@ -1150,29 +1117,90 @@
   ],
   "python": {
     "eeglayoutlab.api": {
+      "CapacityRefusal": {
+        "attributes": [
+          "reason"
+        ],
+        "bases": [
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class",
+        "members": {
+          "REASONS": {
+            "kind": "attribute",
+            "value": [
+              "region_capacity",
+              "each_region_capacity",
+              "total_capacity"
+            ]
+          }
+        }
+      },
+      "FormatPluginError": {
+        "attributes": [
+          "reason",
+          "key"
+        ],
+        "bases": [
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "FormatRunError": {
+        "attributes": [
+          "reason",
+          "key",
+          "detail"
+        ],
+        "bases": [
+          "eeglayoutlab.api.PluginRunError",
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "HeadSearchRefusal": {
+        "attributes": [
+          "event"
+        ],
+        "bases": [
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "MappedLayoutRefusal": {
+        "attributes": [
+          "geometry"
+        ],
+        "bases": [
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
       "MissingDataPackage": {
+        "attributes": [
+          "package"
+        ],
         "bases": [
           "builtins.RuntimeError",
           "builtins.Exception",
           "builtins.BaseException"
         ],
-        "init": [
-          [
-            "self",
-            "positional_or_keyword"
-          ],
-          [
-            "package",
-            "positional_or_keyword"
-          ],
-          [
-            "message",
-            "positional_or_keyword"
-          ]
-        ],
         "kind": "class"
       },
       "NeedsFEM": {
+        "attributes": [
+          "package"
+        ],
         "bases": [
           "eeglayoutlab.api.MissingDataPackage",
           "builtins.RuntimeError",
@@ -1180,6 +1208,36 @@
           "builtins.BaseException"
         ],
         "kind": "class"
+      },
+      "PluginRunError": {
+        "attributes": [
+          "reason",
+          "key",
+          "detail"
+        ],
+        "bases": [
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "PluginSelectionError": {
+        "attributes": [
+          "reason",
+          "key",
+          "detail"
+        ],
+        "bases": [
+          "builtins.ValueError",
+          "builtins.Exception",
+          "builtins.BaseException"
+        ],
+        "kind": "class"
+      },
+      "__version__": {
+        "kind": "value",
+        "type": "str"
       },
       "evaluate_design": {
         "kind": "function",
@@ -2144,6 +2202,59 @@
       }
     },
     "eeglayoutlab.plugins.testing": {
+      "CHECKS": {
+        "kind": "value",
+        "value": [
+          "resolver",
+          "load",
+          "declaration",
+          "values",
+          "calls",
+          "names",
+          "round_trip",
+          "malformed",
+          "audit",
+          "processes",
+          "hash_seed"
+        ]
+      },
+      "FINDING_CODES": {
+        "kind": "value",
+        "value": [
+          "import",
+          "open",
+          "process",
+          "network",
+          "native",
+          "environment"
+        ]
+      },
+      "Finding": {
+        "bases": [],
+        "declared": [
+          "code",
+          "message"
+        ],
+        "fields": [
+          "code",
+          "message"
+        ],
+        "init": [
+          [
+            "self",
+            "positional_or_keyword"
+          ],
+          [
+            "code",
+            "positional_or_keyword"
+          ],
+          [
+            "message",
+            "positional_or_keyword"
+          ]
+        ],
+        "kind": "class"
+      },
       "audit": {
         "kind": "function",
         "parameters": [
@@ -2183,7 +2294,7 @@
           ],
           [
             "name",
-            "positional_or_keyword",
+            "keyword",
             "'example.plugin'"
           ]
         ]
@@ -2328,7 +2439,12 @@
     }
   },
   "reasons": {
-    "FormatError": [
+    "CapacityRefusal": [
+      "region_capacity",
+      "each_region_capacity",
+      "total_capacity"
+    ],
+    "FormatPluginError": [
       "not_a_reader",
       "not_a_writer",
       "timeout",
@@ -2365,7 +2481,7 @@
       "invalid_describe",
       "invalid_outputs"
     ],
-    "SelectionError": [
+    "PluginSelectionError": [
       "plugins_off",
       "host_mismatch",
       "unavailable",

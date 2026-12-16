@@ -315,7 +315,7 @@ def test_a_module_edited_after_another_plugin_imported_it_is_not_adopted(scratch
     answers = ns.api(interpreter, [ns.api_keywords(ms.request(design, [name])) for name in ('s8.a_user', 's8.base')],
                      edit_after_first=[str(module), "return {'value': 7.0}", "return {'value': 8.0}"])
     assert answers[0]['value']['extension_metrics'] == {'s8.a_user': {'value': 13}}, answers
-    assert (answers[1].get('error'), answers[1].get('reason')) == ('SelectionError', 'refused'), answers
+    assert (answers[1].get('error'), answers[1].get('reason')) == ('PluginSelectionError', 'refused'), answers
     assert 'changed_during_probe' in answers[1]['message'], answers
 
 

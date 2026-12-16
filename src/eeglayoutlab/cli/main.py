@@ -105,6 +105,14 @@ def _port(text: str) -> int:
 
 
 class _ArgumentParser(argparse.ArgumentParser):
+    """The command line's parsers, every subcommand's too (``add_subparsers`` makes them of the parent's class): an
+    option is named in full, a prefix of it is refused (plan 0007, S5), so that an option added later cannot make
+    someone's abbreviation ambiguous."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault('allow_abbrev', False)
+        super().__init__(*args, **kwargs)
+
     def error(self, message: str) -> None:
         print(f'error: {message}', file=sys.stderr, flush=True)
         raise SystemExit(2)
@@ -391,7 +399,7 @@ def serve(args: argparse.Namespace) -> int:
     except (EOFError, KeyboardInterrupt):
         path = None
     if path is None:
-        return _fail('no workspace chosen.')
+        return _fail('no workspace chosen.', 2)  # refused before starting (plan 0007, S4)
     legacy = legacy_root(root)
     queue = None if legacy is None else nodepath.join(legacy, NODE_QUEUE_DIRECTORY)
     if queue is not None and inside(path, queue):
@@ -403,14 +411,14 @@ def serve(args: argparse.Namespace) -> int:
     except WorkspaceInUse as running:
         if running.runtime is None:
             return _fail(f'another process holds the lock of {path}, but its runtime file is missing or not valid. '
-                         'Stop that process, then run the command again.')
+                         'Stop that process, then run the command again.', 2)
         url = open_url(running.runtime)
         print(f'EEG Layout Lab is already running for {path}: {url}', flush=True)
         if not args.no_browser:
             _open_browser(url, lambda target: write_open_page(path, target))
         return 0
     except WorkspaceError as error:
-        return _fail(str(error))
+        return _fail(str(error), 2)  # a workspace that cannot be used: refused before the service starts
     try:
         return _run(workspace, root, static, args.port, not args.no_browser, args.cache_only, args.clear_interrupted,
                     docs, getattr(args, 'no_plugins', False))
@@ -446,16 +454,16 @@ def import_legacy(args: argparse.Namespace) -> int:
     except (EOFError, KeyboardInterrupt):
         path = None
     if path is None:
-        return _fail('no workspace chosen.')
+        return _fail('no workspace chosen.', 2)  # refused before starting (plan 0007, S4)
     try:
         report = legacy_import.import_legacy(path, queue, root=root, dry_run=args.dry_run)
     except legacy_import.LegacyImportError as error:
         return _fail(str(error), 2)
     except WorkspaceInUse:
         return _fail(f'{path} is in use by a running service (or another import). Stop it, then run the command '
-                     'again.')
+                     'again.', 2)
     except WorkspaceError as error:
-        return _fail(str(error))
+        return _fail(str(error), 2)
     print(legacy_import.describe(report), flush=True)
     return 0 if legacy_import.succeeded(report) else 1
 

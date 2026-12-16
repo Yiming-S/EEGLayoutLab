@@ -23,7 +23,7 @@ import re
 import stat as statmod
 import sys
 import tempfile
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Iterator, Optional, Sequence
 
 from ..core import jsmath
 from ..core.recordings.channel_subset import SUMMARY_SCHEMA, channel_subsets
@@ -126,7 +126,7 @@ HELP = """EEGLayoutLab command line
       --data-prior applies a prior from the prior command (replaces --noise; Ernie only).
       --noise-plugin NAME computes the localization noise with an installed, enabled noise-model plugin (instead
       of --noise; evaluate on Ernie only); --noise-options takes its options as one JSON object (default {}), made
-      canonical by the plugin's declaration. A plugin that cannot be used is refused before anything runs (exit 2).
+      canonical by the plugin's declaration. A plugin that cannot be used fails its request before anything runs.
       --metric NAME adds an installed, enabled metric plugin's outputs to the result (evaluate on Ernie only; repeat
       it for up to 8 metrics, each once, in any order); --metric-options NAME JSON gives the options of the metric
       NAME as one JSON object (default {}), at most once for each --metric. Metrics change no score and take no part
@@ -390,7 +390,40 @@ def _format_plugin(options: dict[str, str], flag: str) -> Optional[tuple[str, di
             _json_object(options.get(f'{flag}-options', '{}'), f'--{flag}-options'))
 
 
-class ConversionFailed(Exception):
+class Failed(Exception):
+    """A command that failed once its work began (plan 0007, S4): exit status 1, where what is refused before it
+    begins is 2. ``translate`` false: a system error's message, printed as it is (a path is data); else the message is
+    the service's, printed in English."""
+
+    def __init__(self, message: str, translate: bool = True):
+        super().__init__(message)
+        self.translate = translate
+
+
+def failure(error: BaseException) -> Failed:
+    """``error``, raised once the work began, as a ``Failed`` with its message."""
+    if isinstance(error, Failed):
+        return error
+    if isinstance(error, OSError):
+        from ..jobs.records import node_message
+        return Failed(node_message(error), translate=False)
+    message = getattr(error, 'message', None)
+    return Failed(message if isinstance(message, str) and message else str(error))
+
+
+@contextlib.contextmanager
+def working() -> Iterator[None]:
+    """The part of a command that runs once its work began (writing what it computed, a fit, a study's cases): what
+    it raises is a failure, exit status 1, not a refusal (plan 0007, S4)."""
+    try:
+        yield
+    except Failed:
+        raise
+    except Exception as error:  # noqa: BLE001 - every failure once the work began is exit status 1
+        raise failure(error) from error
+
+
+class ConversionFailed(Failed):
     """A coordinate-format conversion that failed once its plugin ran (its failure, its own refusal of its options,
     the time limit, or the host's refusal of the points or files it gave): exit status 1, as ``evaluate``'s plugin
     that fails is a failed case. What is refused before it runs stays exit status 2. The message is the public one."""
@@ -518,96 +551,106 @@ def _run_channels(files: Sequence[str], options: dict[str, str]) -> int:
         draws=draws_val,
         seed=seed_val,
     )
-    write_json(options['out'], report)
+    with working():  # the report is computed: what fails now is no refusal (plan 0007, S4)
+        write_json(options['out'], report)
 
-    if options.get('figure'):
-        held_out = len(report['test']) > 0
-        standard = report['standard_10_20']
-        fig_path = Path(options['figure'])
-        Path(nodepath.resolve(options['figure'])).parent.mkdir(parents=True, exist_ok=True)
-        b0 = jsjson.number_to_string(float(report['band_hz'][0]))
-        b1 = jsjson.number_to_string(float(report['band_hz'][1]))
-        svg = channel_subset_figure_svg(
-            report,
-            {
-                'title': 'Reconstruction error of channel subsets',
-                'subtitle': ' · '.join([
-                    'Mean held-out error' if held_out else 'Training error',
-                    f"{len(report['universe'])} shared channels",
-                    f'{b0}–{b1} Hz',
-                ]),
-                'xLabel': 'Channels in the subset',
-                'yLabel': 'Unexplained variance (lower is better)',
-                'names': {
-                    'data': 'Greedy on the data',
-                    'data_prior': 'Greedy on the data-prior model',
-                    'area_prior': 'Greedy on the area-prior model',
-                    'random': 'Random subsets, median and P10–P90',
-                    'standard': f"10-20 system ({standard['count']})" if standard else '',
+        if options.get('figure'):
+            held_out = len(report['test']) > 0
+            standard = report['standard_10_20']
+            fig_path = Path(options['figure'])
+            Path(nodepath.resolve(options['figure'])).parent.mkdir(parents=True, exist_ok=True)
+            b0 = jsjson.number_to_string(float(report['band_hz'][0]))
+            b1 = jsjson.number_to_string(float(report['band_hz'][1]))
+            svg = channel_subset_figure_svg(
+                report,
+                {
+                    'title': 'Reconstruction error of channel subsets',
+                    'subtitle': ' · '.join([
+                        'Mean held-out error' if held_out else 'Training error',
+                        f"{len(report['universe'])} shared channels",
+                        f'{b0}–{b1} Hz',
+                    ]),
+                    'xLabel': 'Channels in the subset',
+                    'yLabel': 'Unexplained variance (lower is better)',
+                    'names': {
+                        'data': 'Greedy on the data',
+                        'data_prior': 'Greedy on the data-prior model',
+                        'area_prior': 'Greedy on the area-prior model',
+                        'random': 'Random subsets, median and P10–P90',
+                        'standard': f"10-20 system ({standard['count']})" if standard else '',
+                    },
+                    'channels': lambda count: f'{count} channels',
+                    'caption': [
+                        'Error is the unexplained variance fraction of the average-referenced shared channels. '
+                        'Each subset is recorded against one of its own channels; the reconstructor is fitted on '
+                        'the training summaries.',
+                        (
+                            "Curves are the mean held-out error; the band is the P10–P90 of the random subsets' "
+                            'mean held-out error over draws. The data-greedy curve includes the size of the 10-20 subset.'
+                            if held_out
+                            else 'Without held-out summaries the curves are training errors, optimistic for greedy '
+                            "selection on the data; the band is the P10–P90 of the random subsets' training error."
+                        ),
+                    ],
                 },
-                'channels': lambda count: f'{count} channels',
-                'caption': [
-                    'Error is the unexplained variance fraction of the average-referenced shared channels. '
-                    'Each subset is recorded against one of its own channels; the reconstructor is fitted on '
-                    'the training summaries.',
-                    (
-                        "Curves are the mean held-out error; the band is the P10–P90 of the random subsets' "
-                        'mean held-out error over draws. The data-greedy curve includes the size of the 10-20 subset.'
-                        if held_out
-                        else 'Without held-out summaries the curves are training errors, optimistic for greedy '
-                        "selection on the data; the band is the P10–P90 of the random subsets' training error."
-                    ),
-                ],
-            },
+            )
+            fig_path.write_text(svg, encoding='utf-8')
+            sys.stderr.write(f"wrote {options['figure']}\n")
+
+        def cell(row: dict[str, Any]) -> str:
+            base = jsmath.to_fixed(float(row['train_error']), 3)
+            if row.get('test_error'):
+                return f"{base}/{jsmath.to_fixed(float(row['test_error']['mean']), 3)}"
+            return base
+
+        method_keys = list(report['methods'].keys())
+        method_vals = list(report['methods'].values())
+        methods_hdr = '\t'.join(method_keys)
+        sys.stdout.write(f'count\t{methods_hdr}\trandom median\n')
+        for k, count in enumerate(report['counts']):
+            m_cells = '\t'.join(cell(m['counts'][k]) for m in method_vals)
+            r_row = report['random']['counts'][k]
+            r_cell = jsmath.to_fixed(float(r_row['train_error']['median']), 3)
+            if r_row.get('test_error_mean'):
+                r_cell += f"/{jsmath.to_fixed(float(r_row['test_error_mean']['median']), 3)}"
+            sys.stdout.write(f'{count}\t{m_cells}\t{r_cell}\n')
+
+        standard = report['standard_10_20']
+        if standard:
+            extra = f"\tdata greedy {cell(standard['data_same_count'])}" if standard.get('data_same_count') else ''
+            sys.stdout.write(f"10-20 ({standard['count']})\t{cell(standard)}{extra}\n")
+        sys.stdout.flush()
+
+        left_parts = [
+            f'{cnt} {role} summaries lack a channel and were left out'
+            for cnt, role in ((len(report['training_skipped']), 'training'), (len(report['test_skipped']), 'held-out'))
+            if cnt
+        ]
+        left_str = f" ({'; '.join(left_parts)})" if left_parts else ''
+        sys.stderr.write(
+            f"wrote {options['out']}: {len(report['universe'])} channels, {len(report['training'])} training and "
+            f"{len(report['test'])} held-out summaries{left_str}; errors are training/held-out\n"
         )
-        fig_path.write_text(svg, encoding='utf-8')
-        sys.stderr.write(f"wrote {options['figure']}\n")
-
-    def cell(row: dict[str, Any]) -> str:
-        base = jsmath.to_fixed(float(row['train_error']), 3)
-        if row.get('test_error'):
-            return f"{base}/{jsmath.to_fixed(float(row['test_error']['mean']), 3)}"
-        return base
-
-    method_keys = list(report['methods'].keys())
-    method_vals = list(report['methods'].values())
-    methods_hdr = '\t'.join(method_keys)
-    sys.stdout.write(f'count\t{methods_hdr}\trandom median\n')
-    for k, count in enumerate(report['counts']):
-        m_cells = '\t'.join(cell(m['counts'][k]) for m in method_vals)
-        r_row = report['random']['counts'][k]
-        r_cell = jsmath.to_fixed(float(r_row['train_error']['median']), 3)
-        if r_row.get('test_error_mean'):
-            r_cell += f"/{jsmath.to_fixed(float(r_row['test_error_mean']['median']), 3)}"
-        sys.stdout.write(f'{count}\t{m_cells}\t{r_cell}\n')
-
-    standard = report['standard_10_20']
-    if standard:
-        extra = f"\tdata greedy {cell(standard['data_same_count'])}" if standard.get('data_same_count') else ''
-        sys.stdout.write(f"10-20 ({standard['count']})\t{cell(standard)}{extra}\n")
-    sys.stdout.flush()
-
-    left_parts = [
-        f'{cnt} {role} summaries lack a channel and were left out'
-        for cnt, role in ((len(report['training_skipped']), 'training'), (len(report['test_skipped']), 'held-out'))
-        if cnt
-    ]
-    left_str = f" ({'; '.join(left_parts)})" if left_parts else ''
-    sys.stderr.write(
-        f"wrote {options['out']}: {len(report['universe'])} channels, {len(report['training'])} training and "
-        f"{len(report['test'])} held-out summaries{left_str}; errors are training/held-out\n"
-    )
-    sys.stderr.flush()
+        sys.stderr.flush()
     return 0
 
 
-def _error_exit(message: str, translate: bool = True) -> int:
-    """``error: message`` and exit status 2: a refusal of the service's code as the app shows it in English (plan
-    0007, slice 4); a system error's message (``translate`` false: a path is data) as it is."""
+def _error_exit(message: str, translate: bool = True, status: int = 2) -> int:
+    """``error: message`` and exit ``status``, 2 (refused) unless given: the service's message as the app shows it
+    in English (plan 0007, slice 4); a system error's message (``translate`` false: a path is data) as it is."""
     from .english import english
     sys.stderr.write(f'error: {english(message) if translate else message}\n')
     sys.stderr.flush()
-    return 2
+    return status
+
+
+def _refusals() -> tuple[type, ...]:
+    """The exceptions that refuse what a command was given, before its work began (exit status 2, plan 0007, S4):
+    ``ValueError`` (every refusal of the service's checks, a plugin's selection, a JSON text that is no JSON) and the
+    ``TypeError`` by which Node's code refuses an input of the wrong shape (``jobs.identity.JSTypeError``). Any other
+    exception is an unexpected error: exit status 1."""
+    from ..jobs.identity import JSTypeError
+    return (ValueError, JSTypeError)
 
 
 def _has_help_flag(argv: Sequence[str]) -> bool:
@@ -629,8 +672,12 @@ def _has_help_flag(argv: Sequence[str]) -> bool:
 
 
 def run_science(argv: Sequence[str]) -> int:
-    """Runs any scientific command with Node's option grammar, output bytes and exit codes
-    (0 ok, 1 batch/case failure, 2 usage/validation error)."""
+    """Runs any scientific command with Node's option grammar and output bytes. Exit status (plan 0007, S4): 0 done,
+    1 failed once the work began (a request, recording or case that failed, a fit that failed, what was computed and
+    cannot be written, an unexpected error), 2 refused before it began (a usage error, an input that cannot be read or
+    is refused: ``_refusals()`` and ``OSError``; a request of a batch that is refused, by its plugin too, is that
+    request's failure). Node's command line gave 2 to all but a
+    failed request, recording or case."""
     if _has_help_flag(argv):
         sys.stdout.write(HELP)
         sys.stdout.flush()
@@ -641,7 +688,8 @@ def run_science(argv: Sequence[str]) -> int:
             if not files or not options.get('out'):
                 raise ValueError('design needs input files and --out')
             design = design_from(files, options)
-            write_json(options['out'], design)
+            with working():
+                write_json(options['out'], design)
             sys.stderr.write(f"wrote {options['out']} ({design['name']})\n")
             sys.stderr.flush()
             return 0
@@ -649,12 +697,17 @@ def run_science(argv: Sequence[str]) -> int:
         if command == 'pareto':
             if len(files) < 2 or not options.get('out'):
                 raise ValueError('pareto needs at least two result files and --out')
-            report = pareto_cli_report([(f, read_json(f)) for f in files], options.get('objectives'))
-            write_json(options['out'], report)
-            for row in report['rows']:
-                vals = '\t'.join(jsjson.number_to_string(float(row['values'][o])) for o in report['objectives'])
-                sys.stdout.write(f"{row['rank']}\t{row['name']}\t{vals}\n")
-            sys.stdout.flush()
+            try:
+                report = pareto_cli_report([(f, read_json(f)) for f in files], options.get('objectives'))
+            except (KeyError, IndexError, TypeError, AttributeError) as error:
+                # A run of another shape than a result's: an input refused, not a failure (the review of slice 3).
+                raise ValueError(str(error)) from error
+            with working():
+                write_json(options['out'], report)
+                for row in report['rows']:
+                    vals = '\t'.join(jsjson.number_to_string(float(row['values'][o])) for o in report['objectives'])
+                    sys.stdout.write(f"{row['rank']}\t{row['name']}\t{vals}\n")
+                sys.stdout.flush()
             front_count = sum(1 for row in report['rows'] if row['rank'] == 1)
             sys.stderr.write(f"wrote {options['out']}: {front_count} of {len(report['rows'])} on the front\n")
             sys.stderr.flush()
@@ -718,23 +771,24 @@ def run_science(argv: Sequence[str]) -> int:
                     raise ValueError('--labels must be yes or no')
                 written = export_files(files[0], options['format'], labels, root_option=options.get('root'))
             out_dir = Path(options['out-dir'])
-            if writer is not None:
-                # Names the folder's file system holds as one file are refused before any is written (T51); a
-                # folder made for them is removed again, so that nothing is left.
-                made = [folder for folder in (out_dir, *out_dir.parents) if not folder.exists()]
-                out_dir.mkdir(parents=True, exist_ok=True)
-                try:
-                    _one_file_each(options['out-dir'], [item['name'] for item in written])
-                except ConversionFailed:
-                    for folder in made:
-                        with contextlib.suppress(OSError):
-                            folder.rmdir()
-                    raise
-            for item in written:
-                out_dir.mkdir(parents=True, exist_ok=True)
-                target = nodepath.join(options['out-dir'], item['name'])
-                Path(target).write_text(item['text'], encoding='utf-8')
-                sys.stderr.write(f'wrote {target}\n')
+            with working():  # the files are computed: what fails now is no refusal (plan 0007, S4)
+                if writer is not None:
+                    # Names the folder's file system holds as one file are refused before any is written (T51); a
+                    # folder made for them is removed again, so that nothing is left.
+                    made = [folder for folder in (out_dir, *out_dir.parents) if not folder.exists()]
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        _one_file_each(options['out-dir'], [item['name'] for item in written])
+                    except ConversionFailed:
+                        for folder in made:
+                            with contextlib.suppress(OSError):
+                                folder.rmdir()
+                        raise
+                for item in written:
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    target = nodepath.join(options['out-dir'], item['name'])
+                    Path(target).write_text(item['text'], encoding='utf-8')
+                    sys.stderr.write(f'wrote {target}\n')
             sys.stderr.flush()
             return 0
 
@@ -753,15 +807,13 @@ def run_science(argv: Sequence[str]) -> int:
 
         from . import run as cli_run
         return cli_run.execute(command, files, options)
-    except ConversionFailed as failed:  # a format plugin that failed once it ran (plan 0006, slice 10)
-        from .english import english
-        sys.stderr.write(f'error: {english(str(failed))}\n')
-        sys.stderr.flush()
-        return 1
-    except OSError as error:
+    except Failed as failed:  # once the work began; a format plugin that failed once it ran (plan 0006, slice 10)
+        return _error_exit(str(failed), translate=failed.translate, status=1)
+    except OSError as error:  # an input that cannot be read
         from ..jobs.records import node_message
         return _error_exit(node_message(error), translate=False)
-    except Exception as error:  # noqa: BLE001 - Node CLI catches every rejection as exit 2 + error: <msg>
+    except Exception as error:  # noqa: BLE001 - Node's command line gave every rejection exit status 2
         msg = getattr(error, 'message', None)
         text = msg if isinstance(msg, str) and msg else str(error)
-        return _error_exit(text)
+        # A refusal exits 2; anything else is an unexpected error, a failure (plan 0007, S4).
+        return _error_exit(text, status=2 if isinstance(error, _refusals()) else 1)

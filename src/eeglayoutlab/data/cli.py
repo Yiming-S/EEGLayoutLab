@@ -20,6 +20,11 @@
 - ``build --root R --out DIR [--archive NAME ...] [--digest-archives] [--url-base URL]``: the author side; writes a
   manifest for every complete package of ``R``, the archives asked for, ``packages.json``, ``catalog.json`` and
   ``report.md`` (sizes against the Zenodo record limits).
+
+Exit status (plan 0007, S4): 0 done; 1 when it failed once it began (a download, an archive, a digest, a file that
+cannot be read or written, a path that conflicts, a package that differs from its manifest); 2 when it is refused
+before it begins (``Refusal``: a package that does not exist or is not installed, a package index that cannot be read,
+a package that does not accept this code, a root that cannot be used or written) and for a usage error.
 """
 from __future__ import annotations
 
@@ -47,14 +52,17 @@ ROOT_HELP = ('scientific root (default: EEG_REPOSITORY_ROOT, else the checkout t
 
 
 def add_commands(commands: Any) -> None:
-    data = commands.add_parser('data', help='install, list, verify and remove data packages',
+    """``data`` and its actions on ``commands``. Each parser refuses a prefix of an option (``allow_abbrev``, plan 0007,
+    S5), also when ``commands`` makes parsers that would accept one (this module's ``main``)."""
+    data = commands.add_parser('data', help='install, list, verify and remove data packages', allow_abbrev=False,
                                description='Data packages in the user data directory (EEGLAYOUTLAB_DATA_DIR).')
     data.add_argument('--data-dir', metavar='D', help='data directory (default: the platform user data directory)')
     actions = data.add_subparsers(dest='data_command', required=True, metavar='ACTION')
-    actions.add_parser('list', help='list installed packages')
-    verify = actions.add_parser('verify', help='check installed files against their manifests')
+    actions.add_parser('list', help='list installed packages', allow_abbrev=False)
+    verify = actions.add_parser('verify', help='check installed files against their manifests', allow_abbrev=False)
     verify.add_argument('names', nargs='*', metavar='NAME')
-    install = actions.add_parser('install', help='install packages by name from data/packages.json or from a manifest')
+    install = actions.add_parser('install', help='install packages by name from data/packages.json or from a manifest',
+                                 allow_abbrev=False)
     install.add_argument('targets', nargs='*', metavar='NAME',
                          help='package names (default: base and scalp-node-table), or a single manifest path/URL')
     install.add_argument('--examples', action='store_true',
@@ -73,7 +81,7 @@ def add_commands(commands: Any) -> None:
     install.add_argument('--copy', action='store_true', help='copy files instead of hard-linking when composing')
     install.add_argument('--any-code-version', action='store_true',
                          help='install even when the manifest does not accept this code version')
-    compose = actions.add_parser('compose', help='place installed packages in a scientific root',
+    compose = actions.add_parser('compose', help='place installed packages in a scientific root', allow_abbrev=False,
                                  description='Places the files of installed packages at their paths in a scientific '
                                  'root: hard links when possible, else checked copies. Nothing is written while a '
                                  'path conflicts. The root is a checkout: the installed application reads its '
@@ -83,9 +91,10 @@ def add_commands(commands: Any) -> None:
     compose.add_argument('--root', metavar='R', help=ROOT_HELP)
     compose.add_argument('--copy', action='store_true', help='copy the files instead of hard-linking them')
     compose.add_argument('--dry-run', action='store_true', help='report what would be done and write nothing')
-    remove = actions.add_parser('remove', help='remove an installed package')
+    remove = actions.add_parser('remove', help='remove an installed package', allow_abbrev=False)
     remove.add_argument('name', metavar='NAME')
-    build = actions.add_parser('build', help='write manifests, packages.json and archives for a scientific root')
+    build = actions.add_parser('build', help='write manifests, packages.json and archives for a scientific root',
+                               allow_abbrev=False)
     build.add_argument('--root', required=True, metavar='R', help='scientific root holding data/ and results/v2/')
     build.add_argument('--out', required=True, metavar='DIR', help='output directory')
     build.add_argument('--version', default='1.0.0', metavar='V', help='version of every package (default 1.0.0)')
@@ -96,6 +105,13 @@ def add_commands(commands: Any) -> None:
                        help='record deterministic archive sizes and SHA-256s in manifests without writing .tar files')
     build.add_argument('--url-base', metavar='URL',
                        help='https:// or file:// base URL recorded for each manifest in packages.json')
+
+
+class Refusal(PackageError):
+    """What a command refuses before it begins (exit status 2; plan 0007, S4): a package it names that does not
+    exist (``install``) or is not installed (``remove``, ``compose``), a package index that cannot be read, a package
+    that does not accept this code, a root that cannot be used. What fails once it began is a ``PackageError`` or an
+    ``OSError`` (exit status 1)."""
 
 
 def _say(message: str) -> None:
@@ -129,7 +145,9 @@ def run(args: argparse.Namespace) -> int:
             return _compose(store, args)
         if args.data_command == 'remove':
             current = store.find(args.name)
-            shared = composing.shared_files(current) if current else 0
+            if current is None:
+                raise Refusal(f'{args.name} is not installed')
+            shared = composing.shared_files(current)
             removed = store.remove(args.name)
             print(f'Removed {removed.manifest.stem}.')
             if shared:
@@ -138,6 +156,9 @@ def run(args: argparse.Namespace) -> int:
             return 0
         if args.data_command == 'build':
             return _build(args)
+    except Refusal as error:
+        _say(f'eeglayoutlab data: {error}')
+        return 2
     except PackageError as error:
         _say(f'eeglayoutlab data: {error}')
         return 1
@@ -233,9 +254,9 @@ def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Nam
         try:
             root = _resolve_root(args.root)
             auto_compose = _should_auto_compose(root, args)
-        except ValueError:
+        except ValueError as error:
             if args.root or args.compose:
-                raise
+                raise Refusal(str(error)) from None
             root = None
 
     if auto_compose and root is not None:
@@ -296,20 +317,23 @@ def _install(store: Store, args: argparse.Namespace) -> int:
 
     index_path = (pathlib.Path(args.index).expanduser().resolve() if args.index
                   else _resource('data/packages.json', root))
-    pkg_index = indexing.load_index(index_path)
+    try:  # what is decided before any package is installed refuses the command (exit status 2)
+        pkg_index = indexing.load_index(index_path)
 
-    requested: list[str] = list(targets) if targets else list(indexing.DEFAULT_PACKAGES)
-    if args.examples:
-        for name in indexing.examples_packages(root):
-            if name not in requested:
-                requested.append(name)
+        requested: list[str] = list(targets) if targets else list(indexing.DEFAULT_PACKAGES)
+        if args.examples:
+            for name in indexing.examples_packages(root):
+                if name not in requested:
+                    requested.append(name)
 
-    resolved = pkg_index.resolve(requested)
-    if not args.any_code_version:
-        ver = code_version()
-        for entry in resolved:
-            if not accepts(entry.accepts_code, ver):
-                raise PackageError(f'{entry.stem} needs code {entry.accepts_code}; this is {ver}')
+        resolved = pkg_index.resolve(requested)
+        if not args.any_code_version:
+            ver = code_version()
+            for entry in resolved:
+                if not accepts(entry.accepts_code, ver):
+                    raise PackageError(f'{entry.stem} needs code {entry.accepts_code}; this is {ver}')
+    except PackageError as error:
+        raise Refusal(str(error)) from None
 
     from_root = pathlib.Path(args.from_root).resolve() if args.from_root else None
     total_needed = sum(entry.total_size for entry in resolved if store.find(entry.name) is None)
@@ -404,6 +428,13 @@ def _compose(store: Store, args: argparse.Namespace) -> int:
     if refusal is not None:
         _say(f'eeglayoutlab data: {refusal}')
         return 2
+    # A root that is no checkout, and a package that is not installed, are refused before anything is compared.
+    if not (root / 'configs').is_dir():
+        raise Refusal(f'{root} has no configs/ directory; compose into a checkout of EEGLayoutLab')
+    try:
+        composing._select(store, args.names or None)
+    except PackageError as error:
+        raise Refusal(str(error)) from None
     return _compose_into(store, root, args.names or None, copy=args.copy, dry_run=args.dry_run)
 
 
@@ -506,7 +537,7 @@ def report(summary: dict[str, Any]) -> str:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog='eeglayoutlab')
+    parser = argparse.ArgumentParser(prog='eeglayoutlab', allow_abbrev=False)
     add_commands(parser.add_subparsers(dest='command', required=True))
     return run(parser.parse_args(argv))
 

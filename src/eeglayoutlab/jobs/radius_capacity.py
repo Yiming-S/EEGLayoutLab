@@ -29,7 +29,7 @@ answer is no proof either.
 
 A request without ``min_spacing_mm`` (4 mm) is never judged: its answer is unavailable, so no request of before is
 refused. ``check(request, table)`` raises ``CapacityRefusal`` (a ``ValueError`` with status 400) with the refusal's
-message; the queue calls it on a submission, after a lookup found nothing and before the queue's own admission, never
+message and its ``reason`` (``CapacityRefusal.REASONS``); the queue calls it on a submission, after a lookup found nothing and before the queue's own admission, never
 on a lookup, and the command line before it starts the worker.
 """
 from __future__ import annotations
@@ -54,13 +54,21 @@ __all__ = ['SCHEMA', 'TABLE', 'VERDICTS', 'CapacityRefusal', 'region_message', '
 
 
 class CapacityRefusal(ValueError):
-    """A search the capacity table refuses: answered 400 with ``message``."""
+    """A search the capacity table refuses: answered 400 with ``message``. ``reason`` names the bound that refuses it
+    (``REASONS``): ``region_capacity``, one region of a preset mask holds fewer electrodes than it needs;
+    ``each_region_capacity``, each region of a free mode does; ``total_capacity``, the regions of an adaptive
+    allocation together hold fewer than its electrodes. Public as ``eeglayoutlab.api.CapacityRefusal`` (plan 0007,
+    S3); a pickle keeps ``reason`` and the message."""
 
     status = 400
+    REASONS = ('region_capacity', 'each_region_capacity', 'total_capacity')
 
-    def __init__(self, message: str):
+    def __init__(self, reason: str, message: str):
         super().__init__(message)
-        self.message = message
+        self.reason, self.message = reason, message
+
+    def __reduce__(self) -> tuple:
+        return type(self), (self.reason, self.message), self.__dict__
 
 
 def region_message(spacing_mm: int, radius_mm: int, site: str, upper: int, required: int) -> str:
@@ -161,59 +169,66 @@ def assess(request: dict, table: Optional[dict]) -> dict:
     """The capacity answer of a canonical radius request (the endpoint's body): ``{spacing_mm, radius_mm,
     available, verdict, message, regions: [{site, required, lower, upper}], total: {required, lower, upper}}``,
     ``required`` of a region ``None`` under adaptive allocation."""
+    return _assessed(request, table)[0]
+
+
+def _assessed(request: dict, table: Optional[dict]) -> tuple[dict, Optional[str]]:
+    """``assess``'s answer and, when it refuses, the refusal's reason (``CapacityRefusal.REASONS``), else ``None``.
+    The reason is not a member of the answer, which is the endpoint's body."""
     spacing = request.get('min_spacing_mm')
     if spacing is None or table is None:
-        return unavailable(request)
+        return unavailable(request), None
     radius = int(request['radius_mm'])
     sites = _sites(request)
     try:
         index = table['radii_mm'].index(radius)
         cells = [table['sites'][site][str(spacing)] for site in sites]
     except (KeyError, ValueError):
-        return unavailable(request)
+        return unavailable(request), None
     lower = [cell['lower'][index] for cell in cells]
     upper = [cell['upper'][index] for cell in cells]
     total = int(request.get('electrode_count') or DEFAULT_ELECTRODES)
     regions = len(sites)
     preset = request['mode'] == 'preset'
 
-    def refusal(i: int, required: int) -> str:
+    def refusal(i: int, required: int) -> tuple[str, str]:
         if preset:
-            return region_message(spacing, radius, sites[i], upper[i], required)
-        return each_region_message(spacing, radius, upper[i], required)
+            return 'region_capacity', region_message(spacing, radius, sites[i], upper[i], required)
+        return 'each_region_capacity', each_region_message(spacing, radius, upper[i], required)
 
+    reason: Optional[str] = None
     message = None
     if request.get('allocation_mode') == 'adaptive':
         required: list[Optional[int]] = [None] * regions
         short = next((i for i in range(regions)
                       if upper[i] is not None and upper[i] < MIN_ADAPTIVE_REGION_ELECTRODES), None)
         if short is not None:
-            message = refusal(short, MIN_ADAPTIVE_REGION_ELECTRODES)
+            reason, message = refusal(short, MIN_ADAPTIVE_REGION_ELECTRODES)
         elif all(u is not None for u in upper) and sum(upper) < total:
-            message = total_message(spacing, radius, sum(upper), total)
+            reason, message = 'total_capacity', total_message(spacing, radius, sum(upper), total)
         regions_fit = all(low >= MIN_ADAPTIVE_REGION_ELECTRODES for low in lower) and sum(lower) >= total
     else:
         quotient, remainder = divmod(total, regions)
         required = [quotient + int(i < remainder) for i in range(regions)]
         over = next((i for i in range(regions) if upper[i] is not None and required[i] > upper[i]), None)
         if over is not None:
-            message = refusal(over, required[over])
+            reason, message = refusal(over, required[over])
         regions_fit = all(need <= low for need, low in zip(required, lower))
     verdict = 'refused' if message is not None else 'regions_fit' if regions_fit else 'uncertain'
     return {'spacing_mm': spacing, 'radius_mm': radius, 'available': True, 'verdict': verdict, 'message': message,
             'regions': [{'site': site, 'required': need, 'lower': low, 'upper': up}
                         for site, need, low, up in zip(sites, required, lower, upper)],
             'total': {'required': total, 'lower': sum(lower),
-                      'upper': None if any(u is None for u in upper) else sum(upper)}}
+                      'upper': None if any(u is None for u in upper) else sum(upper)}}, reason
 
 
 def check(request: dict, table: Optional[dict]) -> None:
     """Raises ``CapacityRefusal`` when ``assess`` refuses ``request``; a 4 mm request is never refused."""
     if request.get('min_spacing_mm') is None:
         return
-    answer = assess(request, table)
+    answer, reason = _assessed(request, table)
     if answer['verdict'] == 'refused':
-        raise CapacityRefusal(answer['message'])
+        raise CapacityRefusal(reason, answer['message'])
 
 
 class CapacityTable:
