@@ -33,7 +33,7 @@ CANARY = 'QA_CANARY'
 def _metric() -> dict:
     """A metric's declaration document with every kind of free text."""
     return {
-        'api': '>=0.1.0,<0.2.0',
+        'api': '>=1.0.0,<2.0.0',
         'label': {'en': 'Paths', 'zh-CN': '路径'},
         'description': {'en': 'A metric with every kind of text.', 'zh-CN': '每种文本。'},
         'option_schema': {'type': 'object', 'additionalProperties': False, 'properties': {

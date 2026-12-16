@@ -204,10 +204,11 @@ def _name(plugin: Any) -> str:
 def check_api_range(plugin: Any) -> None:
     """``plugin``, a plugin class, declares ``api``: a range in the grammar of a data package's ``accepts_code``,
     every clause of it in the grammar, that this interface's ``API_VERSION`` meets."""
+    from ..adapters.extensions import options  # the range to declare, in a failure's message
     declared = getattr(plugin, 'api', None)
     if not isinstance(declared, str):
         raise AssertionError(f"{_name(plugin)} declares no 'api', the range of interface versions it accepts "
-                             f"(such as '>=0.1.0,<0.2.0')")
+                             f"(such as '{options.API_RANGE}')")
     # Clause by clause, since the grammar's reader stops at the first clause that fails.
     for clause in declared.split(','):
         try:
@@ -216,7 +217,8 @@ def check_api_range(plugin: Any) -> None:
             raise AssertionError(f'{_name(plugin)}.api {declared!r} has a clause outside the grammar: {clause!r}') \
                 from None
     if not _accepts(declared, API_VERSION):
-        raise AssertionError(f'{_name(plugin)}.api {declared!r} does not accept this interface, {API_VERSION}')
+        raise AssertionError(f'{_name(plugin)}.api {declared!r} does not accept this interface, {API_VERSION}: '
+                             f'declare {options.API_RANGE!r}')
 
 
 # --- Findings ---------------------------------------------------------------------------------------------------------
@@ -531,7 +533,7 @@ class _Scenes:
         within its declared ``electrodes`` ``[low, high]``: standard64 when 64 lies within them, then each random
         layout with its own seed and regions, of its own size brought within them (``min(max(K, low), high)``). None
         when the kit's scenes, ``evaluate`` on Ernie, lie outside its declared ``actions`` or ``heads`` (which API
-        0.1.0 does not allow), and a check on none fails (``_no_layout``)."""
+        1.0.0 does not allow), and a check on none fails (``_no_layout``)."""
         capabilities = declaration.document.get('capabilities', {})
         if 'evaluate' not in capabilities.get('actions', ('evaluate',)) or \
                 'ernie' not in capabilities.get('heads', ('ernie',)):

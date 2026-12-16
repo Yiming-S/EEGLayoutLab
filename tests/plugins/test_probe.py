@@ -176,7 +176,7 @@ def test_each_enabled_entry_is_loaded_alone_in_a_process_of_its_own(zoo, markers
         ready = by[distribution_name]
         assert len(ready['identity_sha256']) == 64 and len(ready['code_sha256']) == 64
         assert ready['entry']['distribution'] == distribution_name and ready['findings'] == []
-        assert ready['declaration']['api'] == '>=0.1.0,<0.2.0' and 'Scratch' in ready['declaration']['label']['en']
+        assert ready['declaration']['api'] == '>=1.0.0,<2.0.0' and 'Scratch' in ready['declaration']['label']['en']
     assert by['ready-format']['declaration']['read'] is True and by['ready-format']['declaration']['write'] is False
     assert by['ready-noise']['declaration']['option_schema']['properties']['rho']['default'] == 0.5
     # Every plugin that was imported was imported once, each in a process of its own, none in this one; what was not

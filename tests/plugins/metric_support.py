@@ -40,7 +40,7 @@ def _text(en):
 
 
 class Spread:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Spread', 'zh-CN': '分布'}
     description = {'en': 'How far the evaluated electrodes lie from their centroid.',
                    'zh-CN': '已评价电极离中心的距离。'}
@@ -174,7 +174,7 @@ class DescribesPath(Spread):
 
 class Noise:
     """A noise model of the same module: independent noise of the calibrated variance."""
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Plain noise'}
     description = {'en': 'Independent electrode noise.'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {}}

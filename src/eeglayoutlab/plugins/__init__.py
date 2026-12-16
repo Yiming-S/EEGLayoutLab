@@ -18,11 +18,10 @@ host's own and private, so that their mechanics can change without a new ``API_V
 (``py.typed``), so an author can check a plugin against the protocols with a type checker.
 
 **Versions.** ``API_VERSION`` is a version line of its own, not the HTTP interface's ``eeglayoutlab.API_VERSION``. It
-is 0.1.0 while the interface is provisional, when a minor version may break it, and becomes 1.0.0 at EEGLayoutLab
-1.0; from then on a minor version adds and a major version breaks. A plugin declares the versions it accepts as
-``api``, a range in the grammar of a data package's ``accepts_code``: comma-separated ``>=``, ``>``, ``<=``, ``<`` and
-``==`` clauses on MAJOR.MINOR.PATCH, such as ``'>=0.1.0,<0.2.0'`` while provisional and ``'>=1.0.0,<2.0.0'`` after.
-The kit checks it (``testing.check_api_range``).
+is 1.0.0 from EEGLayoutLab 1.0 (0.5 had the provisional 0.1.0): a minor version adds and a major version breaks. A
+plugin declares the versions it accepts as ``api``, a range in the grammar of a data package's ``accepts_code``:
+comma-separated ``>=``, ``>``, ``<=``, ``<`` and ``==`` clauses on MAJOR.MINOR.PATCH, such as ``'>=1.0.0,<2.0.0'``.
+A plugin whose range excludes the running version is refused. The kit checks it (``testing.check_api_range``).
 
 **A plugin class.** An entry point names a class that matches its group's protocol by structure; it need not subclass
 it. Its declarations are plain class attributes, which the protocols read as read-only properties (a ``dict`` where
@@ -96,7 +95,7 @@ __all__ = [
     'PluginError', 'PluginOptionError',
 ]
 
-API_VERSION = '0.1.0'
+API_VERSION = '1.0.0'
 
 # The electrodes of a layout that the evaluation scores (``workflows.design_evaluation``: 8 to 64), and those of the
 # standard64 reference.
@@ -161,7 +160,7 @@ class _Plugin(Protocol):
 
     @property
     def api(self) -> str:
-        """The range of interface versions the plugin accepts, such as ``'>=0.1.0,<0.2.0'``."""
+        """The range of interface versions the plugin accepts, such as ``'>=1.0.0,<2.0.0'``."""
         ...
 
     @property

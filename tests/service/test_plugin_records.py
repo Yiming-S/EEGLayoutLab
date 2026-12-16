@@ -120,6 +120,41 @@ def test_the_fixtures_are_what_the_writer_builds_and_no_plugin_is_installed():
         assert normalize_design_request(result['request']) == request
 
 
+def test_the_records_of_1_0_differ_from_0_5_only_by_the_range_and_both_are_read(tmp_path, no_process):
+    """Plan 0007, Q13: 0.5's fixtures, whose plugins declared ``>=0.1.0,<0.2.0``, are read at 1.0.0 as every test
+    here reads them; 1.0's, whose plugins declare ``>=1.0.0,<2.0.0``, hold the same request, and differ only where the
+    range is (the declarations, their digests in the entries, and so the keys). A library lists both, each plugin
+    with the same label and options and an identity of its own."""
+    root = tmp_path / 'root'
+    library_root(root, runtime_config(str(tmp_path)).python)
+    pairs = {}
+    for name in fixtures.NAMES:
+        old, new = stored(name), jsjson.parse(fixtures.read(name, '1.0'))
+        assert old['result']['request'] == new['result']['request'] and old['key'] != new['key']
+        for cache, declared in ((old, '>=0.1.0,<0.2.0'), (new, '>=1.0.0,<2.0.0')):
+            request = normalize_design_request(cache['result']['request'], plugins=True)
+            assert request_key(request, cache['identity']) == cache['key']
+            validate_design_result(cache['result'], request)
+            assert design_result.plugin_identity_matches(cache['identity'], cache['result'])
+            assert {item['declaration']['api'] for item in cache['result']['provenance']['extensions'].values()} \
+                == {declared}
+            write_record(root, cache)
+        then = jsjson.parse(jsjson.stringify(old).replace('>=0.1.0,<0.2.0', '>=1.0.0,<2.0.0'))
+        for key, item in new['result']['provenance']['extensions'].items():
+            kept = then['result']['provenance']['extensions'][key]
+            assert (kept['declaration'], kept['describe']) == (item['declaration'], item['describe'])
+            assert {**kept['entry'], 'declaration_sha256': None} == {**item['entry'], 'declaration_sha256': None}
+            assert kept['entry']['declaration_sha256'] != item['entry']['declaration_sha256']
+        pairs[name] = (old['key'], new['key'])
+    rows = {row['id']: row for row in library(root).list()['records']}
+    for old_key, new_key in pairs.values():
+        then, now = rows[old_key]['extensions'], rows[new_key]['extensions']
+        assert list(then) == list(now)
+        for key in then:
+            assert {**then[key], 'identity_sha256': None} == {**now[key], 'identity_sha256': None}
+            assert then[key]['identity_sha256'] != now[key]['identity_sha256']
+
+
 # --- Listed, opened, compared -------------------------------------------------------------------------------------
 
 

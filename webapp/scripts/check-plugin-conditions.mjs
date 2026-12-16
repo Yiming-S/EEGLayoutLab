@@ -6,7 +6,8 @@
  * no conductivity scenario, robustness or data prior at all); at most 8 metrics; plugin text in the page's language,
  * else English, as plain text; the form of before when nothing is offered or the request fails; and a restored draft
  * or running job that keeps its plugins, never independent noise. The declarations are those of the synthetic records
- * of contracts/fixtures/plugin-records (a number, an integer, an enum and a boolean option among them).
+ * of contracts/fixtures/plugin-records/1.0, as plugins of API 1.0.0 declare them (a number, an integer, an enum and a
+ * boolean option among them); a plugin listed with 0.5's range is not offered (plan 0007, Q7).
  *
  * The review of slice 9 added: the form's changes as pure transitions (lib/plugin-conditions.ts) and the form's use of
  * them, a data prior that finishes loading after a plugin was chosen, options a declaration no longer has, the
@@ -43,7 +44,7 @@ import { createHookHarness } from './helpers/hook-harness.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const HAN = /[㐀-鿿]/;
-const cache = name => JSON.parse(fs.readFileSync(path.join(root, '../contracts/fixtures/plugin-records', `${name}.json`), 'utf8'));
+const cache = name => JSON.parse(fs.readFileSync(path.join(root, '../contracts/fixtures/plugin-records/1.0', `${name}.json`), 'utf8'));
 const both = cache('both').result;
 const declarations = Object.fromEntries(Object.entries(both.provenance.extensions).map(([key, item]) => [key.split(':')[1], item.declaration]));
 const NOISE = 'example.exponential', COVERAGE = 'example.coverage', SYMMETRY = 'example.symmetry';
@@ -122,6 +123,8 @@ void test('only a design evaluation of a page that manages plugins offers the re
     entry('metrics', 'example.refused', metric({ en: 'Refused' }), { status: 'refused', reason: 'declaration' }),
     entry('metrics', 'example.builtin', metric({ en: 'Built in' }), { builtin: true }),
     entry('metrics', 'example.unchecked', { ...metric({ en: 'Unchecked' }), label: 'not a label' }),
+    // A range without API 1.0.0, as a plugin of 0.5 declares it, is checked by the page as by the service (plan 0007, Q7).
+    entry('metrics', 'example.old', { ...metric({ en: 'Old' }), api: '>=0.1.0,<0.2.0' }),
     entry('metrics', 'example.twice', metric({ en: 'Twice' })), entry('metrics', 'example.twice', metric({ en: 'Twice' }), { distribution: 'other' }),
   ]));
   assert.deepEqual(listed.metrics.map(plugin => plugin.name), [COVERAGE, SYMMETRY]);

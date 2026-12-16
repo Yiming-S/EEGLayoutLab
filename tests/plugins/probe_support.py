@@ -28,7 +28,7 @@ from .install_support import Installs, _pyproject, _site_packages
 
 ROOT = Path(__file__).resolve().parents[2]
 MARKERS = 'SCRATCH_PLUGIN_MARKERS'
-API = "'>=0.1.0,<0.2.0'"
+API = "'>=1.0.0,<2.0.0'"
 
 NOISE = '''
     api = {api}

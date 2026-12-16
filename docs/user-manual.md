@@ -444,7 +444,7 @@ print(api.evaluate_design(design, robustness=True)['nominal']['field_relative'])
 
 ### Plugins (`eeglayoutlab plugins`)
 
-A plugin adds a noise model, a layout metric or a coordinate format. It is a Python distribution installed into the interpreter that computes and enabled by you; a plugin that is installed but not enabled is never loaded. Plugins need macOS or Linux (native Windows is not supported), and their interface (`API_VERSION` 0.1.0) is provisional until 1.0. See [Plugins](plugins.md) and the MIT-licensed [example plugins](../examples/plugins/README.md).
+A plugin adds a noise model, a layout metric or a coordinate format. It is a Python distribution installed into the interpreter that computes and enabled by you; a plugin that is installed but not enabled is never loaded. Plugins need macOS or Linux (native Windows is not supported), and their interface is `API_VERSION` 1.0.0: a plugin written for 0.5 declares `>=1.0.0,<2.0.0` before it is used again, and the records it computed stay readable. See [Plugins](plugins.md) and the MIT-licensed [example plugins](../examples/plugins/README.md).
 
 ```sh
 eeglayoutlab plugins                      # the interpreters that compute, and their plugins

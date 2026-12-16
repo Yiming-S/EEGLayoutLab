@@ -26,7 +26,7 @@ __all__ = ['DistanceNoise']
 class DistanceNoise:
     """The entry point ``example.distance_noise`` of the group ``eeglayoutlab.noise_models``."""
 
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Distance-dependent noise (example)', 'zh-CN': '随距离衰减的噪声（示例）'}
     description = {
         'en': 'Each electrode has the calibrated variance; electrodes d mm apart share a fraction rho exp(-d / L) of '

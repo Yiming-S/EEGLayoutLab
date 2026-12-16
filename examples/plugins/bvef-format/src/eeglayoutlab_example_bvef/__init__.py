@@ -101,7 +101,7 @@ def _escaped(text: str) -> str:
 class BrainVisionElectrodes:
     """The entry point ``example.bvef`` of the group ``eeglayoutlab.coordinate_formats``: a reader and a writer."""
 
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'BrainVision-style electrodes (example)', 'zh-CN': 'BrainVision 风格电极文件（示例）'}
     description = {
         'en': 'Cartesian electrodes and the Nasion, LPA and RPA fiducials in XML files in the shape of a BrainVision '

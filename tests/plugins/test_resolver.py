@@ -457,7 +457,7 @@ RESOURCES = ('data/kept.txt', 'data/unlisted.txt')
 
 
 class Synth:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
 '''
 
 
@@ -528,7 +528,7 @@ RESOURCES = ('data/kept.txt', 'data/link.txt')
 
 
 class Reading:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
 '''
 
 
@@ -615,7 +615,7 @@ def test_a_module_too_large_or_a_file_that_vanishes_is_refused_by_name(tmp_path,
 
 def test_broken_metadata_never_crashes_and_is_refused_by_name_only_where_needed(tmp_path, monkeypatch):
     site = tmp_path / 'site'
-    api = 'class Plugin:\n    api = ">=0.1.0,<0.2.0"\n'
+    api = 'class Plugin:\n    api = ">=1.0.0,<2.0.0"\n'
     for name in ('fine_plugin', 'needy_plugin', 'loose_plugin', 'points_plugin', 'bytes_plugin'):
         (site / name).mkdir(parents=True)
         (site / f'{name}/__init__.py').write_text(api, encoding='utf-8')

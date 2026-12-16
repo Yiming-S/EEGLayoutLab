@@ -90,7 +90,7 @@ function oversized(units) {
     properties[`option_${String(index).padStart(2, '0')}`] = { type: 'string', enum: values, default: values[0], 'x-label': { en: 'Option' } };
   }
   return {
-    api: '>=0.1.0,<0.2.0', label: { en: 'Large' }, description: { en: 'Large.' },
+    api: '>=1.0.0,<2.0.0', label: { en: 'Large' }, description: { en: 'Large.' },
     option_schema: { type: 'object', additionalProperties: false, properties }, capabilities: {}, calibration: 'marginal',
   };
 }

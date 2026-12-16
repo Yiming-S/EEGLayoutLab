@@ -92,7 +92,7 @@ def test_each_wheel_holds_its_package_alone(installed):
     for directory, (distribution, module, _, _) in PLUGINS.items():
         with zipfile.ZipFile(wheels[directory]) as wheel:
             tops = {name.split('/')[0] for name in wheel.namelist()}
-        assert tops == {module, f'{module}-0.1.0.dist-info'}, tops
+        assert tops == {module, f'{module}-1.0.0.dist-info'}, tops
 
 
 def test_each_example_passes_the_whole_kit(installed):

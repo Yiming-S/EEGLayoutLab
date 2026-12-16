@@ -219,7 +219,7 @@ def test_a_noise_plugin_and_metrics_run_in_one_worker(plugin_python, noise):
 # for ``s8.other`` a module of its distribution that is not its code.
 _VALUE_METRIC = '''
 class {name}:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {{'en': '{name}'}}
     description = {{'en': 'A metric of two distributions, one requiring the other.'}}
     option_schema = {{'type': 'object', 'additionalProperties': False, 'properties': {{}}}}

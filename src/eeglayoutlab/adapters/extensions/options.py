@@ -9,9 +9,11 @@ same canonical form in TypeScript, and the corpus ``contracts/fixtures/plugin-op
 
 - ``declare(plugin, group, name)``: the checked ``Declaration`` of a plugin class, the entry point named ``name`` of
   ``group`` (``declaration_document`` then ``check_declaration``).
-- ``check_declaration(group, name, document, home=None)``: the same, from a declaration document; ``home``, a text
-  no text of it may hold (the host gives its home directory where it accepts a plugin's declaration,
-  ``jobs.extensions``, as the worker gives it to the check of ``describe()``).
+- ``check_declaration(group, name, document, home=None, stored=False)``: the same, from a declaration document;
+  ``home``, a text no text of it may hold (the host gives its home directory where it accepts a plugin's declaration,
+  ``jobs.extensions``, as the worker gives it to the check of ``describe()``); ``stored``, a declaration a stored
+  record holds, whose ``api`` is checked against the grammar but not against this interface's version (plan 0007,
+  Q13: a record of 0.5, whose plugins declared ``>=0.1.0,<0.2.0``, stays readable).
 - ``canonical_options(declaration, options)``: the canonical form of submitted options, a ``CanonicalOptions``.
 
 Errors are ``DeclarationError`` and ``OptionError``, both ``ValueError``, with a ``code`` of ``DECLARATION_REASONS``
@@ -27,7 +29,7 @@ characters (design 0006, section 4).
 
 - ``api``: the range of interface versions accepted, in the grammar of a data package's ``accepts_code``, written
   with ASCII digits, ``.``, ``,``, ``<``, ``>``, ``=`` and spaces only; every clause in the grammar, and
-  ``eeglayoutlab.plugins.API_VERSION`` accepted;
+  ``eeglayoutlab.plugins.API_VERSION`` accepted (not checked in a stored record's, ``stored``);
 - ``label`` and ``description``: texts, ``{"en": ..., "zh-CN": ...}``, English required, no other language;
 - ``option_schema``: ``{"type": "object", "additionalProperties": false, "properties": {...}}``, nothing else, with
   at most 16 properties, each an option (below);
@@ -36,7 +38,7 @@ characters (design 0006, section 4).
   ``["ernie"]``, where ``"ernie"`` is the head of a request without ``head_id``, so a plugin is used only in a
   request that names no head; ``electrodes``, ``{"minimum": m, "maximum": n}`` with 8 <= m <= n <= 64, the layouts
   it scores. A member left out takes its bound, and a value outside the bound is refused as widening it. A format
-  has no capability in API 0.1.0, so its ``capabilities`` is ``{}``. They are checked here as declared; the actions
+  has no capability in API 1.0.0, so its ``capabilities`` is ``{}``. They are checked here as declared; the actions
   that use a plugin hold a request to them.
 - the group's own: a noise model's ``calibration``, ``marginal``, ``contrast_power`` or ``changes_power``; a metric's
   ``outputs``, one to 16 by name, each ``{"label": texts, "unit": ..., "direction": "max" | "min" | "none"}`` with no
@@ -103,7 +105,8 @@ string ``enum``: an object whose keys are exactly the values, each a text as a l
   plugin, not a class); ``method``: a noise model or metric lacks a method of its protocol;
 - ``member``: a member that is no declaration's; ``missing``: a required member or keyword is absent (``minimum``
   and ``maximum`` are required with ``x-decimals``);
-- ``api``: the range is outside the grammar; ``api_incompatible``: it does not accept this interface's version;
+- ``api``: the range is outside the grammar; ``api_incompatible``: it does not accept this interface's version (its
+  message names the range to declare, ``API_RANGE``);
 - ``language``: a text in a language other than ``en`` and ``zh-CN``; ``english``: no English; ``text``: a text that
   is not one (a path among them), or a text map that is not an object; ``text_length``: a text too long;
 - ``schema``: ``option_schema`` is not the object above, or a property is not an object; ``options_count``: more
@@ -165,7 +168,7 @@ from ...plugins import (API_VERSION, CoordinateReader, CoordinateWriter, LayoutM
 from ...schemas import jsjson
 
 __all__ = [
-    'GROUPS', 'MEMBERS', 'CALIBRATIONS', 'DIRECTIONS', 'TYPES', 'LANGUAGES', 'BOUNDS', 'LIMITS',
+    'GROUPS', 'MEMBERS', 'CALIBRATIONS', 'DIRECTIONS', 'TYPES', 'LANGUAGES', 'BOUNDS', 'LIMITS', 'API_RANGE',
     'DECLARATION_REASONS', 'OPTION_REASONS', 'DeclarationError', 'OptionError', 'OptionSpec', 'Declaration',
     'CanonicalOptions', 'check_name', 'check_declaration', 'declaration_document', 'declare', 'check_option',
     'canonical_options', 'CORPUS', 'CORPUS_VERSION', 'corpus_text', 'main',
@@ -223,6 +226,9 @@ MAX_UNIT = 32
 MAX_SUFFIXES = 16
 MAX_SUFFIX = 32
 MAX_API = 128
+# The range a plugin for this interface declares, every minor version of its major one (plan 0007, Q7): what a refusal
+# of another range tells its author.
+API_RANGE = f'>={int(API_VERSION.split(".")[0])}.0.0,<{int(API_VERSION.split(".")[0]) + 1}.0.0'
 MAX_DECLARATION = 32768
 LIMITS = types.MappingProxyType({
     'api_characters': MAX_API,
@@ -504,16 +510,17 @@ def _group(group: Any) -> str:
     return group
 
 
-def _api(value: Any, path: _Path) -> str:
+def _api(value: Any, path: _Path, stored: bool = False) -> str:
     if not isinstance(value, str) or len(value) > MAX_API or not _API.fullmatch(value):
-        raise DeclarationError('api', path, 'api is a range such as ">=0.1.0,<0.2.0"')
+        raise DeclarationError('api', path, f'api is a range such as "{API_RANGE}"')
     for clause in value.split(','):
         try:
             _accepts(clause, API_VERSION)
         except ValueError:
             raise DeclarationError('api', path, f'api has a clause outside the grammar: {clause!r}') from None
-    if not _accepts(value, API_VERSION):
-        raise DeclarationError('api_incompatible', path, f'api does not accept this interface, {API_VERSION}')
+    if not stored and not _accepts(value, API_VERSION):
+        raise DeclarationError('api_incompatible', path, f'api {value} does not accept this interface, {API_VERSION}: '
+                                                         f'a plugin for it declares api = "{API_RANGE}"')
     return str(value)
 
 
@@ -801,10 +808,12 @@ def _suffixes(value: Any, path: _Path) -> list[str]:
     return seen
 
 
-def check_declaration(group: Any, name: Any, document: Any, *, home: Optional[str] = None) -> Declaration:
+def check_declaration(group: Any, name: Any, document: Any, *, home: Optional[str] = None,
+                      stored: bool = False) -> Declaration:
     """The checked declaration of the plugin ``name`` of ``group`` from its declaration document (the module's
     "The declaration document"), or ``DeclarationError``. ``home``: a text that no text of it may hold (the module's
-    "no path"; one of a single character is none)."""
+    "no path"; one of a single character is none). ``stored``: the declaration of a stored record, whose ``api`` need
+    not accept this interface's version (plan 0007, Q13); a probe and a selection check it."""
     group = _group(group)
     name = check_name(name)
     if not isinstance(document, Mapping):
@@ -817,7 +826,7 @@ def check_declaration(group: Any, name: Any, document: Any, *, home: Optional[st
         if member not in document:
             raise DeclarationError('missing', (member,), f'a declaration of {group} has {member}')
     normalized: dict[str, Any] = {
-        'api': _api(document['api'], ('api',)),
+        'api': _api(document['api'], ('api',), stored),
         'label': _texts(document['label'], ('label',), MAX_LABEL, home=home),
         'description': _texts(document['description'], ('description',), MAX_DESCRIPTION, multiline=True, home=home),
     }

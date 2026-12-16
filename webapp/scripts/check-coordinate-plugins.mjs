@@ -33,7 +33,7 @@ const LONE = String.fromCharCode(0xd800);
 
 /** A format declaration as the host makes it canonical (the scratch table of tests/plugins/format_support.py). */
 const TABLE = {
-  api: '>=0.1.0,<0.2.0', capabilities: {},
+  api: '>=1.0.0,<2.0.0', capabilities: {},
   description: { en: 'Name, x, y, z and a region, a line.', 'zh-CN': '每行一个电极：名称、x、y、z和分区。' },
   label: { en: 'Scratch table', 'zh-CN': '临时表格' },
   option_schema: { additionalProperties: false, properties: {

@@ -9,6 +9,11 @@ declarations and the canonical options, ``schemas.design_evaluation`` for the re
 and every check of the readers hold. The scores are synthetic and consistent: a noise plugin changes the
 localization scores only, the field scores are those of independent noise.
 
+Two releases' fixtures are kept (plan 0007, Q13): 0.5's, whose plugins declared ``>=0.1.0,<0.2.0``, byte for byte
+in ``plugin-records``, read at 1.0.0 as stored records (their range not checked against the running interface); and
+1.0's, whose plugins declare ``>=1.0.0,<2.0.0``, in ``plugin-records/1.0``. They differ only where the range is: the
+declarations, their digests in the entries, and so the keys.
+
 ``python tests/service/plugin_records_support.py --write`` writes the fixtures; ``--check`` (and
 ``tests/service/test_plugin_records.py``) compares them with what this module builds.
 """
@@ -28,6 +33,9 @@ from eeglayoutlab.schemas.design_evaluation import normalize_design_request
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / 'contracts/fixtures/plugin-records'
 NAMES = ('noise', 'metrics', 'both')
+# {release: (the range its plugins declare, the directory of its fixtures)}; 0.5's are the module's DECLARATIONS.
+RELEASES = {'0.5': ('>=0.1.0,<0.2.0', FIXTURES), '1.0': ('>=1.0.0,<2.0.0', FIXTURES / '1.0')}
+CURRENT = '1.0'
 NOISE = 'example.exponential'
 COVERAGE = 'example.coverage'
 SYMMETRY = 'example.symmetry'
@@ -120,12 +128,17 @@ VALUES = {
 }
 
 
-def declaration(name: str) -> plugin_options.Declaration:
-    group, document = DECLARATIONS[name]
-    return plugin_options.check_declaration(group, name, document)
+def document(name: str, release: str = '0.5') -> dict:
+    """The plugin's declaration document as the plugins of ``release`` declared it."""
+    return {**DECLARATIONS[name][1], 'api': RELEASES[release][0]}
 
 
-def entry(name: str) -> dict:
+def declaration(name: str, release: str = '0.5') -> plugin_options.Declaration:
+    """The checked declaration: an earlier release's as a stored record's is read (plan 0007, Q13)."""
+    return plugin_options.check_declaration(group_of(name), name, document(name, release), stored=release != CURRENT)
+
+
+def entry(name: str, release: str = '0.5') -> dict:
     """The plugin's identity entry: what its files would give (``identity.resolved``), and the digest of its raw
     declaration document as the probe would read it from the class (``identity.declaration_sha256``, the review of
     slice 7)."""
@@ -133,20 +146,21 @@ def entry(name: str) -> dict:
     resolved = plugin_identity.resolved(distribution, version, target,
                                         {key: sha(text) for key, text in modules.items()},
                                         {key: sha(text) for key, text in resources.items()}, depends)
-    return plugin_identity.entry(resolved, plugin_identity.declaration_sha256(DECLARATIONS[name][1]))
+    return plugin_identity.entry(resolved, plugin_identity.declaration_sha256(document(name, release)))
 
 
-def stored_entry(name: str) -> dict:
+def stored_entry(name: str, release: str = '0.5') -> dict:
     """The plugin's member of ``provenance.extensions``: ``{entry, code_sha256, identity_sha256, declaration,
     describe}``."""
-    value = entry(name)
+    value = entry(name, release)
     return {'entry': value, 'code_sha256': plugin_identity.code_sha256(value),
             'identity_sha256': plugin_identity.identity_sha256(value),
-            'declaration': jsjson.parse(declaration(name).text), 'describe': DESCRIBE[name]}
+            'declaration': jsjson.parse(declaration(name, release).text), 'describe': DESCRIBE[name]}
 
 
 def canonical(name: str, given: dict) -> dict:
-    return dict(plugin_options.canonical_options(declaration(name), given))
+    """The canonical options: the range does not enter them, so they are the same in every release."""
+    return dict(plugin_options.canonical_options(declaration(name, CURRENT), given))
 
 
 def request(fixture: str) -> dict:
@@ -172,17 +186,17 @@ def group_of(name: str) -> str:
     return DECLARATIONS[name][0]
 
 
-def identity(fixture: str) -> dict:
+def identity(fixture: str, release: str = '0.5') -> dict:
     code = {'eeglayoutlab/workflows/design_evaluation.py': sha('design evaluation'),
             'eeglayoutlab/core/metrics/noise_models.py': sha('noise models')}
     return {'schema': 'design-evaluation-cache/3', 'code': code,
             'data': {'data/external/bank.npz': sha('bank'), 'data/external/candidates.npz': sha('candidates')},
             'threads': 1, 'runtime': {'python': '3.12.8', 'numpy': '2.1.3'},
-            'extensions': plugin_identity.extensions({plugin_identity.key(group_of(name), name): entry(name)
+            'extensions': plugin_identity.extensions({plugin_identity.key(group_of(name), name): entry(name, release)
                                                       for name in selected(fixture)})}
 
 
-def result(fixture: str, value: Optional[dict] = None) -> dict:
+def result(fixture: str, value: Optional[dict] = None, release: str = '0.5') -> dict:
     value = request(fixture) if value is None else value
     noise = SELECTIONS[fixture][1] is not None
     # A noise plugin changes the localization scores only (design 0006, section 1).
@@ -198,7 +212,7 @@ def result(fixture: str, value: Optional[dict] = None) -> dict:
     provenance = {'head_count': 1, 'bank_sha256': sha('bank'), 'candidate_count': 64, 'noise_repetitions': 16,
                   'noise_model': described, 'seed': 42,
                   'code_sha256': jsjson.sha256_hex({name: code[name] for name in sorted(code)}),
-                  'extensions': {plugin_identity.key(group_of(name), name): stored_entry(name)
+                  'extensions': {plugin_identity.key(group_of(name), name): stored_entry(name, release)
                                  for name in sorted(selected(fixture), key=lambda name: group_of(name) + ':' + name)}}
     built: dict[str, Any] = {
         'schema': 'design-evaluation/3', 'status': 'completed', 'request': value, 'forward_mode': 'direct_fem',
@@ -212,23 +226,27 @@ def result(fixture: str, value: Optional[dict] = None) -> dict:
     return built
 
 
-def cache(fixture: str) -> dict:
+def cache(fixture: str, release: str = '0.5') -> dict:
     """The fixture's ``cache.json``, as the design jobs write one: ``{key, identity, result, result_sha256,
     finished_at}``."""
     value = request(fixture)
-    ident = identity(fixture)
-    built = result(fixture, value)
+    ident = identity(fixture, release)
+    built = result(fixture, value, release)
     return {'key': request_key(value, ident), 'identity': ident, 'result': built,
             'result_sha256': jsjson.sha256_hex(built), 'finished_at': FINISHED_AT[fixture]}
 
 
-def text(fixture: str) -> str:
+def text(fixture: str, release: str = '0.5') -> str:
     """The fixture's bytes: ``JSON.stringify``, as the design jobs write a record (``records.json_bytes``)."""
-    return jsjson.stringify(cache(fixture))
+    return jsjson.stringify(cache(fixture, release))
 
 
-def read(fixture: str) -> str:
-    return (FIXTURES / f'{fixture}.json').read_text(encoding='utf-8')
+def path_of(fixture: str, release: str = '0.5') -> Path:
+    return RELEASES[release][1] / f'{fixture}.json'
+
+
+def read(fixture: str, release: str = '0.5') -> str:
+    return path_of(fixture, release).read_text(encoding='utf-8')
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -238,13 +256,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     action.add_argument('--check', action='store_true', help='compare the fixtures with what this module builds')
     args = parser.parse_args(argv)
     stale = []
-    for fixture in NAMES:
-        path = FIXTURES / f'{fixture}.json'
-        if args.write:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text(fixture), encoding='utf-8')
-        elif not path.is_file() or path.read_text(encoding='utf-8') != text(fixture):
-            stale.append(path.name)
+    for release in RELEASES:
+        for fixture in NAMES:
+            path = path_of(fixture, release)
+            if args.write:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text(fixture, release), encoding='utf-8')
+            elif not path.is_file() or path.read_text(encoding='utf-8') != text(fixture, release):
+                stale.append(str(path.relative_to(FIXTURES)))
     if stale:
         print('stale fixtures: ' + ', '.join(stale), file=sys.stderr)
         return 1

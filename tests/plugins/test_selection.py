@@ -91,7 +91,7 @@ def test_a_plugin_that_cannot_be_used_is_refused_with_its_reason(scratch, tmp_pa
     assert payload['schema'] == extensions.PAYLOAD_SCHEMA and payload['enabled'] == extensions.enabled_path()
     cases = [('sel.absent', 'missing', {}), ('sel.twice', 'duplicate', {}), ('sel.idle', 'disabled', {}),
              ('sel.broken', 'refused', {}), ('sel.ready', 'options', {'given': {'unknown': 1}})]
-    if group != 'coordinate_formats':  # a format has no capability (API 0.1.0)
+    if group != 'coordinate_formats':  # a format has no capability (API 1.0.0)
         cases.append(('sel.bounded', 'bounds', {}))
     else:
         assert _select(interpreter, group, 'sel.bounded').plugins
@@ -780,3 +780,76 @@ def test_a_finished_task_whose_catalog_is_not_kept_is_failed_without_a_probe(scr
         assert '原因 unavailable' in view['message'] and 'not_kept' in view['message'], view['message']
         assert view['message'].endswith(queue_module.VIEW_PLUGIN_RECORD_KEPT) and probes == []
     assert ns.stored(job['key']) is not None
+
+
+# --- Plugin API 1.0.0: 0.5's range on every live path (plan 0007, Q7 and Q13; the review of slice 5) -------------
+
+class _Old:
+    """A noise model written for 0.5: its range, ``>=0.1.0,<0.2.0``, does not hold 1.0.0."""
+    api = '>=0.1.0,<0.2.0'
+    label = {'en': 'Old noise'}
+    description = {'en': 'Written for 0.5.'}
+    option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {}}
+    capabilities: dict = {}
+    calibration = 'marginal'
+
+    def __init__(self, options):
+        self.options = options
+
+    def covariance(self, scene):
+        raise NotImplementedError
+
+    def describe(self):
+        return {}
+
+
+_DETAIL = 'declaration api_incompatible >=1.0.0,<2.0.0'
+
+
+def _documents() -> tuple[dict, dict]:
+    """0.5's declaration document of ``_Old`` and 1.0's, both canonical (the old one read as a stored record's)."""
+    from eeglayoutlab.adapters.extensions import options
+    old = options.declaration_document(_Old, 'noise_models')
+    stored = jsjson.parse(options.check_declaration('noise_models', 'example.old', old, stored=True).text)
+    return stored, {**stored, 'api': options.API_RANGE}
+
+
+def test_a_selection_of_a_plugin_with_the_range_of_0_5_names_the_range_to_declare():
+    """The one check of a selection (the service, the command line, the Python API) and the one reading of a catalog's
+    status refuse it with ``declaration api_incompatible >=1.0.0,<2.0.0`` as its detail, which the command line prints
+    in English; another refused declaration keeps the detail ``declaration``."""
+    old, new = _documents()
+    common = {'action': 'evaluate', 'head_id': None, 'electrodes': 64, 'role': 'evaluation'}
+    with pytest.raises(extensions.SelectionError) as refused:
+        extensions.checked_selection('noise_models', 'example.old', old, {}, **common)
+    assert (refused.value.reason, refused.value.detail) == ('refused', _DETAIL)
+    assert str(refused.value) == ('插件未通过发现检查（插件 noise_models:example.old，原因 refused，'
+                                  f'{_DETAIL}，解释器 evaluation）')
+    assert english(str(refused.value)) == ('The plugin did not pass the discovery checks (plugin noise_models:example.old, '
+                                           f'reason refused, {_DETAIL}, interpreter evaluation)')
+    assert extensions.checked_selection('noise_models', 'example.old', new, {}, **common)[0].document['api'] == \
+        '>=1.0.0,<2.0.0'
+    with pytest.raises(extensions.SelectionError) as refused:
+        extensions.checked_selection('noise_models', 'example.old', {**new, 'label': {'fr': 'Bruit'}}, {}, **common)
+    assert refused.value.detail == 'declaration'
+    listed = {'status': 'refused', 'reason': 'declaration', 'detail': 'api_incompatible', 'at': 'api'}
+    for item, detail in ((listed, _DETAIL), ({**listed, 'detail': 'language', 'at': 'label.fr'}, 'declaration')):
+        with pytest.raises(extensions.SelectionError) as refused:
+            extensions.refuse_unready(item, 'noise_models:example.old', 'evaluation')
+        assert (refused.value.reason, refused.value.detail) == ('refused', detail)
+
+
+def test_a_probe_and_a_kept_answer_refuse_the_range_of_0_5(monkeypatch):
+    """A probe's ready answer with 0.5's range is refused (``declaration``, ``api_incompatible`` at ``api``, its
+    message naming the range to declare), and a kept ready answer that holds it is loaded again: no live path reads a
+    declaration as stored."""
+    old, new = _documents()
+    item = {'group': 'noise_models', 'name': 'example.old'}
+    answered = extensions._answered(item, {'status': 'ready', 'declaration': old})
+    assert {key: answered[key] for key in ('status', 'reason', 'detail', 'at')} == \
+        {'status': 'refused', 'reason': 'declaration', 'detail': 'api_incompatible', 'at': 'api'}
+    assert 'a plugin for it declares api = ">=1.0.0,<2.0.0"' in answered['message']
+    monkeypatch.setattr(extensions.design_result, '_entry_digests', lambda entry: ('a' * 64, 'b' * 64))
+    kept = {'status': 'ready', 'entry': {}, 'findings': [], 'code_sha256': 'a' * 64, 'identity_sha256': 'b' * 64}
+    assert extensions._result(item, {**kept, 'declaration': new})
+    assert not extensions._result(item, {**kept, 'declaration': old})

@@ -1695,7 +1695,7 @@
     "eeglayoutlab.plugins": {
       "API_VERSION": {
         "kind": "value",
-        "value": "0.1.0"
+        "value": "1.0.0"
       },
       "CoordinateFormat": {
         "bases": [

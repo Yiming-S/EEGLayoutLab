@@ -271,6 +271,26 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
   - native forward fields, which are solved again where a layout needs a direct solve;
   - the entries of plugins, whose declared ranges change.
 
+**Result: done on 2026-12-16.**
+- **Built.**
+  - `API_VERSION` and `PLUGIN_API_VERSION` are `1.0.0`. The range `>=1.0.0,<2.0.0` is in the three examples, which are themselves 1.0.0, in the test plugins and their support files, in the options corpus (written again with `--write`), in the docs and in the docstrings. `adapters.extensions.options.API_RANGE` derives the range from the running version.
+  - **Refusal of an old range (Q7).** The refusal tells the plugin's author the range to declare in three places. A declaration's message reads `api >=0.1.0,<0.2.0 does not accept this interface, 1.0.0: a plugin for it declares api = ">=1.0.0,<2.0.0"`. The kit's `check_api_range` ends `declare '>=1.0.0,<2.0.0'`. A selection refused for its range has the detail `declaration api_incompatible >=1.0.0,<2.0.0`, from the service, the command line and the Python API (`jobs.extensions._declaration_detail`, in `checked_selection` and `refuse_unready`). Another refused declaration keeps the detail `declaration`.
+  - **Records of 0.5 (Q13).** `check_declaration(..., stored=True)` checks a stored declaration's grammar, form and digests but not its range against the running interface; `validate_design_result` is its one caller with `stored=True`. Probes, kept answers and selections still check the range. The 0.5.0 fixtures are unchanged byte for byte; `contracts/fixtures/plugin-records/1.0/` holds the 1.0.0 ones, which differ only in the range, the declarations' digests and the keys.
+  - **Capture rule.** `--rule one-zero` (`ONE_ZERO_MODULES = ('eeglayoutlab.plugins',)`, `must_move=True`).
+- **Departures.**
+  - The plan named only the declaration's message for Q7. The review found that a refused selection said only `refused, declaration`, so a user running `evaluate` with a 0.5 plugin was not told the range. Its detail now names the range. This changes the text of the public `PluginSelectionError`, though no key moves, since `jobs/extensions.py` is in no closure.
+  - The worker's own check at load (`adapters/extensions/running.py`, in every closure) is left as it was. A selection refuses an old range before any worker starts.
+- **Checked.**
+  - **Tests.** 1,408 passed and 1 skipped in the plugin, record, key-matrix, freshness, metric, noise, option-value, command-line, surface and provenance tests. The 0.5 records are listed, opened, compared, bundled, delivered and simulated at 1.0.0. With `stored=True` removed from `design_result`, 19 of those 31 record tests fail. New tests cover a 0.1 range through every live path: selection, catalog status, probe and kept answer.
+  - **Pages.** Typecheck, lint, `test:i18n`, `test:fast` (726 passed, 1 skipped) and the build pass. `check-plugin-conditions.mjs` reads the 1.0.0 records and holds that a 0.5 range is not offered.
+  - **Browser check.** On a scratch root with four test distributions, a plugin declaring 1.0's range is offered on the coordinate page: `s9.blend` as a noise model, and `s9.balance`, `s9.count` and `s9.dense` as metrics. Those still declaring 0.5's range are listed `refused`, `declaration`, `api_incompatible` at `api`, and are not offered. The two records computed under 0.5 are listed and opened. The console shows no error.
+  - **Capture, in three forms against `s14`.** Each form gives 118 of 118 cases, 4 of 4 examples and the prior fit, bit for bit, and its texts without identities equal `s14`'s.
+    - `--rule one-zero`: 17 of 17 formed identities follow the rule (design 8 and v2 2 move; editor 1, head 2, joint 1, radius 2 and v1 1 are equal), and 69 of 69 captured ones (design 49 move; head 1, joint 1 and radius 18 are equal).
+    - `--rule transition` from `s4b` (formed) and `s4a` (captured) still holds.
+    - `s14` against itself under `--rule one-zero` fails, 10 of 17, so the rule does require the move.
+  - Both documentation sites build with `--strict`. The lock and the corpus pass `--check`.
+  - **Review.** One independent review raised one question: should a refused selection name the range? Q7 says yes, so it is done. It also found one medium issue (the docs said every refusal names the range) and five low ones. The low ones were: no test of the live paths; the key change filed under "Changed", without `St`; the API version in `python-api.md`; records under a noise plugin are not simulated; a stale comment. All are fixed.
+
 ### Slice 6 — release metadata and wording
 
 - **Builds.**

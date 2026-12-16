@@ -261,7 +261,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class SelfEditing:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Self-editing', 'zh-CN': '自改'}
     description = {'en': 'Edits its helper.', 'zh-CN': '改写辅助模块。'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {}}
@@ -316,7 +316,7 @@ with open(LABEL_FILE, encoding='utf-8') as stream:
 
 
 class Declared:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': LABEL, 'zh-CN': LABEL}
     description = {'en': 'A label from a file.', 'zh-CN': '来自文件的标签。'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {}}

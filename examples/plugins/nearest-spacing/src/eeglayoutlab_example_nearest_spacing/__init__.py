@@ -27,7 +27,7 @@ __all__ = ['NearestSpacing']
 class NearestSpacing:
     """The entry point ``example.nearest_spacing`` of the group ``eeglayoutlab.metrics``."""
 
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Nearest-neighbour spacing (example)', 'zh-CN': '最近邻间距（示例）'}
     description = {
         'en': "The distance from each electrode to its nearest neighbour: their median and the smallest.",

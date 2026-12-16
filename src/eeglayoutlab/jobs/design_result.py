@@ -615,7 +615,8 @@ def _check_plugins(r: dict, request: dict) -> None:
         if digests is None or not _same(item['code_sha256'], digests[0]) or not _same(item['identity_sha256'], digests[1]):
             raise DesignResultError(PLUGIN_IDENTITY)
         try:
-            declaration = plugin_options.check_declaration(group, name, item['declaration'])
+            # A stored declaration: its range need not accept this interface (plan 0007, Q13; 0.5's said 0.1.0).
+            declaration = plugin_options.check_declaration(group, name, item['declaration'], stored=True)
         except plugin_options.DeclarationError:
             raise DesignResultError(PLUGIN_DECLARATION) from None
         if declaration.text != jsjson.stringify(item['declaration']):

@@ -23,7 +23,7 @@ from eeglayoutlab.adapters import import_reading
 
 from .test_resolver import _distribution, _editable, _finder
 
-PLUGIN = 'class P:\n    api = ">=0.1.0,<0.2.0"\n'
+PLUGIN = 'class P:\n    api = ">=1.0.0,<2.0.0"\n'
 FRESH = '''
 import json, site, sys
 for directory in json.loads(sys.argv[1]):

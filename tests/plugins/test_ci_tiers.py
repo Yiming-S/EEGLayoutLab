@@ -150,9 +150,9 @@ def wheels(tmp_path_factory) -> dict[str, Path]:
 def test_the_script_builds_one_wheel_of_each_example_holding_its_package_alone(wheels):
     assert sorted(wheels) == sorted(plugin_examples.EXAMPLES)
     for directory, (distribution, module, _, _) in plugin_examples.EXAMPLES.items():
-        assert wheels[directory].name == f'{module}-0.1.0-py3-none-any.whl'
+        assert wheels[directory].name == f'{module}-1.0.0-py3-none-any.whl'
         with zipfile.ZipFile(wheels[directory]) as wheel:
-            assert {name.split('/')[0] for name in wheel.namelist()} == {module, f'{module}-0.1.0.dist-info'}
+            assert {name.split('/')[0] for name in wheel.namelist()} == {module, f'{module}-1.0.0.dist-info'}
     # And the examples' directories are left as they were: copies were built.
     for directory in plugin_examples.EXAMPLES:
         assert not list((plugin_examples.EXAMPLES_DIRECTORY / directory).glob('**/*.egg-info'))
@@ -166,7 +166,7 @@ def test_the_script_installs_into_an_interpreter_without_pip(wheels, tmp_path):
     assert not list(scratch.site(env).glob('pip*'))
     assert plugin_examples.installed_versions(python) == {name: None for name in plugin_examples.DISTRIBUTIONS}
     plugin_examples.install(python, wheels.values())
-    assert plugin_examples.installed_versions(python) == {name: '0.1.0' for name in plugin_examples.DISTRIBUTIONS}
+    assert plugin_examples.installed_versions(python) == {name: plugin_examples.VERSION for name in plugin_examples.DISTRIBUTIONS}
 
 
 def test_the_bundle_check_refuses_a_first_build_with_the_examples_present(wheels, tmp_path, monkeypatch):
@@ -586,7 +586,7 @@ def test_the_bundle_check_leaves_the_interpreter_as_it_found_it(wheels, tmp_path
         plugin_examples.bundle(python, directory)
         (first, without), (second, with_) = seen[-2:]
         assert first == python and without == absent
-        assert second != python and with_ == {name: '0.1.0' for name in plugin_examples.DISTRIBUTIONS}
+        assert second != python and with_ == {name: plugin_examples.VERSION for name in plugin_examples.DISTRIBUTIONS}
         assert not Path(second).exists()
         assert plugin_examples.installed_versions(python) == absent
 

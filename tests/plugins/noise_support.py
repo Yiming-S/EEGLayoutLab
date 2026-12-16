@@ -61,7 +61,7 @@ CALLS = []
 
 
 class Exponential:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Exponential noise', 'zh-CN': '指数相关噪声'}
     description = {'en': 'Electrode noise correlated by distance.', 'zh-CN': '按电极距离相关的噪声。'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {
@@ -405,7 +405,7 @@ ENTRIES = {
 # (``s7x.a``, ``s7x.b``), and plugins whose helper module, imported lazily, is taken away, loaded by a finder of their
 # own, or reloaded.
 _EXTRA_CLASS = '''
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Extra noise'}
     description = {'en': 'Independent noise of a second distribution.'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {

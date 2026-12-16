@@ -61,7 +61,7 @@ import zipfile
 
 CHECKOUT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIRECTORY = CHECKOUT / 'examples/plugins'
-VERSION = '0.1.0'
+VERSION = '1.0.0'
 # {directory: (distribution, module, group, entry point)}, as tests/plugins/test_examples.py names them.
 EXAMPLES = {
     'distance-noise': ('eeglayoutlab-example-distance-noise', 'eeglayoutlab_example_distance_noise', 'noise_models',

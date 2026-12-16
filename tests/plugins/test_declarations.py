@@ -29,7 +29,7 @@ from eeglayoutlab.adapters.extensions.options import (BOUNDS, DeclarationError, 
 from eeglayoutlab.plugins import CoordinateReader, CoordinateWriter, LayoutMetric, NoiseModel, PluginOptionError
 from eeglayoutlab.schemas import jsjson
 
-API = '>=0.1.0,<0.2.0'
+API = '>=1.0.0,<2.0.0'
 
 
 class Exponential:
@@ -139,7 +139,7 @@ def test_a_noise_model_gives_its_options_in_name_order_with_canonical_defaults()
     document = declaration.document
     assert list(document) == ['api', 'calibration', 'capabilities', 'description', 'label', 'option_schema']
     assert jsjson.stringify(extension_options._sorted(document)) == declaration.text
-    assert declaration.text.startswith('{"api":">=0.1.0,<0.2.0","calibration":"marginal","capabilities":{"actions":'
+    assert declaration.text.startswith('{"api":">=1.0.0,<2.0.0","calibration":"marginal","capabilities":{"actions":'
                                        '["evaluate"],"electrodes":{"maximum":64,"minimum":8},"heads":["ernie"]},')
     assert '"terms":{"default":2,"maximum":4,"minimum":1,"type":"integer","x-label":{"en":"Terms"}}' in declaration.text
     # The class is untouched, and its constructor takes the canonical options.
@@ -395,3 +395,26 @@ def test_a_declaration_is_read_only():
     declared = declare(plugin, 'metrics', 'example.spacing')
     plugin.outputs['mean_mm']['unit'] = 'cm'
     assert declared.document['outputs']['mean_mm']['unit'] == 'mm'
+
+
+def test_a_range_without_this_interface_is_refused_with_the_range_to_declare_but_read_in_a_stored_record():
+    """Plan 0007, Q7 and Q13: at 1.0.0 a plugin that declares 0.5's range, ``>=0.1.0,<0.2.0``, is refused
+    ``api_incompatible``, and the message names the range to declare; the declaration a 0.5 record stored is read
+    (``stored``), its range in the grammar but not checked against this interface, and a range outside the grammar is
+    refused there as anywhere."""
+    assert (extension_options.API_VERSION, extension_options.API_RANGE) == ('1.0.0', '>=1.0.0,<2.0.0')
+    document = declaration_document(Exponential, 'noise_models')
+    old = {**document, 'api': '>=0.1.0,<0.2.0'}
+    with pytest.raises(DeclarationError) as refused:
+        check_declaration('noise_models', 'example.exponential', old)
+    assert (refused.value.code, refused.value.at) == ('api_incompatible', 'api')
+    assert str(refused.value) == ('api >=0.1.0,<0.2.0 does not accept this interface, 1.0.0: a plugin for it declares '
+                                  'api = ">=1.0.0,<2.0.0" (api_incompatible, at api)')
+    stored = check_declaration('noise_models', 'example.exponential', old, stored=True)
+    assert stored.document['api'] == '>=0.1.0,<0.2.0'
+    assert stored.text == check_declaration('noise_models', 'example.exponential', document).text.replace(
+        '>=1.0.0,<2.0.0', '>=0.1.0,<0.2.0')
+    for broken in ('>=0.1', '~=0.1.0', '>=0.1.0,'):
+        with pytest.raises(DeclarationError) as refused:
+            check_declaration('noise_models', 'example.exponential', {**document, 'api': broken}, stored=True)
+        assert refused.value.code == 'api'

@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds a noise model, a layout metric or a coordinate format to EEGLayoutLab without changing its code. It is a Python distribution of its own, installed into the interpreter that computes and enabled there by you. The plugin interface first shipped in 0.5.0 and is provisional: its version, `eeglayoutlab.plugins.API_VERSION`, is `0.1.0` (see [Versions](#versions)). The design and its reasons are in [design 0006](design/0006-plugin-api.md).
+A plugin adds a noise model, a layout metric or a coordinate format to EEGLayoutLab without changing its code. It is a Python distribution of its own, installed into the interpreter that computes and enabled there by you. The plugin interface first shipped, provisional, in 0.5.0; its version, `eeglayoutlab.plugins.API_VERSION`, is `1.0.0` from EEGLayoutLab 1.0 (see [Versions](#versions)). The design and its reasons are in [design 0006](design/0006-plugin-api.md).
 
 Plugins need macOS or Linux. Their discovery, enablement, workers and conformance kit use POSIX file locks, process groups and inherited descriptors, so native Windows is not supported (WSL2 follows the Linux steps, untested).
 
@@ -36,7 +36,7 @@ The module imports only the standard library and NumPy and sets nothing when it 
 
 **The class.** A plugin class matches its group's protocol by structure; it need not subclass it. Its declaration is plain class attributes:
 
-- `api`: the range of interface versions it accepts, such as `'>=0.1.0,<0.2.0'`;
+- `api`: the range of interface versions it accepts, such as `'>=1.0.0,<2.0.0'`;
 - `label` and `description`: `{'en': ..., 'zh-CN': ...}`, English required (at most 80 and 500 UTF-16 units);
 - `option_schema`: its options (below);
 - `capabilities`: `{}`, or a narrowing of `actions` (`["evaluate"]`), `heads` (`["ernie"]`) and `electrodes` (`{"minimum", "maximum"}` within 8–64). `{}` means these bounds of 1.0, not whatever a later host allows: if a 1.x version lets plugins into more actions or heads, a plugin is used there only when its `capabilities` name them. `"ernie"` is the head of the Python API's `head_id=None`, not `ernie_xh`;
@@ -49,7 +49,7 @@ import numpy as np
 from eeglayoutlab.plugins import NoiseScene
 
 class DistanceNoise:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': 'Distance-dependent noise', 'zh-CN': '随距离衰减的噪声'}
     description = {'en': 'Electrodes d mm apart share a fraction rho exp(-d / L) of the variance.'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {
@@ -219,7 +219,7 @@ The audit is a diagnostic for plugins that cooperate, not enforcement: a plugin 
 ```json
 {"schema": "eeglayoutlab-plugin-kit/1",
  "entries": [{"group": "metrics", "name": "example.nearest_spacing", "distribution": "eeglayoutlab-example-nearest-spacing",
-              "version": "0.1.0",
+              "version": "1.0.0",
               "checks": [{"check": "resolver", "passed": true, "message": "its entry is formed, and no breach is found"},
                          {"check": "load", "passed": true, "message": "..."}]}]}
 ```
@@ -260,4 +260,4 @@ An entry lists the checks that ran: one that cannot run without an earlier one i
 
 ## Versions
 
-`eeglayoutlab.plugins.API_VERSION` is a version line of its own, beside the package's version and the HTTP interface's. It is `0.1.0` while the interface is provisional: until EEGLayoutLab 1.0 a minor version of it may break plugins. At 1.0 it becomes `1.0.0`; from then on a minor version adds and a major version breaks. A plugin declares the versions it accepts as `api`: comma-separated `>=`, `>`, `<=`, `<` and `==` clauses on `MAJOR.MINOR.PATCH`, such as `>=0.1.0,<0.2.0` now and `>=1.0.0,<2.0.0` after 1.0. A plugin whose range excludes the running interface is refused (`declaration`, `api_incompatible`). Give a plugin a new version when an option's default or an output's meaning changes.
+`eeglayoutlab.plugins.API_VERSION` is a version line of its own, beside the package's version and the HTTP interface's. It is `1.0.0` from EEGLayoutLab 1.0: a minor version adds and a major version breaks. (EEGLayoutLab 0.5 had the provisional `0.1.0`.) A plugin declares the versions it accepts as `api`: comma-separated `>=`, `>`, `<=`, `<` and `==` clauses on `MAJOR.MINOR.PATCH`, such as `>=1.0.0,<2.0.0`. A plugin whose range excludes the running interface is refused (`declaration`, `api_incompatible`), and the refusal names the range to declare: a request that selects it is refused with `declaration api_incompatible >=1.0.0,<2.0.0` in its detail (the service, the command line and the Python API), and `eeglayoutlab plugins check` and the kit print the whole message. A plugin written for 0.5, with `>=0.1.0,<0.2.0`, needs `>=1.0.0,<2.0.0` and a new version. A record that a plugin of 0.5 computed is still listed, opened, compared and exported, and, under the default noise, taken by signal simulation: the declaration it stored is read as stored, its range not checked against the running interface. Give a plugin a new version when an option's default or an output's meaning changes.

@@ -43,7 +43,7 @@ OPTIONS_MJS = ROOT / 'webapp/contracts/scientific-options.mjs'
 IMPORT_FIELDS = ROOT / 'webapp/features/decision/coordinate-import-fields.tsx'
 PARETO_TS = ROOT / 'webapp/lib/pareto.ts'
 CATALOGS = sorted((ROOT / 'webapp/lib/i18n').glob('*.json'))
-API = '>=0.1.0,<0.2.0'
+API = '>=1.0.0,<2.0.0'
 NODE = shutil.which('node')
 if NODE is None and os.environ.get('EEG_REQUIRE_SCHEMA_PARITY') == '1':
     raise RuntimeError('EEG_REQUIRE_SCHEMA_PARITY=1 but Node is not available')

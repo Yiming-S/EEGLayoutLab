@@ -85,7 +85,7 @@ except OSError:
 
 
 class Model:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': LABEL}
     description = {'en': 'A noise model of the key matrix.'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {
@@ -109,7 +109,7 @@ class Other(Model):
 
 
 class Metric:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = {'en': LABEL}
     description = {'en': 'A metric of the key matrix.'}
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {

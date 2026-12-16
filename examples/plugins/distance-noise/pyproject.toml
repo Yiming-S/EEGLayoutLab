@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eeglayoutlab-example-distance-noise"
-version = "0.1.0"
+version = "1.0.0"
 description = "Example EEGLayoutLab noise model: sigma^2 ((1 - rho) I + rho exp(-d / L))"
 readme = "README.md"
 license = "MIT"

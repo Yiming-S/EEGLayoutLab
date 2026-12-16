@@ -20,6 +20,8 @@ The Python canonicalizer writes the expectations
 (a noise plugin, two metric plugins, both together), each the `cache.json` of a saved
 evaluation, formed with the host's own identity and declaration code so their digests
 check ([API formats](api-formats.md), "Plugin records"). No plugin is installed to read them.
+Those at the top are 0.5's, whose plugins declared `>=0.1.0,<0.2.0`, kept byte for byte so that
+1.0.0 is seen to read them; `1.0/` holds the same records as plugins of 1.0.0 declare them.
 `python tests/service/plugin_records_support.py --write` writes them (`--check` compares);
 `tests/service/test_plugin_records.py` and `webapp/scripts/check-extension-records.mjs` read them.
 

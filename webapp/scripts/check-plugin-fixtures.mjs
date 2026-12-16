@@ -19,20 +19,20 @@ import {
 const checkout = resolve(import.meta.dirname, '../..');
 const text = en => ({ en });
 const capabilities = { actions: ['evaluate'], electrodes: { minimum: 8, maximum: 64 }, heads: ['ernie'] };
-// The examples' declarations as `GET /api/extensions` lists them (0.1.0), their texts in English only.
+// The examples' declarations as `GET /api/extensions` lists them (1.0.0), their texts in English only.
 const DECLARATIONS = {
-  [PLUGIN_NOISE]: { api: '>=0.1.0,<0.2.0', calibration: 'marginal', capabilities, label: text('Distance-dependent noise (example)'),
+  [PLUGIN_NOISE]: { api: '>=1.0.0,<2.0.0', calibration: 'marginal', capabilities, label: text('Distance-dependent noise (example)'),
     description: text('Electrodes d mm apart share a fraction rho exp(-d / L) of the variance.'), option_schema: {
       additionalProperties: false, type: 'object', properties: {
         length_mm: { type: 'number', minimum: 1, maximum: 200, default: 40, 'x-decimals': 1, 'x-label': text('Decay length'), 'x-unit': 'mm' },
         rho: { type: 'number', minimum: 0, maximum: 0.95, default: 0.5, 'x-decimals': 2, 'x-label': text('Shared fraction') } } } },
-  [PLUGIN_METRIC]: { api: '>=0.1.0,<0.2.0', capabilities, label: text('Nearest-neighbour spacing (example)'),
+  [PLUGIN_METRIC]: { api: '>=1.0.0,<2.0.0', capabilities, label: text('Nearest-neighbour spacing (example)'),
     description: text('The distance from each electrode to its nearest neighbour.'), option_schema: {
       additionalProperties: false, type: 'object', properties: {
         scope: { type: 'string', enum: ['layout', 'region'], default: 'layout', 'x-label': text('Neighbours among') } } },
     outputs: { nearest_median_mm: { direction: 'none', label: text('Median'), unit: 'mm' },
       nearest_min_mm: { direction: 'max', label: text('Smallest'), unit: 'mm' } } },
-  [PLUGIN_FORMAT]: { api: '>=0.1.0,<0.2.0', capabilities: {}, label: text('BrainVision-style electrodes (example)'),
+  [PLUGIN_FORMAT]: { api: '>=1.0.0,<2.0.0', capabilities: {}, label: text('BrainVision-style electrodes (example)'),
     description: text('Cartesian electrodes and fiducials.'), read: true, write: true, suffixes: ['.bvef'], option_schema: {
       additionalProperties: false, type: 'object', properties: {
         fiducials: { type: 'string', enum: ['separate', 'inline'], default: 'separate', 'x-label': text('Fiducials written') },
@@ -40,7 +40,7 @@ const DECLARATIONS = {
 };
 const GROUPS = { [PLUGIN_NOISE]: 'noise_models', [PLUGIN_METRIC]: 'metrics', [PLUGIN_FORMAT]: 'coordinate_formats' };
 const entry = (name, extra = {}) => ({ group: GROUPS[name], name, builtin: false, distribution: `eeglayoutlab-${name.replace('.', '-')}`,
-  version: '0.1.0', status: 'ready', declaration: DECLARATIONS[name], ...extra });
+  version: '1.0.0', status: 'ready', declaration: DECLARATIONS[name], ...extra });
 const listing = plugins => ({ schema: 'eeglayoutlab-extensions/1', api_version: PLUGIN_API_VERSION, plugins: true, builtins: [],
   environments: [{ roles: ['evaluation', 'search'], plugins }] });
 const ALL = listing(Object.keys(DECLARATIONS).map(name => entry(name)));
@@ -59,7 +59,7 @@ const design = {
     region_assignment: { method: 'file' },
     extension: {
       id: PLUGIN_FORMAT, code_sha256: 'e'.repeat(64), identity_sha256: 'f'.repeat(64), options: { fiducials: 'separate', unit: 'mm' },
-      entry: { distribution: 'eeglayoutlab-example-bvef', version: '0.1.0', entry_point: 'eeglayoutlab_example_bvef:BrainVisionElectrodes',
+      entry: { distribution: 'eeglayoutlab-example-bvef', version: '1.0.0', entry_point: 'eeglayoutlab_example_bvef:BrainVisionElectrodes',
         code: { eeglayoutlab_example_bvef: 'c'.repeat(64) }, distributions: {}, declaration_sha256: 'd'.repeat(64) },
     },
   },

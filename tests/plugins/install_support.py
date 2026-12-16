@@ -47,7 +47,7 @@ import pytest
 import eeglayoutlab
 
 HOST_DIRECTORY = Path(eeglayoutlab.__file__).resolve().parents[1]
-API = "api = '>=0.1.0,<0.2.0'"
+API = "api = '>=1.0.0,<2.0.0'"
 
 
 def _pyproject(name: str, version: str = '1.0', *, dependencies: Iterable[str] = (), extras: Optional[dict] = None,

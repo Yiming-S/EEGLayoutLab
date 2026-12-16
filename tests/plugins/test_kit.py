@@ -47,7 +47,7 @@ from eeglayoutlab.plugins import HeadPoints, PluginError, PluginOptionError, Tex
 from .install_support import HOST_DIRECTORY
 from .probe_support import ROOT, Scratch, distribution, enable_directly, gone, python
 
-API = '>=0.1.0,<0.2.0'
+API = '>=1.0.0,<2.0.0'
 _MAPPING = json.loads(Path(resources.path('webapp/public/data/ernie-mni-mapping.json')).read_text(encoding='utf-8'))
 # The standard64 positions on Ernie, and Ernie's own landmarks turned a quarter about z as ``HeadTable`` turns points.
 STANDARD = [[float(value) for value in point] for point in _MAPPING['golden']['standard64']['xyz_mm']]

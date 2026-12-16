@@ -166,7 +166,7 @@ def test_a_wheel_and_an_editable_install_of_the_same_bytes_give_the_same_entry(r
 # The raw declaration documents of the digest: as ``loader.declaration_document`` gives them (JSON values, members in
 # the order read), with what ``JSON.stringify`` writes in its own way.
 DOCUMENTS = [
-    {'api': '>=0.1.0,<0.2.0', 'label': {'en': 'Noise', 'zh-CN': '噪声'}, 'description': {'en': 'A model.'},
+    {'api': '>=1.0.0,<2.0.0', 'label': {'en': 'Noise', 'zh-CN': '噪声'}, 'description': {'en': 'A model.'},
      'option_schema': {'type': 'object', 'properties': {'rho': {'type': 'number', 'minimum': 0, 'maximum': 0.9,
                                                                 'default': 0.5}}},
      'capabilities': {}, 'calibration': 'marginal'},

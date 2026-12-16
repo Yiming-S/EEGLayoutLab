@@ -34,7 +34,7 @@ from eeglayoutlab.adapters.extensions.options import (CanonicalOptions, OptionEr
 from eeglayoutlab.plugins import PluginOptionError
 
 DECLARATION = check_declaration('noise_models', 'example.options', {
-    'api': '>=0.1.0,<0.2.0',
+    'api': '>=1.0.0,<2.0.0',
     'label': {'en': 'Options'},
     'description': {'en': 'One option of each type.'},
     'option_schema': {'type': 'object', 'additionalProperties': False, 'properties': {
@@ -205,7 +205,7 @@ def test_a_value_within_the_bounds_is_judged_exactly_by_its_decimals():
     for decimals in range(13):
         edge = 2**51 / 10**decimals
         declaration = check_declaration('noise_models', 'example.decimals', {
-            'api': '>=0.1.0,<0.2.0', 'label': {'en': 'Decimals'}, 'description': {'en': 'One option.'},
+            'api': '>=1.0.0,<2.0.0', 'label': {'en': 'Decimals'}, 'description': {'en': 'One option.'},
             'option_schema': {'type': 'object', 'additionalProperties': False, 'properties': {
                 'rate': {'type': 'number', 'minimum': -edge, 'maximum': edge, 'x-decimals': decimals, 'default': 0,
                          'x-label': {'en': 'Rate'}}}},
@@ -225,7 +225,7 @@ def test_a_value_within_the_bounds_is_judged_exactly_by_its_decimals():
                 assert raised.value.code in ('decimals', 'minimum', 'maximum'), (decimals, k, neighbour)
     # The value the review found refused is taken within bounds that keep the rule exact.
     narrow = check_declaration('noise_models', 'example.decimals', {
-        'api': '>=0.1.0,<0.2.0', 'label': {'en': 'Decimals'}, 'description': {'en': 'One option.'},
+        'api': '>=1.0.0,<2.0.0', 'label': {'en': 'Decimals'}, 'description': {'en': 'One option.'},
         'option_schema': {'type': 'object', 'additionalProperties': False, 'properties': {
             'rate': {'type': 'number', 'minimum': 0, 'maximum': 5000, 'x-decimals': 11, 'default': 0,
                      'x-label': {'en': 'Rate'}}}},

@@ -29,7 +29,7 @@ form renders both (slice 9). Discovery, enablement and selection join this modul
   radius search with its sweeps, heads and joint layouts. ``heads``: ``ernie``, a request without ``head_id``, as a
   plugin's, and ``other``, a request on a packaged or personal head. ``electrodes``: 8 to 64. A request's own rules
   apply besides: a data prior replaces any noise model, and ``head_id`` goes with ``evaluate`` alone. A built-in format
-  has no capability, as a plugin's has none in interface 0.1.0.
+  has no capability, as a plugin's has none in interface 1.0.0.
 - *Options.* A noise preset is a fixed value, and the scores take none, so their ``option_schema`` has no property. A
   built-in format's choices (``design --regions`` and ``--unit``, ``export --labels``, the import page's selects) may be
   left out, which no plugin's option may (each has a default), so they are not in the option grammar: the command line,
@@ -1640,6 +1640,13 @@ def worker_death(payload: Any, code: Optional[int], signal: Optional[str]) -> Op
     return keys, signal if isinstance(signal, str) and signal else f'exit {code}'
 
 
+def _declaration_detail(code: Any) -> str:
+    """The ``detail`` of a selection refused for its declaration: ``declaration``; for a range without this interface,
+    its code and the range to declare (plan 0007, Q7: a plugin of 0.5, ``>=0.1.0,<0.2.0``, is told
+    ``declaration api_incompatible >=1.0.0,<2.0.0``). The range is the host's, so the detail names no path."""
+    return f'declaration api_incompatible {options.API_RANGE}' if code == 'api_incompatible' else 'declaration'
+
+
 def checked_selection(group: str, name: str, document: Any, given: Any, *, action: Optional[str], head_id: Any,
                       electrodes: Optional[int], role: str) -> tuple[Any, Any]:
     """``(declaration, canonical options)`` of a plugin whose class gave the declaration ``document``, for a request
@@ -1650,8 +1657,8 @@ def checked_selection(group: str, name: str, document: Any, given: Any, *, actio
     key = f'{group}:{name}'
     try:
         declaration = _declared(group, name, document)
-    except ValueError:
-        raise SelectionError('refused', key, role, 'declaration') from None
+    except ValueError as error:
+        raise SelectionError('refused', key, role, _declaration_detail(getattr(error, 'code', None))) from None
     capabilities = declaration.document['capabilities']
     bounds = capabilities.get('electrodes')
     if (('actions' in capabilities and action not in capabilities['actions'])
@@ -1668,14 +1675,17 @@ def checked_selection(group: str, name: str, document: Any, given: Any, *, actio
 
 def refuse_unready(item: Mapping[str, Any], key: str, role: str) -> None:
     """``SelectionError`` for an entry of a catalog (``status`` and ``reason``, the module's "Statuses and reasons")
-    that is not ``ready``: ``duplicate``, ``disabled`` (``detail`` its reason) or ``refused`` (``detail`` its reason).
+    that is not ``ready``: ``duplicate``, ``disabled`` (``detail`` its reason) or ``refused`` (``detail`` its reason;
+    a declaration's names the range to declare when its range is the refusal, ``_declaration_detail``).
     The one reading of a status of the service, the command line and the Python interface (``in_process_entry``)."""
     if item['status'] == 'refused' and item.get('reason') == 'duplicate':
         raise SelectionError('duplicate', key, role)
     if item['status'] == 'disabled':
         raise SelectionError('disabled', key, role, str(item.get('reason') or ''))
     if item['status'] != 'ready':
-        raise SelectionError('refused', key, role, str(item.get('reason') or ''))
+        reason = item.get('reason')
+        detail = _declaration_detail(item.get('detail')) if reason == 'declaration' else str(reason or '')
+        raise SelectionError('refused', key, role, detail)
 
 
 def in_process_entry(entries: Sequence[Mapping[str, Any]], group: str, name: str, role: str) -> dict:

@@ -25,7 +25,7 @@ function deepFrozen<T>(value: T): T {
   return value;
 }
 
-export const PLUGIN_API_VERSION = '0.1.0';
+export const PLUGIN_API_VERSION = '1.0.0';
 export const PLUGIN_GROUPS = deepFrozen(['noise_models', 'metrics', 'coordinate_formats'] as const);
 export type PluginGroup = (typeof PLUGIN_GROUPS)[number];
 export const OPTION_TYPES = deepFrozen(['number', 'integer', 'string', 'boolean'] as const);

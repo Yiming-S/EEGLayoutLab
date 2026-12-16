@@ -49,7 +49,7 @@ def _rows(files):
 
 
 class Table:
-    api = '>=0.1.0,<0.2.0'
+    api = '>=1.0.0,<2.0.0'
     label = _text('Scratch table', '临时表格')
     description = _text('Name, x, y, z and a region, a line.', '每行一个电极：名称、x、y、z和分区。')
     option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {

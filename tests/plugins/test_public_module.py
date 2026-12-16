@@ -72,9 +72,9 @@ def test_the_module_lists_what_it_defines_and_nothing_else():
     exec('from eeglayoutlab.plugins import *', namespace)
     assert set(namespace) - {'__builtins__'} == set(PUBLIC)
     # A version line of its own: not the HTTP interface's.
-    assert plugins.API_VERSION == '0.1.0' and eeglayoutlab.API_VERSION == '1'
+    assert plugins.API_VERSION == '1.0.0' and eeglayoutlab.API_VERSION == '1'  # 1.0.0 from EEGLayoutLab 1.0
     # The range grammar is private: the kit uses it, and the host's declaration check will.
-    assert not hasattr(plugins, 'accepts') and plugins._accepts('>=0.1.0,<0.2.0', plugins.API_VERSION)
+    assert not hasattr(plugins, 'accepts') and plugins._accepts('>=1.0.0,<2.0.0', plugins.API_VERSION)
     # The kit lists what it defines too.
     assert testing.__all__ == ['check_api_range', 'check_declaration', 'check_noise_model', 'check_metric',
                                'check_format', 'check_fresh_processes', 'check_distribution', 'resolver_report',
@@ -539,12 +539,14 @@ def test_the_range_grammar_answers_as_the_data_manifests_does():
 
 def test_the_kit_checks_the_declared_range():
     class Accepting:
-        api = '>=0.1.0,<0.2.0'
+        api = '>=1.0.0,<2.0.0'
 
     testing.check_api_range(Accepting)
     testing.check_api_range(Accepting())
-    for declared, says in ((None, "declares no 'api'"), (1, "declares no 'api'"), ('>=0.2.0', 'does not accept'),
-                           ('>=1.0.0,<2.0.0', 'does not accept'), ('>=0.1', 'outside the grammar'),
+    # 0.5's range is refused at 1.0.0, and the failure names the range to declare (plan 0007, Q7).
+    for declared, says in ((None, "declares no 'api'.*'>=1.0.0,<2.0.0'"), (1, "declares no 'api'"),
+                           ('>=0.1.0,<0.2.0', r"does not accept this interface, 1\.0\.0: declare '>=1\.0\.0,<2\.0\.0'"),
+                           ('>=2.0.0', 'does not accept'), ('<1.0.0', 'does not accept'), ('>=0.1', 'outside the grammar'),
                            # ``_accepts`` alone answers False and never reads the second clause; the kit does.
                            ('<0.0.1,nonsense', "outside the grammar: 'nonsense'")):
         class Declaring:
