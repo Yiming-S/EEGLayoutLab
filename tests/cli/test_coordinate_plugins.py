@@ -121,9 +121,10 @@ def _error(err: str) -> str:
 
 @REAL_BANK
 @pytest.mark.parametrize('writer, message, status', [
-    ('s10.traverses', '格式插件写出的文件名无效', 1), ('s10.twice', '格式插件写出的文件名重复', 1),
-    ('s10.folds', '格式插件写出的文件名重复', 1), ('s10.many', 'invalid_files', 1), ('s10.raises', 'plugin_failed', 1),
-    ('s10.read_only', 'not_a_writer', 2), ('s10.missing', '原因 missing', 2),
+    ('s10.traverses', 'A file name the format plugin wrote is invalid', 1),
+    ('s10.twice', 'The format plugin wrote two files of one name', 1),
+    ('s10.folds', 'The format plugin wrote two files of one name', 1), ('s10.many', 'invalid_files', 1), ('s10.raises', 'plugin_failed', 1),
+    ('s10.read_only', 'not_a_writer', 2), ('s10.missing', 'reason missing', 2),
 ])
 def test_a_writer_that_breaks_a_rule_writes_nothing(python, tmp_path, writer, message, status, capsys):
     points = fs.bank_points(16)
@@ -161,7 +162,8 @@ def test_export_refuses_names_apfs_holds_as_one_file(tmp_path, monkeypatch, caps
     out_dir = tmp_path / 'written'
     assert run('export', str(design), '--writer', 'fx.names', '--out-dir', str(out_dir)) == 1
     err = capsys.readouterr().err
-    assert _error(err) == 'error: 格式插件写出的文件名重复（不区分大小写）。' and 'wrote' not in err
+    assert _error(err) == 'error: The format plugin wrote two files of one name (ignoring case).'
+    assert not [line for line in err.splitlines() if line.startswith('wrote')]
     assert not out_dir.exists()
 
 
@@ -181,7 +183,7 @@ def test_a_reader_that_fails_once_it_runs_exits_1(tmp_path, monkeypatch, capsys)
     out = tmp_path / 'design.json'
     assert run('design', str(source), '--reader', 'fx.names', '--out', str(out)) == 1
     err = capsys.readouterr().err
-    assert _error(err).startswith('error: ') and '原因 timeout' in err and not out.exists()
+    assert _error(err).startswith('error: ') and 'reason timeout' in err and not out.exists()
 
 
 def _ignores_case(folder: Path) -> bool:
@@ -210,8 +212,8 @@ def test_export_writes_no_file_over_another_it_writes(tmp_path, monkeypatch, cap
         return
     assert run(*export) == 1
     err = capsys.readouterr().err
-    assert _error(err) == 'error: 格式插件写出的文件名重复（在输出目录的文件系统中是同一个文件）。'
-    assert 'wrote' not in err and not (tmp_path / 'made').exists()
+    assert _error(err) == f'error: {science.ONE_FILE}'
+    assert not [line for line in err.splitlines() if line.startswith('wrote')] and not (tmp_path / 'made').exists()
     out_dir.mkdir(parents=True)
     (out_dir / 'layout.qa').write_text('old', encoding='utf-8')
     assert run(*export) == 1
@@ -240,7 +242,7 @@ def test_a_reader_refused_before_it_runs_is_2_and_one_that_fails_is_1(python, tm
     assert run('design', str(table), '--reader', name, '--reader-options', options, '--python', python,
                '--out', str(out)) == status
     error = _error(capsys.readouterr().err)
-    assert f'原因 {reason}' in error and 'private' not in error
+    assert f'reason {reason}' in error and 'private' not in error
     assert not out.exists()
 
 
@@ -250,11 +252,11 @@ def test_the_hosts_refusal_of_what_a_reader_gave_is_1_and_an_input_refused_is_2(
     table.write_text(fs.table_text(fs.bank_points(16)), encoding='utf-8')
     out = tmp_path / 'design.json'
     assert run('design', str(table), '--reader', 's10.few', '--python', python, '--out', str(out)) == 1
-    assert '格式插件读出了4个电极' in _error(capsys.readouterr().err)
+    assert 'the format plugin read 4' in _error(capsys.readouterr().err)
     latin = tmp_path / 'latin.s10'
     latin.write_bytes('# caf\xe9\n'.encode('latin-1'))
     assert run('design', str(latin), '--reader', 's10.table', '--python', python, '--out', str(out)) == 2
-    assert 'latin.s10不是UTF-8文本' in _error(capsys.readouterr().err)
+    assert 'latin.s10 is not UTF-8 text' in _error(capsys.readouterr().err)
     assert not out.exists()
 
 
@@ -290,7 +292,7 @@ def test_an_input_file_is_read_at_most_one_byte_past_its_limit(python, tmp_path,
     large.write_bytes(b'x' * (PLUGIN_FILE_BYTES + 1))
     out = tmp_path / 'design.json'
     assert run('design', str(large), '--reader', 's10.table', '--python', python, '--out', str(out)) == 2
-    assert _error(capsys.readouterr().err) == 'error: large.s10超过64 KB。'
+    assert _error(capsys.readouterr().err) == 'error: large.s10 is larger than 64 KB.'
     with pytest.raises(ValueError, match='large.s10超过64 KB。'):
         api.read_coordinates(large, reader='s10.table')
 
@@ -306,11 +308,11 @@ def test_an_input_file_is_read_at_most_one_byte_past_its_limit(python, tmp_path,
             assert '超过64 KB' in str(error)
         thread.join(30)
         assert not thread.is_alive() and written[0] < total, written[0]
-    assert '超过64 KB' in _error(capsys.readouterr().err)
+    assert 'larger than 64 KB' in _error(capsys.readouterr().err)
     # More files than a reader takes are refused before any is opened.
     assert run('design', *[str(tmp_path / f'absent{index}.s10') for index in range(17)], '--reader', 's10.table',
                '--python', python, '--out', str(out)) == 2
-    assert _error(capsys.readouterr().err) == 'error: 格式插件一次读取1–16个文件。'
+    assert _error(capsys.readouterr().err) == 'error: A format plugin reads 1–16 files at a time.'
     assert not out.exists()
 
 

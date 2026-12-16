@@ -519,6 +519,40 @@ def test_the_finish_time_at_restart_is_read_only_from_a_record_that_passes_the_r
     run(scenario())
 
 
+def _selection(*keys: str) -> str:
+    """A worker's ``EEGLAYOUTLAB_EXTENSIONS`` selecting ``keys`` (``extensions.Selected.payload``)."""
+    return jsjson.stringify({'schema': 'eeglayoutlab-worker-extensions/1', 'plugins': [{'key': key} for key in keys]})
+
+
+@pytest.mark.parametrize('selection, close, message', [
+    (_selection('noise_models:fx.noise'), (None, 'SIGKILL'),
+     '计算未完成，错误记录已保存（插件 noise_models:fx.noise，原因 worker_failed：SIGKILL）'),
+    (_selection('metrics:fx.a', 'noise_models:fx.b'), (3, None),
+     '计算未完成，错误记录已保存（插件 metrics:fx.a、noise_models:fx.b，原因 worker_failed：exit 3）'),
+    (None, (None, 'SIGKILL'), '计算未完成，错误记录已保存'),
+])
+def test_a_worker_that_dies_names_the_plugins_it_ran(tmp_path, selection, close, message):
+    """A worker that died with no error line (a plugin that called ``os._exit`` or was killed) while plugins were
+    selected names them and the signal or exit status; without plugins the text is Node's (plan 0007, slice 4;
+    0006's T56-D known limit). The app reads it with its catalog's "（插件 …，原因 …：…）" template."""
+    async def scenario():
+        fixture = Fixture(tmp_path)
+        context = fixture.context
+        fixture.service.context_override = lambda request: (
+            {**context(request), 'extensions': selection} if selection is not None else context(request))
+        service, children = fixture.service, fixture.children
+        try:
+            first = await service.submit(REQUEST)
+            await until(lambda: bool(children))
+            children[0].close(*close)
+            await done(service)
+            record = _parse(Path(service.jobs[first['job']['id']].batch) / 'job.json')
+            assert (record['status'], record['message']) == ('failed', message)
+        finally:
+            service.dispose()
+    run(scenario())
+
+
 def test_aclose_stops_the_worker_and_waits_for_its_records(tmp_path):
     async def scenario():
         fixture = Fixture(tmp_path)

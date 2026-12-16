@@ -205,6 +205,7 @@ const NAME_REFUSALS = {
   long: `格式插件写出的文件名无效：超过${FORMAT_WRITER_NAME_BYTES}字节（UTF-8）。`,
   control: '格式插件写出的文件名无效：含控制字符。',
   direction: '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+  unassigned: '格式插件写出的文件名无效：含本机 Unicode 版本尚未分配的字符。',
   separator: '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
   dots: '格式插件写出的文件名无效：不能含“..”。',
   dot: '格式插件写出的文件名无效：不能以点开头。',
@@ -244,6 +245,10 @@ export function writerNameProblem(name: unknown): string {
   if (utf8Bytes(name) > FORMAT_WRITER_NAME_BYTES) return NAME_REFUSALS.long;
   if (hasControl(name) || C1_CONTROL.test(name)) return NAME_REFUSALS.control;
   if (DIRECTION.test(name)) return NAME_REFUSALS.direction;
+  // Unassigned in this browser's Unicode. The host refuses those of its own Python's (`layout_files`): where the
+  // browser's Unicode is the newer, the host refuses more; where it is the older, this page refuses a name the host
+  // would pass.
+  if (/\p{Cn}/u.test(name)) return NAME_REFUSALS.unassigned;
   if (name.includes('/') || name.includes('\\')) return NAME_REFUSALS.separator;
   if (name.includes('..')) return NAME_REFUSALS.dots;
   if (name.startsWith('.')) return NAME_REFUSALS.dot;

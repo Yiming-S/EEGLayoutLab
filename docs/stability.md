@@ -75,11 +75,8 @@ Every record, design, bundle, prior and project that a released version wrote st
 
 ## Known limits
 
-- A worker that dies while it runs a plugin reports the failure without naming the plugin.
-- The conformance kit's two noise calls on `standard64` share the label `scene standard64` in its report.
-- A request cancelled while the service shuts down may end in a traceback in the service's log.
-- The service and the Python API compare file names with the Unicode of the Python that runs them, so two names that only a newer Unicode folds together are both passed to the file system.
-- A search refusal that carries no message is printed as `undefined` by the command line.
-- Cancelling a personal head build can, rarely, be answered with an unexpected code.
-- Rebuilding a published head computes every stage again; it does not reuse a stage of the published build.
-- Some refusals of the command line are printed in Chinese under an English interface.
+- A worker that dies while plugins are selected names all of them and its signal or exit status; it does not say which plugin was running.
+- A file name a format plugin writes is refused when it holds a character that the Unicode of the running Python does not assign, even where it would be a file of its own: a newer Unicode could make it one file with another name. The web app's page checks with the browser's Unicode, so a browser older than the Python refuses some names the service would pass.
+- A joint search's refusal is printed with its code; it does not name the head it concerns.
+- Rebuilding a published head computes every stage again; it does not reuse a stage of the published build. The builder's list of earlier code (`SAME_STAGE_CODE`) lies in the builder's own closure, which this version does not change.
+- The command line prints the service's refusals in English with the web app's catalogs; a text they do not know is printed as the service wrote it, in Chinese, and so are the progress lines of a calculation.

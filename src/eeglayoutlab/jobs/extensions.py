@@ -223,7 +223,7 @@ __all__ = ['GROUPS', 'BUILTIN_BOUNDS', 'NOISE', 'SCORES', 'FORMATS', 'BUILTINS',
            'ExtensionsError', 'interpreters', 'executable_path', 'normalized_name', 'enabled_path', 'catalog_path',
            'enablement_state', 'read_enabled', 'catalog', 'environment_catalog',
            'enable', 'disable', 'check', 'shown', 'public', 'route_document', 'disagreements', 'SELECTION_REASONS',
-           'PAYLOAD_SCHEMA', 'SelectionError', 'Selection', 'Selected', 'select', 'checked_selection',
+           'PAYLOAD_SCHEMA', 'SelectionError', 'Selection', 'Selected', 'select', 'checked_selection', 'worker_death',
            'refuse_unready', 'in_process_entry', 'kept_catalog', 'kept_selection', 'interface_skew']
 
 GROUPS = ('noise_models', 'metrics', 'coordinate_formats')
@@ -1612,6 +1612,23 @@ class Selected:
 
 def _utf16_key(text: str) -> bytes:
     return text.encode('utf-16-be', 'surrogatepass')
+
+
+def worker_death(payload: Any, code: Optional[int], signal: Optional[str]) -> Optional[tuple[list, str]]:
+    """For a worker that ended with an exit status other than 0 and no error line, while the plugins of ``payload``
+    (its ``EEGLAYOUTLAB_EXTENSIONS``, ``Selected.payload``) were selected: their keys as a route may give them
+    (``shown``) and the exit's cause, the signal or ``exit N``; ``None`` when no plugin was selected. The worker does
+    not say which plugin call was under way, so with several plugins all are named (plan 0007, slice 4)."""
+    try:
+        value = jsjson.parse(payload) if isinstance(payload, str) else None
+    except ValueError:
+        value = None
+    plugins = value.get('plugins') if isinstance(value, dict) else None
+    keys = [shown(item['key']) for item in plugins if isinstance(item, dict) and isinstance(item.get('key'), str)] \
+        if isinstance(plugins, list) else []
+    if not keys:
+        return None
+    return keys, signal if isinstance(signal, str) and signal else f'exit {code}'
 
 
 def checked_selection(group: str, name: str, document: Any, given: Any, *, action: Optional[str], head_id: Any,

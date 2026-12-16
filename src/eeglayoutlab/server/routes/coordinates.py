@@ -54,6 +54,8 @@ if TYPE_CHECKING:
 READ_BODY_LIMIT = 1536 * 1024
 EXPORT_BODY_LIMIT = 1024 * 1024
 NOT_STARTED = '服务尚未就绪'
+# A request the service's shutdown cancelled while it converted (``personal_heads.STOPPING``).
+STOPPING = '计算服务正在重启'
 # Why the evaluation lane's slot cannot be taken, as ``ExecutionSlot`` says it (``paused``, ``busy``, ``contended``,
 # ``squeezed``): each its own words (409 ``compute_busy``).
 LANE_REFUSALS = {
@@ -177,7 +179,9 @@ async def _admitted(compute: 'ComputeHost', prepare: Any, finish: Any) -> Respon
     The slot is given back, on the event loop, once the run's thread has ended, whatever ended the request: a request
     cancelled while it waits (the service's shutdown cancels what still runs after its graceful wait) leaves the
     thread running, shielded, so the slot stays held until the thread is done (the loop's shutdown waits for its
-    threads), and no other conversion or evaluation of the data directory overlaps it."""
+    threads), and no other conversion or evaluation of the data directory overlaps it. Such a request is answered 503
+    (``STOPPING``) rather than ended by its cancellation, which the server would log as an error of the application
+    with its traceback (plan 0007, slice 4; 0006's "T6 at shutdown")."""
     slots = getattr(compute, 'slots', None)
     if not slots or 'evaluate' not in slots:
         return error_response(503, NOT_STARTED)
@@ -188,6 +192,8 @@ async def _admitted(compute: 'ComputeHost', prepare: Any, finish: Any) -> Respon
         prepared = await asyncio.to_thread(prepare)
     except _REFUSED as error:
         return error_response(400, str(error))
+    except asyncio.CancelledError:
+        return error_response(503, STOPPING)  # the selection's thread ends on its own; nothing was acquired
     release = slot.acquire(('coordinate-format', object()))
     if release is None:
         return error_response(409, _refusal(slot, ('paused', 'busy', 'squeezed', 'contended')))
@@ -199,6 +205,8 @@ async def _admitted(compute: 'ComputeHost', prepare: Any, finish: Any) -> Respon
         return json_response(200, await asyncio.shield(run))
     except _REFUSED as error:
         return error_response(400, str(error))
+    except asyncio.CancelledError:
+        return error_response(503, STOPPING)
     finally:
         if run is None or run.done():
             release()  # nothing started (the executor refused it), or it ended

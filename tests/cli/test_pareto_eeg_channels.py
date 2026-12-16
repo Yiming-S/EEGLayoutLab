@@ -19,7 +19,7 @@ from eeglayoutlab.figures.channel_subset import channel_subset_figure_svg
 from eeglayoutlab.schemas import jsjson
 
 from .cli_support import (
-    ROOT, needs_node, run_node_cli, run_node_driver,
+    ROOT, needs_node, node_in_english, run_node_cli, run_node_driver,
     run_python_cli_inproc, run_python_cli_subprocess, tree_bytes,
 )
 
@@ -452,7 +452,7 @@ def test_the_pareto_command_ranks_result_files_of_one_condition(
         n_bad = run_node_cli(bad_args)
         p_code, _, p_err = run_python_cli_inproc(bad_args, capsys)
         assert n_bad.returncode == p_code == 2
-        assert p_err == n_bad.stderr
+        assert p_err == node_in_english(n_bad.stderr)
 
 
 def _search_run(field: float, localization: float, count: int | None = None, seed: int = 0, **extra: Any) -> dict[str, Any]:
@@ -644,7 +644,7 @@ def test_the_channels_command_writes_the_report_from_summary_files_and_directori
         n_bad = run_node_cli(bad_args)
         b_code, _, b_err = run_python_cli_inproc(bad_args, capsys)
         assert n_bad.returncode == b_code == 2
-        assert b_err == n_bad.stderr
+        assert b_err == node_in_english(n_bad.stderr)
     assert py_out.read_bytes() == saved_bytes
 
     # Case-insensitive eeg-summary name clash refused before checking environment or reading recordings.
@@ -652,7 +652,7 @@ def test_the_channels_command_writes_the_report_from_summary_files_and_directori
     n_clash = run_node_cli(clash_args)
     c_code, _, c_err = run_python_cli_inproc(clash_args, capsys)
     assert n_clash.returncode == c_code == 2
-    assert c_err == n_clash.stderr
+    assert c_err == node_in_english(n_clash.stderr)
 
 
 @needs_node

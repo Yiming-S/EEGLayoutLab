@@ -10,6 +10,7 @@ import tomllib
 import pytest
 
 from eeglayoutlab.adapters import model_data, resources
+from eeglayoutlab.cli import english
 from eeglayoutlab.jobs import data_packages, identity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,10 @@ def test_every_copy_is_the_checkouts_file_and_ships_as_package_data():
         'examples/expected.json'}
     held = sorted(path.relative_to(SRC / resources.DIRECTORY).as_posix()
                   for path in (SRC / resources.DIRECTORY).rglob('*') if path.is_file())
-    assert held == list(resources.NAMES)  # nothing else is there
+    # Nothing else is there but the web app's catalogs, which only the command line reads (``cli.english``, plan
+    # 0007's slice 4): not resources of ``NAMES``, whose module is in every worker's closure.
+    assert held == sorted([*resources.NAMES, *english.CATALOGS])
+    assert english.stale() == [] and english.main(['--check']) == 0
     package_data = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['tool']['setuptools'][
         'package-data']
     assert package_data['eeglayoutlab'] == ['resources/**/*', 'py.typed']  # and the typing marker (plan 0006, slice 1)

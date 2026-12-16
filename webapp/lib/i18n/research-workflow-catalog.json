@@ -2497,6 +2497,10 @@
     "source": "格式插件写出的文件名无效：不能以空白开头或结尾。",
     "en": "A file name the format plugin wrote is invalid: it must not begin or end with white space."
   },
+  "workflow_format_d570d05b2c67": {
+    "source": "格式插件写出的文件名无效：含本机 Unicode 版本尚未分配的字符。",
+    "en": "A file name the format plugin wrote is invalid: it holds a character that this computer's Unicode version does not assign yet."
+  },
   "workflow_format_df383e154d0e": {
     "source": "格式插件写出的文件名重复（不区分大小写）。",
     "en": "The format plugin wrote two files of one name (ignoring case)."

@@ -225,7 +225,8 @@ def test_the_slot_is_held_until_the_conversion_has_ended_even_when_its_request_i
     """The service's shutdown cancels a request still converting once its graceful wait is over (uvicorn's
     ``timeout_graceful_shutdown``, ``cli/main.py``). The conversion's thread runs on, and the evaluation lane's slot
     is given back only once that thread has ended, so that nothing else of the data directory computes beside it
-    (the plugin runtime's fix round, T6: it was given back at the cancellation)."""
+    (the plugin runtime's fix round, T6: it was given back at the cancellation). The cancelled request is answered
+    503, not ended by the cancellation, which the server logged with a traceback (plan 0007, slice 4)."""
     slot, started, proceed, seen = ExecutionSlot(), threading.Event(), threading.Event(), []
 
     def finish(prepared):
@@ -239,8 +240,8 @@ def test_the_slot_is_held_until_the_conversion_has_ended_even_when_its_request_i
         task = asyncio.create_task(coordinates._admitted(host, lambda: None, finish))
         assert await asyncio.to_thread(started.wait, 30)
         task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        answer = await task
+        assert answer.status_code == 503 and coordinates.STOPPING in answer.body.decode('utf-8')
         seen.append(('cancelled', slot.busy))
         proceed.set()
         for _ in range(3000):
@@ -252,6 +253,28 @@ def test_the_slot_is_held_until_the_conversion_has_ended_even_when_its_request_i
     asyncio.run(scenario())
     assert seen == [('cancelled', True), ('finished', True), ('after', False)]
 
+
+
+def test_a_request_cancelled_while_its_plugin_is_selected_is_answered_and_holds_nothing():
+    """The shutdown's cancellation can come while the selection runs, before the slot is taken: the request is
+    answered 503 and the slot stays free (review of plan 0007's slice 4)."""
+    slot, started, proceed = ExecutionSlot(), threading.Event(), threading.Event()
+
+    def prepare():
+        started.set()
+        proceed.wait(30)
+
+    async def scenario():
+        host = SimpleNamespace(slots={'evaluate': slot})
+        task = asyncio.create_task(coordinates._admitted(host, prepare, lambda prepared: {'files': []}))
+        assert await asyncio.to_thread(started.wait, 30)
+        task.cancel()
+        answer = await task
+        proceed.set()
+        assert answer.status_code == 503 and coordinates.STOPPING in answer.body.decode('utf-8')
+        assert not slot.busy
+
+    asyncio.run(scenario())
 
 @REAL_BANK
 def test_names_a_reader_gives_are_refused_without_being_shown(served, points):

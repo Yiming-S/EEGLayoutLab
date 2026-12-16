@@ -26,6 +26,7 @@ import re
 
 import pytest
 
+from eeglayoutlab.cli.english import english
 from eeglayoutlab.jobs import extensions
 from eeglayoutlab.schemas import jsjson
 
@@ -158,7 +159,7 @@ def test_a_request_with_a_plugin_that_cannot_be_used_is_refused_before_anything_
     design_file.write_text(json.dumps(raw['design']), encoding='utf-8')
     argv = ['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]
     assert science.run_science(argv) == 2
-    assert f'原因 {reason}' in capsys.readouterr().err and not out.exists()
+    assert f'reason {reason}' in capsys.readouterr().err and not out.exists()
     # The Python interface: a ValueError before anything is computed.
     (answer,) = ns.api(interpreter, [ns.api_keywords(raw)])
     assert (answer['error'], answer['reason']) == ('SelectionError', reason)
@@ -180,9 +181,11 @@ def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -
     argv = ['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]
     assert science.run_science(argv) == 2
     err = capsys.readouterr().err
-    match = re.search(r'原因 (\w+)(?:，(.*?))?，解释器 evaluation', err)
+    # Printed in English (plan 0007, slice 4): the detail is the service's, as the app shows it in English.
+    match = re.search(r'reason (\w+)(?:, (.*?))?, interpreter evaluation', err)
     assert match and not out.exists(), err
-    found.append((match[1], match[2] or ''))
+    assert (match[2] or '') == english(refused.value.detail or ''), (match[2], refused.value.detail)
+    found.append((match[1], refused.value.detail))
     (answer,) = ns.api(interpreter, [ns.api_keywords(raw)])
     assert answer['error'] == 'SelectionError', answer
     found.append((answer['reason'], answer['detail']))

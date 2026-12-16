@@ -748,7 +748,8 @@ def _run_noise(plugin: Any, declaration: Any, option_sets: list, findings: _Find
     if not layouts:
         findings.add('values', _no_layout(declaration))
         return
-    calls = [('scene standard64', None)] + [(f'scene {layout.label}', layout) for layout in layouts]
+    # The reference's own scene is labelled apart from the standard64 candidate's (plan 0007, slice 4).
+    calls = [('scene standard64 (reference)', None)] + [(f'scene {layout.label}', layout) for layout in layouts]
 
     def run(target: Any, call: tuple) -> tuple[Optional[bytes], Optional[str]]:
         # A new scene for each call, as the host builds one; its K, sigma^2 and is_reference the kit's own, kept

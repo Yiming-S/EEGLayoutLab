@@ -192,6 +192,8 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
 - **Checked.** Astra receives only public repository files, after a check that none holds a local path or a name.
 - **Keys.** None.
 
+**Result: done on 2026-12-16.** Astra read `docs/stability.md`, the lock, the three user documents, `api.py` and `plugins/__init__.py`; the agent read the code behind them. Their proposals and A1–A6 make fourteen items, S1–S14, under "Surface changes", each with a recommendation; the maintainer accepted every recommendation the same day.
+
 ### Slice 3 — the surface changes that move no key
 
 - **Builds.**
@@ -212,6 +214,18 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
   - Rule 7 for the page items.
   - A capture in three forms, compared with `--rule formats` (nothing moves), if the slice edits `jobs/launch.py` or `jobs/worker.py` (rule 1).
 - **Keys.** None.
+
+**Result: done on 2026-12-16.**
+- **Fixed, each with a test seen to fail on the old code:**
+  - A worker that dies with no error line while plugins are selected names them and its signal or exit status, in the service (`jobs/design.py`, through `extensions.worker_death`) and on the command line (`cli/run.py`). The app reads the service's text with its catalog's existing template.
+  - The kit labels the reference's own scene `scene standard64 (reference)`.
+  - A conversion request, or a request for the plugin list, that the service's shutdown cancels is answered 503 (`STOPPING`) instead of ending in a traceback, whether it waits for the selection or for the run.
+  - A writer's file name with a character the host's Unicode does not assign is refused (`unassigned`), on the host and the page alike; the rest of the gap is closed by Unicode's stability policies (`layout_files._writer_name_problem`).
+  - A refusal line without a message is printed with its code, not `undefined`.
+  - `PersonalHeadService.cancel` reads a build that has just ended from memory (`_record`), so the final record's rename cannot answer S4. The test makes the race certain (the disk read fails while the build is finishing) instead of looping until it shows.
+  - The command line prints the service's refusals in English (`cli/english.py`): the app's `translateText` in Python, on the app's nine catalogs. The package carries copies of them in its resources directory, held equal by `python -m eeglayoutlab.cli.english --check`; they are not in `adapters.resources.NAMES`, whose module is in every worker's closure. With Node the two give the same English on the 4,700 texts of the catalogs, their templates filled and the edges. Only entries and templates translate: a text neither matches is printed whole (a path, a file name, a plugin's text are data), where the app would replace the phrases it knows. A system error's message is not translated. `ONE_FILE`, the command line's own text, is English. The error files keep the service's text. The command-line tests that read Chinese, and those that compare the standard error with the frozen Node command line's, now read English (`cli_support.node_in_english`).
+- **Stated limits** (`docs/stability.md`): `SAME_STAGE_CODE` (the builder's closure); a dying worker with several plugins names them all; a name with an unassigned character is refused even where it would be its own file; a joint search's refusal names no head; a text the catalogs do not know stays Chinese.
+- **Checked.** The tests of the changed modules; `check-coordinate-plugins` and `check-i18n` on the page side; typecheck and lint; the gate. One independent review: one high finding, an edit to `adapters/resources.py`, which is in every worker's closure and would have moved every key, reverted before any commit; the command-line tests still reading Chinese; a medium finding, text that is data being translated; six low ones (a spawn error blamed on the plugins, a cancel during the selection, the summary's failure line, two comments, the wording of several plugins). All fixed. No closure module and neither `jobs/launch.py` nor `jobs/worker.py` is edited, so no capture.
 
 ### Slice 5 — plugin API 1.0.0, the key change
 
@@ -283,7 +297,38 @@ This plan holds eight slices, of which slice 0 is done. Each leaves `main` passi
 
 ## Surface changes
 
-Filled in by slice 2, decided by the maintainer before slice 3.
+Written by slice 2 on 2026-12-16 from Astra's reading (public files only, checked for local paths and names first), one independent agent's reading of the code, and A1–A6. Ordered by what a change would cost after 1.0. None needs a closure module, so none moves a key; S13 could only ride with slice 5.
+
+**Decided on 2026-12-16: every item as recommended** (the maintainer: "全部按建议"). Slice 3 does S1–S12 (A5 after 1.0); S13 is left; S14 waits for 1.x.
+
+- **S1. What a 1.x version may add to what exists** (both readers). `docs/stability.md` lets a minor version add a format or a version of one, but not whether it may add a member to a format version, a field to a plugin value or an entry to a frozen constant. `EvaluatedLayout` refuses any score set but exactly `SCORES` (`plugins/__init__.py`), so a new score would break plugin tests that build one.
+  - *Recommendation: write the rule now.* Results, reports and values may gain members, and readers ignore members they do not know; inputs keep refusing unknown members. A plugin protocol never gains a required member (a new capability is a new protocol); a value class gains only optional fields with defaults; `SCORES` stays as it is through 1.x, and new scores go in a separate optional member. Documentation only.
+- **S2. What a plugin's `capabilities: {}` means** (agent). Q7 expects plugin noise in search and studies as 1.x minors. If `{}` follows the host, a 1.0 noise plugin would start to be used there and change its numbers.
+  - *Recommendation: `{}` means the 1.0 bounds* (`actions: ["evaluate"]`, `heads: ["ernie"]`); wider use needs the plugin to say so. Say too that `"ernie"` is the API's `head_id=None`, not `ernie_xh`. Documentation only.
+- **S3. The refusal classes (A3)** (both). Export them, as the classes themselves, keeping their `ValueError` ancestry and `FormatRunError` under `PluginRunError`.
+  - *Recommendation:* rename two misleading names before they freeze: `SelectionError` (plugin selection, beside `select_channels`) to `PluginSelectionError`, and `FormatError` (a plugin that is not a reader or writer; a bad coordinate file raises `ValueError`) to `FormatPluginError`, keeping the old names as internal aliases. Neither module is in a closure. Document and lock each class's public attributes (`reason`, `key`, `detail`, `package`, `geometry`, `event`), not its module or constructor. Give `CapacityRefusal` a `reason` (it has only a Chinese message for three refusals). Fix `MissingDataPackage`, which cannot be unpickled (its `args` hold the message only), as the separate processes `docs/python-api.md` recommends need.
+- **S4. One rule for exit codes** (both). Today a crash, a failed `prior` fit and a write failure after computing all exit 2 ("refused") in the science commands (`cli/science.py`: every exception goes to `_error_exit`); a package that does not exist exits 1 for `data install` and `data remove`, a distribution that does not exist exits 2 for `plugins enable`; `examples run` gives 1 to "an example did not run" and 2 to "a step failed".
+  - *Recommendation: one rule for every command: 0 done, 1 failed while working, 2 refused before starting.* So: an unexpected exception exits 1, `prior`'s failed fit exits 1, `data install` and `data remove` of an unknown package exit 2, `examples run`'s two cases are told apart by that rule. Scripts that test these codes must follow; after 1.0 they could not change.
+- **S5. Abbreviated options** (agent). argparse takes any unambiguous prefix (`doctor --js`, `quickstart --ver`), so a new option in 1.x could break someone's abbreviation, and the lock cannot see that.
+  - *Recommendation: refuse abbreviations* (`allow_abbrev=False` in the command line's, the data commands' and the kit's parsers).
+- **S6. `project_fmri_peaks` reads a `str` as the table's text** (agent); every other function reads a `str` as a path.
+  - *Recommendation: keep it and document it.* It is documented, a `Path` already works, and changing it would make 0.4 and 0.5 callers who pass text fail.
+- **S7. Booleans taken as numbers** (Astra). `summarize_recording(epoch_s=True)` runs one-second epochs; region indices and `seed_index=False` are taken as 1 and 0. Plugin options already refuse booleans.
+  - *Recommendation: refuse a boolean wherever a number is asked for.* Only calls that relied on the coercion change.
+- **S8. Maintainer tools in the public surface** (agent). `data build` (its `--version` and `--out` differ in meaning from the other commands', and it writes `eeglayoutlab-data-catalog/1`, which is not in the formats table) and `examples run --update-expected`.
+  - *Recommendation: declare them not public* in `docs/stability.md` and leave them out of the lock.
+- **S9. The conformance kit's surface** (both). `audit` yields a private class (`resolver.Finding`); the finding codes and the check names of the kit's answer (`eeglayoutlab-plugin-kit/1`) are not locked; `check_declaration` takes `name` by position where the other checks take it by keyword.
+  - *Recommendation:* make `Finding` public with `code` and `message`; lock the finding codes and the check names; make `name` keyword-only (the examples never pass it by position); document the kit's answer, `--answer-fd` and `--seconds`. Consumers accept checks they do not know.
+- **S10. The command line's own files** (both). The request files of `evaluate` and `search` are documented through the private HTTP contract; `<name>.error.json` carries only the message; `doctor --json` names its schema but not its members.
+  - *Recommendation:* document the request files and `doctor --json`'s members on their own; add `reason` to the error file where the refusal has one.
+- **S11. Documentation only** (both, A1, A2, A6). Search's camelCase `layout` and its ten members (A1, keep), and that search says `metrics` where an evaluation says `nominal`; placement, export and the fMRI summaries' members (A2), marking descriptive ones as open; which version a function writes (`design-evaluation/2` without plugins, `/3` with); the caches' formats as Q5's; each refusal's reasons by operation; the defaults that `None` stands for (64 electrodes, 4 mm, 200 draws, `rho` 0.25); `radius_mm`'s two meanings; a table from command-line options to request members; the phrase "public message" in `docs/python-api.md` (A6).
+  - *Recommendation: write them all.*
+- **S12. `__version__` and help (A4, A5).**
+  - *Recommendation:* A4 yes, read lazily through the code version so that it equals `--version`, and locked by hand. A5 after 1.0, since help text is not public.
+- **S13. Plugin value names** (agent). `regions` against `region_indices` elsewhere; `HeadPoints.frame` `'ernie_native'` against the design's `'ernie_native_mm'`. Only slice 5 could change them, since every 0.5 plugin edits its `api` range then anyway.
+  - *Recommendation: leave them.* Low value, and every plugin would have to change code, not just its range.
+- **S14. Later, as 1.x additions** (agent). `data install X --data-dir D` is refused where `plugins enable X --data-dir D` works; `serve` has no `--data-dir`; the two prefixes of the environment variables; whether the data directory's default place is public (it is not, as written).
+  - *Recommendation: leave them for 1.x;* each is an addition.
 
 ## The maintainer's steps
 

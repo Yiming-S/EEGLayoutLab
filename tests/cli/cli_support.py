@@ -198,3 +198,16 @@ def tree_bytes(directory: Path) -> dict[str, bytes]:
         except UnicodeDecodeError:
             out[name] = data
     return out
+
+
+def node_in_english(stderr: str) -> str:
+    """The frozen Node command line's standard error as the Python one prints it: the message of each ``error:`` and
+    ``failed:`` line as the app shows it in English (``cli.english``, plan 0007, slice 4); the rest as it is."""
+    from eeglayoutlab.cli.english import english
+
+    def line(text: str) -> str:
+        for head in ('error: ', '  failed: '):
+            if text.startswith(head):
+                return head + english(text[len(head):])
+        return text
+    return '\n'.join(line(text) for text in stderr.split('\n'))

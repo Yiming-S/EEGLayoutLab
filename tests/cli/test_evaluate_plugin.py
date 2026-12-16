@@ -120,7 +120,7 @@ def test_a_plugin_that_fails_fails_the_run_and_writes_nothing(plugin_python, tmp
     status = _evaluate(tmp_path, plugin, '{}', 'out')
     err = capsys.readouterr().err
     assert status != 0
-    assert f'原因 {reason}' in err and plugin in err
+    assert f'reason {reason}' in err and plugin in err
     out = tmp_path / 'out'
     assert not out.exists() or not any(path.name.endswith('.result.json') for path in out.iterdir())
 
@@ -146,7 +146,7 @@ def test_a_plugin_outside_its_bounds_is_refused_before_anything_is_written(extra
                                   '--out-dir', str(tmp_path / 'out'), *extra])
     err = capsys.readouterr().err
     assert status == 2, err
-    assert '原因 bounds' in err and 'noise_models:s7.exponential' in err, err
+    assert 'reason bounds' in err and 'noise_models:s7.exponential' in err, err
     out = tmp_path / 'out'
     assert not out.exists() or list(out.iterdir()) == []
 
@@ -231,7 +231,7 @@ def test_a_metric_outside_its_bounds_is_refused_before_anything_is_written(extra
                                        '--noise-plugin', 's7.exponential', *extra))
     err = capsys.readouterr().err
     assert status == 2, err
-    assert '原因 bounds' in err and 'metrics:s8.echo' in err, err
+    assert 'reason bounds' in err and 'metrics:s8.echo' in err, err
     out = tmp_path / 'out'
     assert not out.exists() or list(out.iterdir()) == []
 
@@ -251,7 +251,7 @@ def test_a_request_file_with_more_metrics_than_the_bound_is_refused_as_a_selecti
     status = science.run_science(['evaluate', str(request), '--out-dir', str(tmp_path / 'out')])
     err = capsys.readouterr().err
     assert status == 2, err
-    assert '原因 bounds，extension_metrics' in err and 'metrics:a.m0' in err, err
+    assert 'reason bounds, extension_metrics' in err and 'metrics:a.m0' in err, err
     assert not (tmp_path / 'out').exists() or list((tmp_path / 'out').iterdir()) == []
 
 
@@ -294,6 +294,6 @@ def test_a_metric_that_fails_fails_the_run_and_writes_nothing(metric_python, tmp
     status = science.run_science(_argv(tmp_path, '--metric', plugin, '--metric', 's8.spread', design=ns.bank_design()))
     err = capsys.readouterr().err
     assert status != 0
-    assert f'原因 {reason}' in err and plugin in err
+    assert f'reason {reason}' in err and plugin in err
     out = tmp_path / 'out'
     assert not out.exists() or not any(path.name.endswith('.result.json') for path in out.iterdir())

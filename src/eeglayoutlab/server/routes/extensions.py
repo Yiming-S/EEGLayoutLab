@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...jobs import extensions
 from ...jobs.runtime import runtime_config
-from ..app import json_response
+from ..app import error_response, json_response
 
 if TYPE_CHECKING:
     from ..app import ServiceConfig
@@ -89,7 +89,12 @@ def build_extensions(config: 'ServiceConfig', compute: Optional['ComputeHost'] =
 
 def add_routes(app: FastAPI, config: 'ServiceConfig', compute: Optional['ComputeHost'] = None) -> None:
     async def endpoint() -> Response:
-        return json_response(200, await asyncio.to_thread(build_extensions, config, compute))
+        try:
+            return json_response(200, await asyncio.to_thread(build_extensions, config, compute))
+        except asyncio.CancelledError:
+            # The service's shutdown cancelled the probe's wait: an answer, not a traceback in the log (plan 0007,
+            # slice 4). The probe's thread ends on its own.
+            return error_response(503, '计算服务正在重启')
 
     app.add_api_route('/api/extensions', endpoint, methods=['GET'], response_model=ExtensionsResponse,
                       name='extensions')

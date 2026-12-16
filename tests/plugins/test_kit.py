@@ -285,6 +285,17 @@ def test_the_kit_fails_a_covariance_that_breaks_one_check_of_the_host(rule):
     assert words in message, message
 
 
+def test_the_reference_scene_and_the_standard64_candidate_are_named_apart():
+    """The two noise calls on standard64, the reference's own scene and the candidate's, have labels of their own, so a
+    finding says which call failed (plan 0007, slice 4; 0006's "shared label")."""
+    body = "if scene.is_reference{}:\n    c[0, 1] = c[1, 0] = np.nan\nreturn c"
+    reference = _fails_only('values', lambda: testing.check_noise_model(_noise('OnReference', body.format(''))))
+    candidate = _fails_only('values', lambda: testing.check_noise_model(
+        _noise('OnCandidate', body.format(' is False and k == 64'))))
+    assert 'scene standard64 (reference): ' in reference and 'scene standard64: ' not in reference, reference
+    assert 'scene standard64: ' in candidate and '(reference)' not in candidate, candidate
+
+
 def test_the_kit_fails_a_noise_model_that_breaks_its_declared_calibration_or_describe():
     unscaled = _variant(Noise, 'ContrastUnscaled', calibration='contrast_power')
     message = _fails_only('values', lambda: testing.check_noise_model(unscaled))

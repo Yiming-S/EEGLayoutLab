@@ -26,7 +26,7 @@ import sys
 from typing import Any, Optional, Sequence
 
 from ..core import jsmath
-from ..jobs import design as design_jobs, launch, nodepath, radius as radius_jobs
+from ..jobs import design as design_jobs, extensions as extension_jobs, launch, nodepath, radius as radius_jobs
 from ..jobs.annotations import design_submission
 from ..jobs.design_result import (PLUGIN_BOUNDS, PLUGIN_EXCLUDED, PLUGIN_METRICS_COUNT, PLUGIN_METRICS_LIMIT,
                                   DesignResultError, normalize_design_request, validate_design_result)
@@ -107,6 +107,7 @@ async def _run_worker_async(
 ) -> Any:
     terminal: list[Any] = [None]
     failure: list[Optional[str]] = [None]
+    errored = [False]
     stopped: list[Optional[str]] = [None]
     last_progress = [-1]
     limit = str(threads)
@@ -135,9 +136,18 @@ async def _run_worker_async(
         if _same(ev_type, 'result'):
             terminal[0] = event.get('result', UNDEFINED)
         if _same(ev_type, 'error'):
+            errored[0] = True
             # Plan 0005 slice 15: a head search's refusal line has numbers, not a message.
             refused = refusal(event) if refusal is not None else None
-            failure[0] = refused if refused is not None else _js_string(event.get('message', UNDEFINED))
+            message, code = event.get('message', UNDEFINED), event.get('code', UNDEFINED)
+            if refused is not None:
+                failure[0] = refused
+            elif message is not UNDEFINED and message is not None:
+                failure[0] = _js_string(message)
+            else:
+                # A refusal line with no message (a joint search's, or a head search's whose numbers do not
+                # validate): its code, not ``undefined`` (plan 0007, slice 4); without one, the exit status.
+                failure[0] = f'the search was refused ({code})' if isinstance(code, str) and code else None
 
     def on_stderr(text: str) -> None:
         if not js_truthy(failure[0]):
@@ -146,6 +156,7 @@ async def _run_worker_async(
                 failure[0] = trimmed.split('\n')[-1]
 
     def on_error(error: WorkerError) -> None:
+        errored[0] = True  # a spawn or transport error is not a plugin's death
         failure[0] = error.message
 
     def on_stop(reason: str) -> None:
@@ -176,7 +187,13 @@ async def _run_worker_async(
         raise RuntimeError(f'stopped ({stopped[0]})')
     if outcome.code != 0 or not js_truthy(terminal[0]):
         code_text = 'null' if outcome.code is None else str(outcome.code)
-        raise RuntimeError(failure[0] if js_truthy(failure[0]) else f'worker exited with code {code_text}')
+        text = failure[0] if js_truthy(failure[0]) else f'worker exited with code {code_text}'
+        # A worker that died with no error line while plugins were selected: which, and how (plan 0007, slice 4).
+        death = extension_jobs.worker_death(extensions, outcome.code, outcome.signal) \
+            if outcome.code != 0 and not errored[0] else None
+        if death:
+            text += f' (plugin{"s" if len(death[0]) > 1 else ""} {", ".join(death[0])}; {death[1]})'
+        raise RuntimeError(text)
     return terminal[0]
 
 
@@ -688,7 +705,8 @@ def execute(
                 sys.stderr.flush()
             except Exception as error:  # noqa: BLE001
                 failed += 1
-                sys.stderr.write(f'  failed: {_error_text(error)}\n')
+                from .english import english
+                sys.stderr.write(f'  failed: {english(_error_text(error))}\n')
                 sys.stderr.flush()
         return 1 if failed else 0
 
@@ -744,6 +762,7 @@ def execute(
                 'request': raw,
                 'error': err_msg,
             })
-            sys.stderr.write(f'  failed: {err_msg}\n')
+            from .english import english  # the file keeps the service's text; the terminal reads English
+            sys.stderr.write(f'  failed: {english(err_msg)}\n')
             sys.stderr.flush()
     return 1 if failed else 0

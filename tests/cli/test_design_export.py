@@ -14,7 +14,7 @@ from eeglayoutlab.workflows.coordinates import export_eeglab_sfp, export_mne_elc
 from eeglayoutlab.schemas import jsjson
 
 from .cli_support import (
-    ROOT, needs_node, run_node_cli, run_node_driver, run_python_cli_inproc, tree_bytes,
+    ROOT, needs_node, node_in_english, run_node_cli, run_node_driver, run_python_cli_inproc, tree_bytes,
 )
 
 COORDINATES_DRIVER = ROOT / 'tests/cli/parity/coordinates.mjs'
@@ -106,7 +106,7 @@ def test_design_reads_elc_and_sfp_montages_and_assigns_regions_on_request(tmp_pa
     code, _, err = run_python_cli_inproc(['design', str(elc), '--out', str(out_py)], capsys)
     assert code == 2 and 'region' in err
     code, _, err = run_python_cli_inproc(['design', str(sfp), '--regions', '4', '--out', str(out_py)], capsys)
-    assert code == 2 and '单位' in err
+    assert code == 2 and 'unit' in err
     code, _, err = run_python_cli_inproc(['design', str(elc), '--regions', '5', '--out', str(out_py)], capsys)
     assert code == 2 and '--regions must be' in err
 
@@ -140,7 +140,7 @@ def test_the_command_line_rejects_incomplete_commands_before_starting_a_calculat
         assert p_code == 2 and n_res.returncode == 2, args
         assert p_err.startswith('error: '), p_err
         # First line of error matches Node's error message verbatim.
-        assert p_err.splitlines()[0] == n_res.stderr.splitlines()[0], (args, p_err, n_res.stderr)
+        assert p_err.splitlines()[0] == node_in_english(n_res.stderr).splitlines()[0], (args, p_err, n_res.stderr)
 
 
 def test_version_prints_the_package_version(capsys) -> None:
@@ -374,11 +374,11 @@ def test_design_builds_a_k_point_design_from_a_k_point_search_run_and_exports_it
         'xyz_mm': xyz16, 'region_indices': [0] * 15 + [1],
     }), encoding='utf-8')
     code, _, err = run_python_cli_inproc(['design', str(lonely), '--out', str(tmp_path / 'x.json')], capsys)
-    assert code != 0 and '每个区域至少需要2个电极。' in err
+    assert code != 0 and 'Each region needs at least 2 electrodes.' in err
     short = tmp_path / 'short.json'
     short.write_text(jsjson.stringify({
         'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
         'xyz_mm': xyz16[:7], 'region_indices': [0] * 7,
     }), encoding='utf-8')
     code, _, err = run_python_cli_inproc(['design', str(short), '--out', str(tmp_path / 'y.json')], capsys)
-    assert code != 0 and '需要8–64行有限数值坐标，每行包含x、y、z。' in err
+    assert code != 0 and 'Provide 8–64 rows of finite coordinates, each containing x, y, and z.' in err

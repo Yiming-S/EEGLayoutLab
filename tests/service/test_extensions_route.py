@@ -274,3 +274,36 @@ def test_the_contract_and_the_openapi_document_describe_the_route():
     assert 'ExtensionsResponse' in document['components']['schemas']
     generated = jsjson.parse((ROOT / 'contracts/generated/openapi.json').read_text(encoding='utf-8'))
     assert '/api/extensions' in generated['paths']
+
+
+def test_a_probe_cancelled_by_the_shutdown_is_answered(monkeypatch):
+    """The service's shutdown cancels a request still waiting for the probe of its interpreters: a 503, not a traceback
+    in the log (review of plan 0007's slice 4)."""
+    import asyncio
+    import threading
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+
+    from eeglayoutlab.server.routes import extensions as route
+
+    started, proceed = threading.Event(), threading.Event()
+
+    def build(config, compute):
+        started.set()
+        proceed.wait(30)
+        return {}
+    monkeypatch.setattr(route, 'build_extensions', build)
+    app = FastAPI()
+    route.add_routes(app, SimpleNamespace())
+    [endpoint] = [item.endpoint for item in app.routes if getattr(item, 'name', None) == 'extensions']
+
+    async def scenario():
+        task = asyncio.create_task(endpoint())
+        assert await asyncio.to_thread(started.wait, 30)
+        task.cancel()
+        answer = await task
+        proceed.set()
+        assert answer.status_code == 503 and '计算服务正在重启' in answer.body.decode('utf-8')
+
+    asyncio.run(scenario())

@@ -24,6 +24,7 @@ import re
 import pytest
 
 from eeglayoutlab import api
+from eeglayoutlab.cli.english import english
 from eeglayoutlab.jobs import design_result, extensions
 from eeglayoutlab.jobs.design_result import DesignResultError, normalize_design_request
 from eeglayoutlab.schemas import jsjson
@@ -134,9 +135,11 @@ def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -
     capsys.readouterr()
     assert science.run_science(['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]) == 2
     err = capsys.readouterr().err
-    match = re.search(r'原因 (\w+)(?:，(.*?))?，解释器 evaluation', err)
+    # Printed in English (plan 0007, slice 4): the detail is the service's, as the app shows it in English.
+    match = re.search(r'reason (\w+)(?:, (.*?))?, interpreter evaluation', err)
     assert match and not out.exists(), err
-    found.append((match[1], match[2] or ''))
+    assert (match[2] or '') == english(refused.value.detail or ''), (match[2], refused.value.detail)
+    found.append((match[1], refused.value.detail))
     (answer,) = ns.api(interpreter, [ns.api_keywords(raw)])
     assert answer['error'] == 'SelectionError', answer
     found.append((answer['reason'], answer['detail']))

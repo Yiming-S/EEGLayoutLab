@@ -406,7 +406,7 @@ def _converted(convert: Callable[[], Any]) -> Any:
         raise ConversionFailed(message if isinstance(message, str) and message else str(error)) from None
 
 
-ONE_FILE = '格式插件写出的文件名重复（在输出目录的文件系统中是同一个文件）。'
+ONE_FILE = 'The format plugin wrote two names that are one file on the file system of the output folder.'
 
 
 def _one_file_each(out_dir: str, names: Sequence[str]) -> None:
@@ -601,8 +601,11 @@ def _run_channels(files: Sequence[str], options: dict[str, str]) -> int:
     return 0
 
 
-def _error_exit(message: str) -> int:
-    sys.stderr.write(f'error: {message}\n')
+def _error_exit(message: str, translate: bool = True) -> int:
+    """``error: message`` and exit status 2: a refusal of the service's code as the app shows it in English (plan
+    0007, slice 4); a system error's message (``translate`` false: a path is data) as it is."""
+    from .english import english
+    sys.stderr.write(f'error: {english(message) if translate else message}\n')
     sys.stderr.flush()
     return 2
 
@@ -751,12 +754,13 @@ def run_science(argv: Sequence[str]) -> int:
         from . import run as cli_run
         return cli_run.execute(command, files, options)
     except ConversionFailed as failed:  # a format plugin that failed once it ran (plan 0006, slice 10)
-        sys.stderr.write(f'error: {failed}\n')
+        from .english import english
+        sys.stderr.write(f'error: {english(str(failed))}\n')
         sys.stderr.flush()
         return 1
     except OSError as error:
         from ..jobs.records import node_message
-        return _error_exit(node_message(error))
+        return _error_exit(node_message(error), translate=False)
     except Exception as error:  # noqa: BLE001 - Node CLI catches every rejection as exit 2 + error: <msg>
         msg = getattr(error, 'message', None)
         text = msg if isinstance(msg, str) and msg else str(error)

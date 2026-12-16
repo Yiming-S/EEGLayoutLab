@@ -375,7 +375,7 @@ def test_the_command_line_designs_and_exports_k_point_files(tmp_path: Path, caps
     assert base['electrode_names'] == names and len(base['xyz_mm']) == 8
     assert sorted((base['region_indices'].count(r) for r in range(4)), reverse=True) == [2, 2, 2, 2]
     code, _, err = run_python_cli_inproc(['design', str(labels), '--regions', '6', '--out', str(tmp_path / 'x.json')], capsys)
-    assert code != 0 and '8个电极不能分为6个区域：每个区域至少需要2个电极。' in err
+    assert code != 0 and '8 electrodes cannot be divided into 6 regions: each region needs at least 2 electrodes.' in err
     for fmt in ('bids', 'mne', 'eeglab'):
         code, _, err = run_python_cli_inproc(['export', str(design), '--format', fmt, '--out-dir', str(tmp_path)], capsys)
         assert code == 0, (fmt, err)
@@ -431,7 +431,7 @@ def test_the_command_line_designs_search_runs_of_8_to_63_channels_or_64_balanced
         code, _, err = run_python_cli_inproc(['design', str(path), '--out', str(tmp_path / f'{name}.design.json')], capsys)
         designs[name] = (code, err)
     assert designs['k8'][0] == 0 and designs['balanced64'][0] == 0
-    assert designs['adaptive64'][0] != 0 and '每区电极数须均衡分配，总数64。' in designs['adaptive64'][1]
+    assert designs['adaptive64'][0] != 0 and 'Distribute the 64 electrodes as evenly as possible across regions.' in designs['adaptive64'][1]
     k8 = jsjson.parse((tmp_path / 'k8.design.json').read_text(encoding='utf-8'))
     assert len(k8['xyz_mm']) == 8 and 'electrode_names' not in k8
     rows = (tmp_path / 'k8-bids' / 'electrodes.tsv').read_text(encoding='utf-8').splitlines()[1:]

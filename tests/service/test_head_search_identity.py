@@ -20,6 +20,7 @@ import ast
 import hashlib
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -542,3 +543,76 @@ def test_the_command_line_refuses_a_personal_head_and_a_data_prior(monkeypatch, 
                                                     '--masks', 'AL,AR', '--head', ' '])
     with pytest.raises(ValueError, match='头模编号无效'):
         cli_run.search_one(env, cli_run.search_request_from_options(options))
+
+
+@pytest.mark.parametrize('event, words', [
+    ({'type': 'error', 'code': 'head_reference_screen'}, 'the search was refused (head_reference_screen)'),
+    ({'type': 'error', 'code': 'head_region_share', 'site': 'XX'}, 'the search was refused (head_region_share)'),
+    ({'type': 'error'}, 'worker exited with code 2'),
+])
+def test_a_refusal_without_a_message_names_its_code_not_undefined(monkeypatch, event, words):
+    """A worker's refusal line that carries no message (every refusal of a joint search, which names no head; a head
+    search's whose numbers do not validate) fails with its code, never ``undefined`` (plan 0007, slice 4; 0006's
+    known limit)."""
+    class Worker:
+        async def wait(self) -> Any:
+            return SimpleNamespace(code=2, signal=None)
+
+    async def start(python: str, args: list, *, on_event: Any, **options: Any) -> Worker:
+        on_event(event, None)
+        return Worker()
+    monkeypatch.setattr(cli_run, 'start_worker', start)
+    env = cli_run.CliEnvironment(root=str(Path(__file__).resolve().parents[2]), python='python3', inputs=None,
+                                 native_python=NATIVE)
+    with pytest.raises(RuntimeError) as raised:
+        cli_run.run_worker_sync(env, radius_module.HEAD_WORKER_SCRIPT, '{}', threads=2, timeout_ms=60000,
+                                label='search', refusal=lambda line: refusal_message(None, line))
+    assert str(raised.value) == words
+
+
+@pytest.mark.parametrize('event, close, words', [
+    (None, (None, 'SIGKILL'), 'worker exited with code null (plugin noise_models:fx.noise; SIGKILL)'),
+    (None, (3, None), 'worker exited with code 3 (plugin noise_models:fx.noise; exit 3)'),
+    ({'type': 'error', 'message': 'a plugin raised'}, (1, None), 'a plugin raised'),
+])
+def test_a_worker_that_dies_names_the_plugins_it_ran(monkeypatch, event, close, words):
+    """The command line's text for a worker that died with no error line while plugins were selected names them and
+    its signal or exit status; a worker's own error line stays as it is (plan 0007, slice 4)."""
+    class Worker:
+        async def wait(self) -> Any:
+            return SimpleNamespace(code=close[0], signal=close[1])
+
+    async def start(python: str, args: list, *, on_event: Any, **options: Any) -> Worker:
+        if event is not None:
+            on_event(event, None)
+        return Worker()
+    monkeypatch.setattr(cli_run, 'start_worker', start)
+    env = cli_run.CliEnvironment(root=str(Path(__file__).resolve().parents[2]), python='python3', inputs=None,
+                                 native_python=NATIVE)
+    selection = jsjson.stringify({'schema': 'eeglayoutlab-worker-extensions/1',
+                                  'plugins': [{'key': 'noise_models:fx.noise'}]})
+    with pytest.raises(RuntimeError) as raised:
+        cli_run.run_worker_sync(env, 'src/eeglayoutlab/workers/design_evaluation.py', '{}', threads=1,
+                                timeout_ms=60000, label='evaluate', extensions=selection)
+    assert str(raised.value) == words
+
+
+def test_a_worker_that_cannot_start_does_not_blame_the_plugins(monkeypatch):
+    """A spawn or transport error (``on_error``) is the worker's own failure, not a plugin's death: its message as it is
+    (review of slice 4)."""
+    class Worker:
+        async def wait(self) -> Any:
+            return SimpleNamespace(code=-2, signal=None)
+
+    async def start(python: str, args: list, *, on_error: Any, **options: Any) -> Worker:
+        on_error(cli_run.WorkerError('spawn python3 ENOENT'))
+        return Worker()
+    monkeypatch.setattr(cli_run, 'start_worker', start)
+    env = cli_run.CliEnvironment(root=str(Path(__file__).resolve().parents[2]), python='python3', inputs=None,
+                                 native_python=NATIVE)
+    selection = jsjson.stringify({'schema': 'eeglayoutlab-worker-extensions/1',
+                                  'plugins': [{'key': 'noise_models:a'}, {'key': 'metrics:b'}]})
+    with pytest.raises(RuntimeError) as raised:
+        cli_run.run_worker_sync(env, 'src/eeglayoutlab/workers/design_evaluation.py', '{}', threads=1,
+                                timeout_ms=60000, label='evaluate', extensions=selection)
+    assert str(raised.value) == 'spawn python3 ENOENT'

@@ -149,6 +149,7 @@ void test('a writer\'s files are checked again before any is offered for downloa
     long: '格式插件写出的文件名无效：超过255字节（UTF-8）。',
     control: '格式插件写出的文件名无效：含控制字符。',
     direction: '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+    unassigned: '格式插件写出的文件名无效：含本机 Unicode 版本尚未分配的字符。',
     separator: '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
     dots: '格式插件写出的文件名无效：不能含“..”。',
     dot: '格式插件写出的文件名无效：不能以点开头。',
@@ -156,7 +157,8 @@ void test('a writer\'s files are checked again before any is offered for downloa
   };
   for (const [name, rule] of [['', 'empty'], [1, 'empty'], [null, 'empty'], ['a' + LONE, 'utf8'], [LONE + 'x'.repeat(300), 'utf8'],
     ['x'.repeat(256), 'long'], ['é'.repeat(128), 'long'], ['a\nb', 'control'], ['a\u0085b', 'control'], ['a\u007fb', 'control'],
-    ['a\u202etxt.exe', 'direction'], ['a\u2066b', 'direction'], ['a\u200eb/', 'direction'], ['../a', 'separator'], ['a/b', 'separator'],
+    ['a\u202etxt.exe', 'direction'], ['a\u2066b', 'direction'], ['a\u200eb/', 'direction'], ['a\ufdd0b', 'unassigned'],
+    ['a\ufdd0/b', 'unassigned'], ['../a', 'separator'], ['a/b', 'separator'],
     ['a\\b', 'separator'], ['..', 'dots'], ['a..b', 'dots'], ['.hidden', 'dot'], [' a', 'space'], ['a ', 'space'], ['\ufeffa', 'space']]) {
     assert.equal(writerName(name), false, JSON.stringify(name));
     assert.equal(writerNameProblem(name), NAME_MESSAGES[rule], JSON.stringify(name));

@@ -1005,7 +1005,10 @@ class PersonalHeadService:
                     await self._touch(build, force=True)
                     self._signal(build)
                 return {'head': _view(build.record)}
-            await asyncio.to_thread(self._load_sync, id)
+            # A build that has just ended is read from memory while its final record is written (``_record``): read
+            # from the disk then, the rename could land between its lstat and its open, a 409 S4 for a head whose
+            # record is whole (plan 0007, slice 4; 0006's known limit).
+            await self._record(id)
             raise PersonalHeadError(S13, 409)
 
     # --- Processes ----------------------------------------------------------------------------------------------------

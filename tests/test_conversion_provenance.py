@@ -101,6 +101,7 @@ NAME_MESSAGES = {
     'long': '格式插件写出的文件名无效：超过255字节（UTF-8）。',
     'control': '格式插件写出的文件名无效：含控制字符。',
     'direction': '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+    'unassigned': '格式插件写出的文件名无效：含本机 Unicode 版本尚未分配的字符。',
     'separator': '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
     'dots': '格式插件写出的文件名无效：不能含“..”。',
     'dot': '格式插件写出的文件名无效：不能以点开头。',
@@ -114,6 +115,9 @@ REFUSED_NAMES = [
     # A direction control would let the shown name differ from the saved one ("txt.exe" shown as "exe.txt").
     ('a\u202etxt.exe', 'direction'), ('a\u2066b', 'direction'), ('a\u2069b', 'direction'),
     ('a\u200fb', 'direction'), ('a\u061cb', 'direction'), ('a\u200eb/', 'direction'),
+    # A character the host's Unicode does not assign (a noncharacter is never assigned): a newer Unicode could fold
+    # it with another (plan 0007, slice 4).
+    ('a\ufdd0b', 'unassigned'), ('\U0010fffe.txt', 'unassigned'), ('a\ufdd0/b', 'unassigned'),
     ('../a.txt', 'separator'), ('a/b.txt', 'separator'), ('a\\b.txt', 'separator'), ('/tmp/a.txt', 'separator'),
     ('..', 'dots'), ('a..b', 'dots'), ('...', 'dots'), (' ..', 'dots'),
     ('.hidden', 'dot'), ('. a', 'dot'),
@@ -223,6 +227,11 @@ def test_the_key_folds_as_this_volume_does_where_it_folds_as_apfs(tmp_path):
 def test_a_writers_files_are_distinct_in_lower_case_after_nfc_and_within_their_limits():
     assert layout_files.checked_writer_files([{'name': 'x' * 255, 'text': 'x' * 65536}, {'name': 'é' * 127,
                                                                                        'text': ''}])
+    # U+A7CC and U+A7CD, a case pair of Unicode 16: a Python that does not assign them (3.11 to 3.13) refuses each,
+    # one that does folds them together; either way they are never two files (plan 0007, slice 4). Only the first
+    # fails on the code before the slice.
+    with pytest.raises(ValueError, match='尚未分配|文件名重复'):
+        layout_files.checked_writer_files([{'name': '\ua7cc.txt', 'text': ''}, {'name': '\ua7cd.txt', 'text': ''}])
     for names in (['A.txt', 'a.txt'], ['é.txt', 'e\u0301.txt'], ['É.txt', 'e\u0301.TXT']):
         with pytest.raises(ValueError, match='格式插件写出的文件名重复'):
             layout_files.checked_writer_files([{'name': name, 'text': ''} for name in names])

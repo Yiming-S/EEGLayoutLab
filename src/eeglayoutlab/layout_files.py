@@ -372,6 +372,7 @@ _NAME_REFUSALS = {
     'long': f'格式插件写出的文件名无效：超过{PLUGIN_NAME_BYTES}字节（UTF-8）。',
     'control': '格式插件写出的文件名无效：含控制字符。',
     'direction': '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+    'unassigned': '格式插件写出的文件名无效：含本机 Unicode 版本尚未分配的字符。',
     'separator': '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
     'dots': '格式插件写出的文件名无效：不能含“..”。',
     'dot': '格式插件写出的文件名无效：不能以点开头。',
@@ -384,7 +385,8 @@ def writer_name_key(name: str) -> str:
     normalization (APFS): the full case folding of the name's canonical decomposition, recomposed (NFC). Two names
     share a key exactly when they are canonical caseless matches (Unicode D145): ``ẞ``, ``ß`` and ``ss``, ``ς`` and
     ``σ``, ``ΐ`` and ``Ϊ́`` fold together, dotless ``ı`` and ``i`` do not (only the Turkic folding joins them). The
-    page's ``writerNameKey`` (``webapp/lib/coordinate-plugins.ts``) gives the same keys."""
+    page's ``writerNameKey`` (``webapp/lib/coordinate-plugins.ts``) gives the same keys. A name with a character
+    this Python does not assign is refused before its key is formed (``_NAME_REFUSALS['unassigned']``)."""
     return unicodedata.normalize('NFC', unicodedata.normalize('NFD', name).casefold())
 
 
@@ -403,6 +405,11 @@ def _writer_name_problem(name: Any) -> str:
         return _NAME_REFUSALS['control']
     if not _DIRECTION.isdisjoint(name):
         return _NAME_REFUSALS['direction']
+    if any(unicodedata.category(c) == 'Cn' for c in name):
+        # A character this Python's Unicode does not assign folds to itself (``writer_name_key``), so a newer
+        # Unicode may make it one file with another name. Unicode's stability policies keep the folding of assigned
+        # characters, so refusing these is enough (plan 0007, slice 4).
+        return _NAME_REFUSALS['unassigned']
     if '/' in name or '\\' in name:
         return _NAME_REFUSALS['separator']
     if '..' in name:

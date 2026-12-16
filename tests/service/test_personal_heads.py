@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 from typing import Any, Optional
 
 import pytest
@@ -1120,6 +1121,29 @@ def test_cancel_kills_the_process_group(tmp_path):
         await settle(service, other, ('cancelled',))
         assert time.monotonic() - began >= 0.5
         await gone(bench.grandchild())
+        await service.aclose()
+
+    run(scenario())
+
+
+def test_cancel_of_a_build_whose_final_record_is_being_written_is_not_running(tmp_path, monkeypatch):
+    """A cancel just after the build ended, while its final record is written (``_finishing``), answers S13 from the
+    record in memory: read from the disk, the rename could land between ``read_record``'s lstat and its open and
+    answer S4 (plan 0007, slice 4; the flaky S13 of ``test_cancel_kills_the_process_group``)."""
+    bench = Bench(tmp_path, {})
+
+    async def scenario():
+        service = bench.service()
+        id = await draft(service)
+        folder, record = await service._record(id)
+        service._finishing[id] = SimpleNamespace(id=id, folder=folder, record={**record, 'status': 'cancelled'})
+
+        def damaged(*args: Any) -> Any:
+            raise ph.Damaged()
+        monkeypatch.setattr(ph, 'read_record', damaged)  # the rename between lstat and open
+        assert (await start(service, id, 'cancel'))[1]['error'] == service_module.S13
+        del service._finishing[id]
+        assert (await start(service, id, 'cancel'))[1]['error'] == service_module.S4
         await service.aclose()
 
     run(scenario())

@@ -1,0 +1,2680 @@
+{
+  "geometry_ranking_title": {
+    "source": "仿真与几何排名",
+    "en": "Simulation and geometry rankings"
+  },
+  "geometry_ranking_scope": {
+    "source": "以方案 A 为基准，从已保存布局中找出通道数、评价条件和已记录布局约束相同的候选。",
+    "en": "Use Layout A to find saved candidates with the same channel count, evaluation conditions and recorded layout constraints."
+  },
+  "geometry_ranking_show": {
+    "source": "显示候选排名",
+    "en": "Rank candidates"
+  },
+  "geometry_ranking_loading": {
+    "source": "正在读取候选布局",
+    "en": "Loading candidate layouts"
+  },
+  "geometry_ranking_anchor": {
+    "source": "请选择 Ernie 模板头上的已评价布局作为方案 A。",
+    "en": "Select an evaluated layout on the Ernie template head as Layout A."
+  },
+  "geometry_ranking_candidates_needed": {
+    "source": "这组至少需要两个可比的已保存布局。请选择另一组，或先保存更多布局。",
+    "en": "This group needs at least two comparable saved layouts. Select a different group or save more layouts."
+  },
+  "geometry_ranking_load_error": {
+    "source": "候选排名暂时无法读取。请重试。",
+    "en": "Candidate rankings could not be loaded. Try again."
+  },
+  "geometry_ranking_method": {
+    "source": "仿真按 R_field 由高到低排。几何按标准 64 导中每个位置到最近候选电极的平均三维直线距离由小到大排。",
+    "en": "Simulation ranks layouts by highest R_field. Geometry ranks by the shortest average straight-line distance from each standard64 position to its nearest candidate electrode."
+  },
+  "geometry_ranking_count": {
+    "source": "共{{0}}个共用候选",
+    "en": "Shared candidates: {{0}}"
+  },
+  "geometry_ranking_overlap": {
+    "source": "两份前{{0}}名名单有{{1}}个布局相同",
+    "en": "Top {{0}} lists share {{1}} layouts"
+  },
+  "geometry_ranking_excluded": {
+    "source": "已略过{{0}}项缺失或不适用的记录",
+    "en": "Records skipped (unavailable or ineligible): {{0}}"
+  },
+  "geometry_ranking_rankable_needed": {
+    "source": "可用布局不足两个，暂不能对比排名。",
+    "en": "At least two eligible layouts are needed to compare rankings."
+  },
+  "geometry_ranking_simulation": {
+    "source": "仿真排名",
+    "en": "Simulation ranking"
+  },
+  "geometry_ranking_geometry": {
+    "source": "几何排名",
+    "en": "Geometry ranking"
+  },
+  "geometry_ranking_distance": {
+    "source": "平均覆盖距离",
+    "en": "Mean coverage distance"
+  },
+  "geometry_ranking_same_winner": {
+    "source": "两种方法选出了同一个第一名。",
+    "en": "Both methods ranked the same layout first."
+  },
+  "geometry_ranking_compare_winners": {
+    "source": "并排查看两种方法的第一名",
+    "en": "Compare the two top-ranked layouts"
+  },
+  "workflow_002": {
+    "source": "查看已有面积约束布局",
+    "en": "View a saved area-constrained layout"
+  },
+  "workflow_003": {
+    "source": "当前显示总面积上限约束的原始布局。可查看指标、编辑电极，或新建每区半径约束方案。",
+    "en": "This is the original layout from a total-area-constrained experiment. Review its metrics, edit electrodes, or create a radius-constrained configuration."
+  },
+  "workflow_004": {
+    "source": "设置半径约束布局",
+    "en": "Set up a radius-constrained layout"
+  },
+  "workflow_005": {
+    "source": "已有匹配结果会自动读取；没有记录时，设置区域部位和每区半径后点击“开始布局计算”。",
+    "en": "Matching saved results load automatically. Otherwise, choose the region locations and per-region radius, then click “Compute layout”."
+  },
+  "workflow_006": {
+    "source": "布局计算已排队",
+    "en": "Layout computation queued"
+  },
+  "workflow_007": {
+    "source": "当前配置已提交，等待计算。",
+    "en": "The current configuration has been submitted and is waiting to run."
+  },
+  "workflow_008": {
+    "source": "正在计算布局",
+    "en": "Computing the layout"
+  },
+  "workflow_009": {
+    "source": "当前配置正在搜索和评价，完成后显示布局与指标。",
+    "en": "The current configuration is being searched and evaluated. The layout and metrics appear when it finishes."
+  },
+  "workflow_010": {
+    "source": "正在停止布局计算",
+    "en": "Stopping layout computation"
+  },
+  "workflow_011": {
+    "source": "停止请求已提交，等待任务返回最终状态。",
+    "en": "The stop request has been submitted. Waiting for the task’s final status."
+  },
+  "workflow_012": {
+    "source": "查看已完成的半径约束布局",
+    "en": "View a completed radius-constrained layout"
+  },
+  "workflow_013": {
+    "source": "任务已完成，布局与指标尚未载入。",
+    "en": "The task has completed; its layout and metrics have not loaded yet."
+  },
+  "workflow_014": {
+    "source": "正在读取布局结果",
+    "en": "Loading the layout result"
+  },
+  "workflow_015": {
+    "source": "布局计算失败",
+    "en": "Layout computation failed"
+  },
+  "workflow_016": {
+    "source": "查看计算面板中的原因后，可重试或调整条件。",
+    "en": "Check the reason in the computation panel, then retry or adjust the configuration."
+  },
+  "workflow_017": {
+    "source": "布局计算已超时",
+    "en": "Layout computation timed out"
+  },
+  "workflow_018": {
+    "source": "可调整条件后重试，或重新提交当前配置。",
+    "en": "Adjust the configuration and retry, or resubmit the current configuration."
+  },
+  "workflow_019": {
+    "source": "布局计算已停止",
+    "en": "Layout computation stopped"
+  },
+  "workflow_020": {
+    "source": "可调整条件或重新提交当前配置。",
+    "en": "Adjust the configuration or resubmit the current configuration."
+  },
+  "workflow_021": {
+    "source": "本次搜索未找到完整布局",
+    "en": "No complete layout found in this search"
+  },
+  "workflow_022": {
+    "source": "查看布局参数与计算",
+    "en": "View layout settings and computation"
+  },
+  "workflow_023": {
+    "source": "查看任务状态",
+    "en": "View task status"
+  },
+  "workflow_024": {
+    "source": "查看原因与计算设置",
+    "en": "View the reason and computation settings"
+  },
+  "workflow_025": {
+    "source": "布局示意（非计算结果）",
+    "en": "Layout illustration (not a computed result)"
+  },
+  "radius_design_area": {
+    "source": "佩戴区域",
+    "en": "Placement area"
+  },
+  "radius_design_choose_area": {
+    "source": "选择部位组合",
+    "en": "Choose a placement"
+  },
+  "radius_design_area_bilateral_ear": {
+    "source": "双侧耳周扩展区",
+    "en": "Both ears · extended area"
+  },
+  "radius_design_area_behind_ears": {
+    "source": "双侧耳后邻近区",
+    "en": "Behind both ears"
+  },
+  "radius_design_advanced": {
+    "source": "高级设置",
+    "en": "Advanced settings"
+  },
+  "radius_design_first_step": {
+    "source": "选择佩戴区域、电极数量和每区半径。相同配置会自动打开已保存结果。",
+    "en": "Choose the placement area, electrode count and maximum radius per region. Matching results load automatically."
+  },
+  "radius_design_export_fallback": {
+    "source": "请打开结果页下载电极坐标。",
+    "en": "Open the result page to download electrode coordinates."
+  },
+  "workflow_026": {
+    "source": "正在读取所选布局",
+    "en": "Loading the selected layout"
+  },
+  "workflow_027": {
+    "source": "正在读取布局记录和参数。",
+    "en": "Loading the layout record and configuration."
+  },
+  "workflow_028": {
+    "source": "所选方案无法读取",
+    "en": "Unable to load the selected layout"
+  },
+  "workflow_029": {
+    "source": "当前显示完整布局及其评价结果。",
+    "en": "The complete layout and its evaluation results are shown."
+  },
+  "workflow_030": {
+    "source": "查看电极名称与区域",
+    "en": "View electrode names and regions"
+  },
+  "workflow_031": {
+    "source": "打开保存的坐标评价",
+    "en": "Open the saved coordinate evaluation"
+  },
+  "workflow_032": {
+    "source": "导出实际评价坐标",
+    "en": "Export evaluated coordinates"
+  },
+  "workflow_033": {
+    "source": "项目电极名称与记录不匹配",
+    "en": "Project electrode names do not match the record"
+  },
+  "workflow_034": {
+    "source": "需要64个不重复的电极名称，每个名称最多128个字符且不含控制字符。",
+    "en": "Provide 64 unique electrode names, each at most 128 characters and without control characters."
+  },
+  "workflow_035": {
+    "source": "CSV引号格式无效。",
+    "en": "Invalid CSV quoting."
+  },
+  "workflow_036": {
+    "source": "已载入保存的坐标评价。",
+    "en": "Loaded the saved coordinate evaluation."
+  },
+  "workflow_037": {
+    "source": "保存的坐标评价读取失败",
+    "en": "Unable to load the saved coordinate evaluation"
+  },
+  "workflow_038": {
+    "source": "保存的坐标评价与原始输入不匹配",
+    "en": "The saved coordinate evaluation does not match its original input"
+  },
+  "workflow_039": {
+    "source": "已保存布局副本",
+    "en": "Saved layout copies"
+  },
+  "workflow_040": {
+    "source": "不同科学布局",
+    "en": "Distinct scientific layouts"
+  },
+  "workflow_041": {
+    "source": "项目全部信号记录",
+    "en": "All project signal records"
+  },
+  "workflow_042": {
+    "source": "当前候选布局的信号记录",
+    "en": "Signal records for the current candidate"
+  },
+  "workflow_043": {
+    "source": "查看候选布局的信号记录",
+    "en": "View the candidate’s signal records"
+  },
+  "workflow_044": {
+    "source": "未记录",
+    "en": "Not recorded"
+  },
+  "workflow_045": {
+    "source": "信号实验关联与条件",
+    "en": "Signal experiment links and conditions"
+  },
+  "workflow_046": {
+    "source": "父布局",
+    "en": "Parent layout"
+  },
+  "workflow_047": {
+    "source": "项目中未保存此布局",
+    "en": "This layout is not saved in the project"
+  },
+  "workflow_048": {
+    "source": "父布局科学编号",
+    "en": "Parent layout scientific ID"
+  },
+  "workflow_049": {
+    "source": "场景模式",
+    "en": "Scenario mode"
+  },
+  "workflow_050": {
+    "source": "这些名称副本共用同一份科学布局记录。",
+    "en": "These name copies share the same scientific layout record."
+  },
+  "workflow_051": {
+    "source": "已保存的脑源请求条件",
+    "en": "Saved source request conditions"
+  },
+  "workflow_052": {
+    "source": "请求的源编号",
+    "en": "Requested source index"
+  },
+  "workflow_053": {
+    "source": "请求的脑区",
+    "en": "Requested brain region"
+  },
+  "workflow_054": {
+    "source": "请求的跨区脑源区域",
+    "en": "Requested cross-region source regions"
+  },
+  "workflow_055": {
+    "source": "缺失字段显示为“未记录”。",
+    "en": "Missing fields are shown as “Not recorded”."
+  },
+  "workflow_056": {
+    "source": "项目实验筛选",
+    "en": "Project experiment filter"
+  },
+  "workflow_057": {
+    "source": "全部实验记录",
+    "en": "All experiment records"
+  },
+  "workflow_058": {
+    "source": "只看当前候选的信号记录",
+    "en": "Only the current candidate’s signal records"
+  },
+  "workflow_059": {
+    "source": "当前候选布局",
+    "en": "Current candidate layout"
+  },
+  "workflow_060": {
+    "source": "尚未选择项目候选布局。",
+    "en": "No project candidate layout is selected."
+  },
+  "workflow_061": {
+    "source": "显示记录数",
+    "en": "Records shown"
+  },
+  "workflow_062": {
+    "source": "当前候选布局尚无已关联的信号记录。",
+    "en": "No signal records are linked to the current candidate layout."
+  },
+  "workflow_063": {
+    "source": "逐电极坐标检查",
+    "en": "Per-electrode coordinate review"
+  },
+  "workflow_064": {
+    "source": "坐标声明：Ernie原生空间，单位mm。此接口不执行坐标配准。",
+    "en": "Declared frame: Ernie native coordinates, in mm. This interface does not register coordinates."
+  },
+  "workflow_065": {
+    "source": "坐标来源",
+    "en": "Coordinate source"
+  },
+  "workflow_066": {
+    "source": "合格表示已验证结果的逐点投影移动不超过现有2 mm限制；数值评分另行显示。",
+    "en": "Pass means that each validated projection stays within the existing 2 mm movement limit. Scientific scores are shown separately."
+  },
+  "workflow_067": {
+    "source": "尚未评价；原输入坐标不能作为已投影合格的结果。",
+    "en": "Not evaluated. Original input coordinates have not been validated as projected positions."
+  },
+  "workflow_068": {
+    "source": "原输入坐标（mm）",
+    "en": "Original input coordinates (mm)"
+  },
+  "workflow_069": {
+    "source": "实际评价坐标（mm）",
+    "en": "Evaluated coordinates (mm)"
+  },
+  "workflow_070": {
+    "source": "投影移动（mm）",
+    "en": "Projection movement (mm)"
+  },
+  "workflow_071": {
+    "source": "坐标检查",
+    "en": "Coordinate review"
+  },
+  "workflow_072": {
+    "source": "未评价",
+    "en": "Not evaluated"
+  },
+  "workflow_073": {
+    "source": "合格",
+    "en": "Pass"
+  },
+  "workflow_074": {
+    "source": "超出投影限制",
+    "en": "Outside projection limit"
+  },
+  "workflow_075": {
+    "source": "导出逐电极检查JSON",
+    "en": "Export per-electrode review JSON"
+  },
+  "workflow_076": {
+    "source": "导入BIDS坐标文件",
+    "en": "Import BIDS coordinate files"
+  },
+  "workflow_077": {
+    "source": "请成对选择electrodes.tsv和coordsystem.json，每个文件不超过64 KB。",
+    "en": "Select electrodes.tsv and coordsystem.json together. Each file must be at most 64 KB."
+  },
+  "workflow_078": {
+    "source": "同时选择electrodes.tsv和coordsystem.json；region列为本软件的零基区域扩展，可附electrodes.json说明。只接受显式Ernie原生空间和mm单位。",
+    "en": "Select electrodes.tsv and coordsystem.json together; region is the EEGLayoutLab zero-based region extension. An electrodes.json description can accompany them. The frame must be explicitly Ernie native, in mm."
+  },
+  "workflow_079": {
+    "source": "BIDS坐标文件接口",
+    "en": "BIDS coordinate file interface"
+  },
+  "workflow_080": {
+    "source": "以下文件保留原输入坐标，包含本软件区域扩展；这不是完整BIDS数据集导出。请同时保留三个文件。",
+    "en": "These files preserve the original input coordinates and the EEGLayoutLab region extension. They do not form a complete BIDS dataset. Keep all three files together."
+  },
+  "workflow_081": {
+    "source": "下载",
+    "en": "Download"
+  },
+  "workflow_082": {
+    "source": "BIDS坐标文件的名称前缀必须一致。",
+    "en": "BIDS coordinate files must have matching filename prefixes."
+  },
+  "workflow_083": {
+    "source": "仅接受显式声明Ernie原生坐标系的文件；MNI、head及其他坐标须先在外部配准。",
+    "en": "Files must explicitly declare the Ernie native frame. MNI, head and other coordinates require external registration first."
+  },
+  "workflow_084": {
+    "source": "BIDS坐标接口目前只接受明确的mm单位，不执行单位推断或换算。",
+    "en": "The BIDS coordinate interface accepts explicit mm units only. It does not infer or convert units."
+  },
+  "workflow_085": {
+    "source": "electrodes.tsv须包含name、x、y、z和明确分配的region列；不能自动分配区域。",
+    "en": "electrodes.tsv must contain name, x, y, z and an explicitly assigned region column. Regions are not assigned automatically."
+  },
+  "workflow_086": {
+    "source": "region列须使用本软件的零基区域扩展，并声明EEGLayoutLabRegionIndexBase为0。",
+    "en": "The region column must use the EEGLayoutLab zero-based extension and declare EEGLayoutLabRegionIndexBase as 0."
+  },
+  "workflow_087": {
+    "source": "electrodes.json须说明region列的含义。",
+    "en": "electrodes.json must describe the region column."
+  },
+  "workflow_088": {
+    "source": "请在electrodes.json或EEGLayoutLabRegionDescription中说明region列。",
+    "en": "Describe the region column in electrodes.json or EEGLayoutLabRegionDescription."
+  },
+  "workflow_089": {
+    "source": "BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。",
+    "en": "BIDS coordinate files require 64 named electrodes with complete numeric coordinates. n/a coordinates are not accepted."
+  },
+  "workflow_090": {
+    "source": "坐标来源说明与当前文件声明不一致。",
+    "en": "The saved source description does not match the current file declaration."
+  },
+  "workflow_091": {
+    "source": "坐标来源说明格式无效",
+    "en": "Invalid coordinate source metadata"
+  },
+  "workflow_092": {
+    "source": "交付快照格式无效",
+    "en": "Invalid delivery snapshot format"
+  },
+  "workflow_093": {
+    "source": "交付快照与记录不匹配",
+    "en": "The delivery snapshot does not match its record"
+  },
+  "workflow_094": {
+    "source": "交付布局坐标或指标无效",
+    "en": "Invalid delivered layout coordinates or metrics"
+  },
+  "workflow_095": {
+    "source": "交付编辑结果格式无效",
+    "en": "Invalid delivered editing result"
+  },
+  "workflow_096": {
+    "source": "交付信号结果格式无效",
+    "en": "Invalid delivered signal result"
+  },
+  "workflow_097": {
+    "source": "交付电极名称与记录不匹配",
+    "en": "Delivered electrode names do not match the record"
+  },
+  "workflow_098": {
+    "source": "交付比较条件无效",
+    "en": "Invalid delivered comparison settings"
+  },
+  "workflow_099": {
+    "source": "交付比较条件与记录不匹配",
+    "en": "Delivered comparison settings do not match the records"
+  },
+  "workflow_100": {
+    "source": "交付包超过大小上限",
+    "en": "The delivery exceeds the size limit"
+  },
+  "workflow_101": {
+    "source": "交付包不是有效JSON",
+    "en": "The delivery is not valid JSON"
+  },
+  "workflow_102": {
+    "source": "交付包格式无效",
+    "en": "Invalid research delivery format"
+  },
+  "workflow_103": {
+    "source": "交付项目说明无效",
+    "en": "Invalid delivered project metadata"
+  },
+  "workflow_104": {
+    "source": "交付版本说明无效",
+    "en": "Invalid delivered version metadata"
+  },
+  "workflow_105": {
+    "source": "交付文件清单无效",
+    "en": "Invalid delivery file inventory"
+  },
+  "workflow_106": {
+    "source": "交付文件路径无效",
+    "en": "Invalid delivery file path"
+  },
+  "workflow_107": {
+    "source": "交付文件大小或校验值不一致",
+    "en": "Delivery file size or checksum mismatch"
+  },
+  "workflow_108": {
+    "source": "交付包缺少说明文件",
+    "en": "The delivery is missing its README"
+  },
+  "workflow_109": {
+    "source": "交付清单校验失败",
+    "en": "Delivery manifest checksum mismatch"
+  },
+  "workflow_110": {
+    "source": "交付记录说明无效",
+    "en": "Invalid delivered record metadata"
+  },
+  "workflow_111": {
+    "source": "交付记录缺少科学文件",
+    "en": "A delivered scientific file is missing"
+  },
+  "workflow_112": {
+    "source": "交付包阅读",
+    "en": "Delivery Reader"
+  },
+  "workflow_113": {
+    "source": "打开本地交付包",
+    "en": "Open a local delivery package"
+  },
+  "workflow_114": {
+    "source": "在当前浏览器读取项目交付包，查看说明、指标、坐标与波形。",
+    "en": "Read a project delivery package in this browser to view its notes, metrics, coordinates and waveforms."
+  },
+  "workflow_115": {
+    "source": "选择交付包文件",
+    "en": "Select a delivery file"
+  },
+  "workflow_116": {
+    "source": "项目交付包 JSON",
+    "en": "Project delivery JSON"
+  },
+  "workflow_117": {
+    "source": "文件上限",
+    "en": "File size limit"
+  },
+  "workflow_118": {
+    "source": "正在读取并校验交付包…",
+    "en": "Reading and verifying the delivery package…"
+  },
+  "workflow_119": {
+    "source": "取消读取",
+    "en": "Cancel reading"
+  },
+  "workflow_120": {
+    "source": "读取已取消。",
+    "en": "Reading cancelled."
+  },
+  "workflow_121": {
+    "source": "交付包无法打开",
+    "en": "Unable to open the delivery package"
+  },
+  "workflow_122": {
+    "source": "已校验的交付项目",
+    "en": "Verified delivery project"
+  },
+  "workflow_123": {
+    "source": "关闭交付包",
+    "en": "Close delivery package"
+  },
+  "workflow_124": {
+    "source": "文件名称",
+    "en": "File name"
+  },
+  "workflow_125": {
+    "source": "导出时间",
+    "en": "Exported at"
+  },
+  "workflow_126": {
+    "source": "交付记录数",
+    "en": "Delivered records"
+  },
+  "workflow_127": {
+    "source": "下载原始交付包",
+    "en": "Download the original package"
+  },
+  "workflow_128": {
+    "source": "查看交付说明",
+    "en": "Read the delivery notes"
+  },
+  "workflow_129": {
+    "source": "交付记录浏览",
+    "en": "Browse delivered records"
+  },
+  "workflow_130": {
+    "source": "选择交付记录",
+    "en": "Select a delivered record"
+  },
+  "workflow_131": {
+    "source": "下载此记录的原始快照",
+    "en": "Download this record’s original snapshot"
+  },
+  "workflow_132": {
+    "source": "交付包中没有实验记录。",
+    "en": "This delivery package contains no experiment records."
+  },
+  "workflow_133": {
+    "source": "已读取保存的坐标评价",
+    "en": "Loaded saved coordinate evaluation"
+  },
+  "workflow_134": {
+    "source": "坐标评价结果",
+    "en": "Coordinate evaluation result"
+  },
+  "workflow_135": {
+    "source": "原结果来源",
+    "en": "Original result source"
+  },
+  "workflow_136": {
+    "source": "已有前向库FEM",
+    "en": "Existing FEM forward bank"
+  },
+  "workflow_137": {
+    "source": "## 坐标评价结果（与原表分开）",
+    "en": "## Coordinate evaluation result (separate from the table)"
+  },
+  "workflow_138": {
+    "source": "Choose a study protocol and 1–12 explicit cases.",
+    "en": "Choose a study protocol and 1–12 explicit cases.",
+    "zh": "请选择重复评估协议，并列出1至12个明确案例。"
+  },
+  "workflow_139": {
+    "source": "Completed case failed scientific cache integrity checks.",
+    "en": "Completed case failed scientific cache integrity checks.",
+    "zh": "已完成案例的科学缓存未通过完整性检查。"
+  },
+  "workflow_140": {
+    "source": "Duplicate seed/radius cases are not independent study cases.",
+    "en": "Duplicate seed/radius cases are not independent study cases.",
+    "zh": "案例的种子与半径组合不能重复。"
+  },
+  "workflow_141": {
+    "source": "Duplicate seed/radius cases are not allowed.",
+    "en": "Duplicate seed/radius cases are not allowed.",
+    "zh": "案例的种子与半径组合不能重复。"
+  },
+  "workflow_142": {
+    "source": "Each case requires only an explicit seed and radius_mm.",
+    "en": "Each case requires only an explicit seed and radius_mm.",
+    "zh": "每个案例须填写明确的随机种子和半径。"
+  },
+  "workflow_143": {
+    "source": "Invalid study JSON.",
+    "en": "Invalid study JSON.",
+    "zh": "研究请求不是有效的JSON。"
+  },
+  "workflow_144": {
+    "source": "Invalid study title or notes.",
+    "en": "Invalid study title or notes.",
+    "zh": "研究名称或备注无效。"
+  },
+  "workflow_145": {
+    "source": "JSON is required.",
+    "en": "JSON is required.",
+    "zh": "请求须使用JSON格式。"
+  },
+  "workflow_146": {
+    "source": "No owned receipt or verified cache confirms the interrupted submission. It was not resubmitted.",
+    "en": "No owned receipt or verified cache confirms the interrupted submission. It was not resubmitted.",
+    "zh": "未找到本浏览器回执或合格缓存，本案例未重新提交。"
+  },
+  "workflow_147": {
+    "source": "Noise-seed studies hold radius fixed; radius affects displacement trials only.",
+    "en": "Noise-seed studies hold radius fixed; radius affects displacement trials only.",
+    "zh": "定位噪声种子研究须固定半径；半径只影响位置偏移试验。"
+  },
+  "workflow_148": {
+    "source": "Refresh the page before changing a study.",
+    "en": "Refresh the page before changing a study.",
+    "zh": "请刷新页面后再修改研究。"
+  },
+  "workflow_149": {
+    "source": "Request rejected by access policy.",
+    "en": "Request rejected by access policy.",
+    "zh": "请求未通过访问检查。"
+  },
+  "workflow_150": {
+    "source": "Scientific identity changed while preparing the study.",
+    "en": "Scientific identity changed while preparing the study.",
+    "zh": "准备研究期间，科学源码或模型身份发生变化。"
+  },
+  "workflow_151": {
+    "source": "Scientific identity changed. Create a new study to use the updated model.",
+    "en": "Scientific identity changed. Create a new study to use the updated model.",
+    "zh": "科学源码或模型身份已改变。使用新模型时须创建新研究。"
+  },
+  "workflow_152": {
+    "source": "Start a draft study or explicitly resume a paused study.",
+    "en": "Start a draft study or explicitly resume a paused study.",
+    "zh": "请启动研究草稿，或明确恢复已暂停的研究。"
+  },
+  "workflow_153": {
+    "source": "Study API queries are not supported.",
+    "en": "Study API queries are not supported.",
+    "zh": "研究接口不接受网址查询参数。"
+  },
+  "workflow_154": {
+    "source": "Study case not found.",
+    "en": "Study case not found.",
+    "zh": "未找到该研究案例。"
+  },
+  "workflow_155": {
+    "source": "Study case snapshot is too large.",
+    "en": "Study case snapshot is too large.",
+    "zh": "研究案例快照超过大小上限。"
+  },
+  "workflow_156": {
+    "source": "Study child receipt identity mismatch.",
+    "en": "Study child receipt identity mismatch.",
+    "zh": "研究案例与计算回执身份不匹配。"
+  },
+  "workflow_157": {
+    "source": "Study control requests require an empty JSON object.",
+    "en": "Study control requests require an empty JSON object.",
+    "zh": "研究控制请求须使用空JSON对象。"
+  },
+  "workflow_158": {
+    "source": "Study count limit reached.",
+    "en": "Study count limit reached.",
+    "zh": "已达到可保存的研究数量上限。"
+  },
+  "workflow_159": {
+    "source": "Study directory limit exceeded.",
+    "en": "Study directory limit exceeded.",
+    "zh": "研究目录超过数量上限。"
+  },
+  "workflow_160": {
+    "source": "Study directory needs inspection.",
+    "en": "Study directory needs inspection.",
+    "zh": "研究目录中存在异常文件，需要检查。"
+  },
+  "workflow_161": {
+    "source": "Study metadata exceeds the size limit.",
+    "en": "Study metadata exceeds the size limit.",
+    "zh": "研究说明超过大小上限。"
+  },
+  "workflow_162": {
+    "source": "Study metadata failed integrity checks.",
+    "en": "Study metadata failed integrity checks.",
+    "zh": "研究说明未通过完整性检查。"
+  },
+  "workflow_163": {
+    "source": "Study metadata path is unsafe.",
+    "en": "Study metadata path is unsafe.",
+    "zh": "研究说明的文件路径无效。"
+  },
+  "workflow_164": {
+    "source": "Study not found.",
+    "en": "Study not found.",
+    "zh": "未找到该研究。"
+  },
+  "workflow_165": {
+    "source": "Study processing paused. Inspect the recorded cases before resuming.",
+    "en": "Study processing paused. Inspect the recorded cases before resuming.",
+    "zh": "研究已暂停。请核对已记录的案例后再恢复。"
+  },
+  "workflow_166": {
+    "source": "Study request is too large.",
+    "en": "Study request is too large.",
+    "zh": "研究请求超过大小上限。"
+  },
+  "workflow_167": {
+    "source": "Study scientific cache identity mismatch.",
+    "en": "Study scientific cache identity mismatch.",
+    "zh": "研究科学缓存的身份不匹配。"
+  },
+  "workflow_168": {
+    "source": "Study service is stopping.",
+    "en": "Study service is stopping.",
+    "zh": "研究服务正在停止。"
+  },
+  "workflow_169": {
+    "source": "Study snapshot capacity reached.",
+    "en": "Study snapshot capacity reached.",
+    "zh": "研究快照存储已达到上限。"
+  },
+  "workflow_170": {
+    "source": "Study snapshot checksum mismatch.",
+    "en": "Study snapshot checksum mismatch.",
+    "zh": "研究快照的校验值不匹配。"
+  },
+  "workflow_171": {
+    "source": "Study snapshot file limit reached.",
+    "en": "Study snapshot file limit reached.",
+    "zh": "研究快照文件数已达到上限。"
+  },
+  "workflow_172": {
+    "source": "Study snapshot path is unsafe.",
+    "en": "Study snapshot path is unsafe.",
+    "zh": "研究快照的文件路径无效。"
+  },
+  "workflow_173": {
+    "source": "Study storage capacity reached.",
+    "en": "Study storage capacity reached.",
+    "zh": "研究存储空间已达到上限。"
+  },
+  "workflow_174": {
+    "source": "Study storage contains an unsafe entry.",
+    "en": "Study storage contains an unsafe entry.",
+    "zh": "研究存储中存在无效文件或链接。"
+  },
+  "workflow_175": {
+    "source": "Study storage needs inspection.",
+    "en": "Study storage needs inspection.",
+    "zh": "研究存储中存在异常文件，需要检查。"
+  },
+  "workflow_176": {
+    "source": "Study storage or scientific input is unavailable.",
+    "en": "Study storage or scientific input is unavailable.",
+    "zh": "研究存储或科学输入当前无法读取。"
+  },
+  "workflow_177": {
+    "source": "Submission did not return a confirmed receipt. Resume only to reconcile its original outcome.",
+    "en": "Submission did not return a confirmed receipt. Resume only to reconcile its original outcome.",
+    "zh": "提交结果尚未确认。恢复操作将先核对原始回执。"
+  },
+  "workflow_178": {
+    "source": "The original queue deferred this case. Resume explicitly when resources are available.",
+    "en": "The original queue deferred this case. Resume explicitly when resources are available.",
+    "zh": "计算队列暂缓了该案例。资源恢复后，请手动继续。"
+  },
+  "workflow_179": {
+    "source": "This browser already has an active study.",
+    "en": "This browser already has an active study.",
+    "zh": "本浏览器已有一项正在运行的研究。"
+  },
+  "workflow_180": {
+    "source": "This browser no longer owns the child subscription.",
+    "en": "This browser no longer owns the child subscription.",
+    "zh": "本浏览器已不再订阅该计算案例。"
+  },
+  "workflow_181": {
+    "source": "Unsupported study method.",
+    "en": "Unsupported study method.",
+    "zh": "研究接口不支持该请求方法。"
+  },
+  "workflow_182": {
+    "source": "Unsupported study operation.",
+    "en": "Unsupported study operation.",
+    "zh": "不支持该研究操作。"
+  },
+  "workflow_183": {
+    "source": "研究目录无法读取",
+    "en": "The study directory could not be read"
+  },
+  "workflow_184": {
+    "source": "研究无法读取",
+    "en": "The study could not be read"
+  },
+  "workflow_185": {
+    "source": "已恢复原始坐标与名称草稿；尚未创建或启动研究。",
+    "en": "Original coordinates and names restored. No study has been created or started."
+  },
+  "workflow_186": {
+    "source": "没有可恢复的坐标草稿，请重新导入。",
+    "en": "No coordinate draft is available. Import it again."
+  },
+  "workflow_187": {
+    "source": "研究坐标草稿无法恢复",
+    "en": "The coordinate draft could not be restored"
+  },
+  "workflow_188": {
+    "source": "研究连接中断",
+    "en": "The study connection was interrupted"
+  },
+  "workflow_189": {
+    "source": "操作返回前连接中断。请重新读取研究或刷新目录，核对已保存状态后再操作。",
+    "en": "The connection ended before the operation returned. Read the study or refresh the directory to check its saved state before continuing."
+  },
+  "workflow_190": {
+    "source": "请先打开研究",
+    "en": "Open a study first"
+  },
+  "workflow_191": {
+    "source": "研究坐标草稿超过64 KiB",
+    "en": "The coordinate draft exceeds 64 KiB"
+  },
+  "workflow_192": {
+    "source": "研究坐标草稿格式无效",
+    "en": "Invalid coordinate draft format"
+  },
+  "workflow_194": {
+    "source": "请填写研究名称；名称上限200字，备注上限2000字",
+    "en": "Enter a study title. The title limit is 200 characters and the notes limit is 2,000 characters."
+  },
+  "workflow_195": {
+    "source": "请列出1至12个明确案例",
+    "en": "List 1 to 12 explicit cases"
+  },
+  "workflow_196": {
+    "source": "每个案例须填写0至9999的整数种子和3、6或10 mm半径",
+    "en": "Each case requires an integer seed from 0 to 9999 and a radius of 3, 6 or 10 mm"
+  },
+  "workflow_197": {
+    "source": "案例的种子与半径组合不能重复",
+    "en": "Seed and radius combinations must be unique"
+  },
+  "workflow_198": {
+    "source": "随机种子研究和跨头模研究的所有案例须保持同一半径参数",
+    "en": "All noise-seed and cross-head cases must use the same radius parameter"
+  },
+  "workflow_199": {
+    "source": "研究请求超过64 KiB",
+    "en": "The study request exceeds 64 KiB"
+  },
+  "workflow_200": {
+    "source": "研究草稿",
+    "en": "Study draft"
+  },
+  "workflow_201": {
+    "source": "研究运行中",
+    "en": "Study running"
+  },
+  "workflow_202": {
+    "source": "等待明确恢复",
+    "en": "Waiting for explicit resume"
+  },
+  "workflow_203": {
+    "source": "资源不足，研究已暂停",
+    "en": "Study paused for resources"
+  },
+  "workflow_204": {
+    "source": "正在取消研究",
+    "en": "Cancelling study"
+  },
+  "workflow_205": {
+    "source": "研究已完成",
+    "en": "Study completed"
+  },
+  "workflow_206": {
+    "source": "研究已结束，部分案例失败",
+    "en": "Study ended with failed cases"
+  },
+  "workflow_207": {
+    "source": "研究已取消",
+    "en": "Study cancelled"
+  },
+  "workflow_208": {
+    "source": "待开始",
+    "en": "Pending"
+  },
+  "workflow_209": {
+    "source": "正在提交案例",
+    "en": "Submitting case"
+  },
+  "workflow_210": {
+    "source": "案例排队中",
+    "en": "Case queued"
+  },
+  "workflow_211": {
+    "source": "案例失败",
+    "en": "Case failed"
+  },
+  "workflow_212": {
+    "source": "提交结果未确认",
+    "en": "Submission outcome unconfirmed"
+  },
+  "workflow_213": {
+    "source": "几何约束拒绝",
+    "en": "Geometry rejected"
+  },
+  "workflow_214": {
+    "source": "案例运行中",
+    "en": "Case running"
+  },
+  "workflow_215": {
+    "source": "正在取消案例",
+    "en": "Cancelling case"
+  },
+  "workflow_216": {
+    "source": "案例已完成",
+    "en": "Case completed"
+  },
+  "workflow_217": {
+    "source": "案例已取消",
+    "en": "Case cancelled"
+  },
+  "workflow_218": {
+    "source": "研究坐标草稿无法保存",
+    "en": "The coordinate draft could not be saved"
+  },
+  "workflow_219": {
+    "source": "用此坐标创建稳健性研究",
+    "en": "Create a robustness study from these coordinates"
+  },
+  "workflow_220": {
+    "source": "研究导出失败",
+    "en": "Study export failed"
+  },
+  "workflow_221": {
+    "source": "坐标文件无法读取",
+    "en": "The coordinate file could not be read"
+  },
+  "workflow_222": {
+    "source": "定位噪声随机种子重复",
+    "en": "Localization noise seed repeats"
+  },
+  "workflow_223": {
+    "source": "候选网格位置偏移重复",
+    "en": "Candidate-grid displacement repeats"
+  },
+  "workflow_224": {
+    "source": "固定估计器场保留率",
+    "en": "Fixed-estimator field retention"
+  },
+  "workflow_225": {
+    "source": "无有效读数",
+    "en": "No valid reading"
+  },
+  "workflow_226": {
+    "source": "有效案例数",
+    "en": "Cases with a valid reading"
+  },
+  "workflow_227": {
+    "source": "研究草稿无法保存",
+    "en": "The study draft could not be saved"
+  },
+  "workflow_228": {
+    "source": "稳健性研究",
+    "en": "Robustness studies"
+  },
+  "workflow_229": {
+    "source": "可复现的重复评估",
+    "en": "Reproducible repeated evaluation"
+  },
+  "workflow_230": {
+    "source": "按明确的种子与偏移参数重复原评价协议，逐项保存请求、结果及失败原因。",
+    "en": "Repeat the original evaluation with explicit seeds and displacement parameters. Keep each request, result and failure reason."
+  },
+  "workflow_231": {
+    "source": "此工作区的稳健性研究",
+    "en": "Robustness studies in this workspace"
+  },
+  "workflow_232": {
+    "source": "已保存研究",
+    "en": "Saved studies"
+  },
+  "workflow_233": {
+    "source": "刷新研究目录",
+    "en": "Refresh study directory"
+  },
+  "workflow_234": {
+    "source": "编辑新的研究草稿",
+    "en": "Edit a new study draft"
+  },
+  "workflow_235": {
+    "source": "选择已保存研究",
+    "en": "Select a saved study"
+  },
+  "workflow_236": {
+    "source": "选择研究以读取状态",
+    "en": "Select a study to read its state"
+  },
+  "workflow_237": {
+    "source": "操作结果待核对，写入按钮已暂停。重新读取当前研究，或刷新目录并打开已保存研究。",
+    "en": "The operation outcome needs checking. Write actions are paused. Read the current study, or refresh the directory and open a saved study."
+  },
+  "workflow_238": {
+    "source": "正在提交研究操作…",
+    "en": "Submitting study operation…"
+  },
+  "workflow_239": {
+    "source": "正在读取研究…",
+    "en": "Reading study…"
+  },
+  "workflow_240": {
+    "source": "创建稳健性研究草稿",
+    "en": "Create a robustness study draft"
+  },
+  "workflow_241": {
+    "source": "创建研究草稿",
+    "en": "Create a study draft"
+  },
+  "workflow_243": {
+    "source": "使用导入的原始坐标；名称和来源说明独立保存。",
+    "en": "Use the original imported coordinates. Names and source declarations are stored separately."
+  },
+  "workflow_244": {
+    "source": "查看研究输入坐标与名称",
+    "en": "View study input coordinates and names"
+  },
+  "workflow_245": {
+    "source": "研究名称",
+    "en": "Study title"
+  },
+  "workflow_246": {
+    "source": "重复评估协议",
+    "en": "Repeated-evaluation protocol"
+  },
+  "workflow_247": {
+    "source": "改变定位噪声随机种子；固定原坐标及半径参数，每案例仍使用原16次定位噪声重复。",
+    "en": "Vary the localization-noise seed while keeping coordinates and the radius parameter fixed. Each case retains the original 16 localization-noise repetitions."
+  },
+  "workflow_249": {
+    "source": "固定半径参数（mm）",
+    "en": "Fixed radius parameter (mm)"
+  },
+  "workflow_250": {
+    "source": "案例",
+    "en": "Case"
+  },
+  "workflow_251": {
+    "source": "偏移半径（mm）",
+    "en": "Displacement radius (mm)"
+  },
+  "workflow_252": {
+    "source": "删除案例",
+    "en": "Remove case"
+  },
+  "workflow_253": {
+    "source": "删除",
+    "en": "Remove"
+  },
+  "workflow_254": {
+    "source": "添加明确案例",
+    "en": "Add an explicit case"
+  },
+  "workflow_255": {
+    "source": "研究备注",
+    "en": "Study notes"
+  },
+  "workflow_256": {
+    "source": "每项研究最多12个案例。保存草稿后，点击开始才提交计算。",
+    "en": "A study has at most 12 cases. Save the draft, then click Start to submit computation."
+  },
+  "workflow_257": {
+    "source": "正在保存研究草稿…",
+    "en": "Saving study draft…"
+  },
+  "workflow_258": {
+    "source": "保存研究草稿",
+    "en": "Save study draft"
+  },
+  "workflow_259": {
+    "source": "当前稳健性研究",
+    "en": "Current robustness study"
+  },
+  "workflow_260": {
+    "source": "取消意图已保存；恢复操作只保存已有结果并完成取消。",
+    "en": "The cancellation request is saved. Resume only saves existing results and completes cancellation."
+  },
+  "workflow_261": {
+    "source": "版本",
+    "en": "Revision"
+  },
+  "workflow_262": {
+    "source": "本研究描述Ernie头模内这批案例的经验分布。中位数、P10和P90按案例计算，使用第7型线性插值。",
+    "en": "This study describes the empirical distribution of these cases within the Ernie head model. Median, P10 and P90 use cases as the unit and type-7 linear interpolation."
+  },
+  "workflow_263": {
+    "source": "服务重启后，后续案例等待明确恢复。原队列已接受的单个案例保留其队列状态。",
+    "en": "After a service restart, remaining submissions wait for an explicit resume. A case already accepted by the original queue keeps its queue state."
+  },
+  "workflow_264": {
+    "source": "开始此研究",
+    "en": "Start this study"
+  },
+  "workflow_265": {
+    "source": "保存已有结果并完成取消",
+    "en": "Save existing results and finish cancellation"
+  },
+  "workflow_266": {
+    "source": "继续后续案例",
+    "en": "Continue remaining cases"
+  },
+  "workflow_267": {
+    "source": "取消此研究",
+    "en": "Cancel this study"
+  },
+  "workflow_268": {
+    "source": "重新读取研究状态",
+    "en": "Read study state again"
+  },
+  "workflow_269": {
+    "source": "正在导出研究…",
+    "en": "Exporting study…"
+  },
+  "workflow_270": {
+    "source": "下载完整研究JSON",
+    "en": "Download complete study JSON"
+  },
+  "workflow_271": {
+    "source": "正在重新连接研究状态…",
+    "en": "Reconnecting to study state…"
+  },
+  "workflow_272": {
+    "source": "状态读取已暂停，请重新读取研究。",
+    "en": "State polling has paused. Read the study again."
+  },
+  "workflow_273": {
+    "source": "全部案例",
+    "en": "All cases"
+  },
+  "workflow_274": {
+    "source": "完成案例",
+    "en": "Completed cases"
+  },
+  "workflow_275": {
+    "source": "失败案例",
+    "en": "Failed cases"
+  },
+  "workflow_276": {
+    "source": "取消案例",
+    "en": "Cancelled cases"
+  },
+  "workflow_277": {
+    "source": "未结束案例",
+    "en": "Unfinished cases"
+  },
+  "workflow_278": {
+    "source": "逐案例结果",
+    "en": "Per-case results"
+  },
+  "workflow_279": {
+    "source": "有效偏移次数",
+    "en": "Valid displacement trials"
+  },
+  "workflow_280": {
+    "source": "几何拒绝次数",
+    "en": "Geometry-rejected trials"
+  },
+  "workflow_281": {
+    "source": "原始固定坐标指标",
+    "en": "Original fixed-coordinate metrics"
+  },
+  "workflow_282": {
+    "source": "原协议偏移序号",
+    "en": "Original displacement trial"
+  },
+  "workflow_283": {
+    "source": "偏移已完成",
+    "en": "Displacement completed"
+  },
+  "workflow_284": {
+    "source": "查看该案例的原始请求与摘要",
+    "en": "View the original case request and summary"
+  },
+  "workflow_285": {
+    "source": "案例级汇总",
+    "en": "Case-level summary"
+  },
+  "workflow_286": {
+    "source": "半径参数",
+    "en": "Radius parameter"
+  },
+  "workflow_287": {
+    "source": "原始固定坐标指标分布",
+    "en": "Distribution of original fixed-coordinate metrics"
+  },
+  "workflow_288": {
+    "source": "先汇总每个案例内的有效偏移，再对案例摘要计算分布。几何拒绝保留在案例表中。",
+    "en": "Summarize valid displacements within each case, then compute the distribution across case summaries. Geometry rejections remain in the case table."
+  },
+  "workflow_289": {
+    "source": "各案例偏移中位数的分布",
+    "en": "Distribution of within-case displacement medians"
+  },
+  "workflow_290": {
+    "source": "各案例偏移P10的分布",
+    "en": "Distribution of within-case displacement P10 values"
+  },
+  "workflow_291": {
+    "source": "研究编号无效",
+    "en": "Invalid study identifier"
+  },
+  "workflow_292": {
+    "source": "研究导出格式无效",
+    "en": "Invalid study export format"
+  },
+  "workflow_293": {
+    "source": "研究导出与所选研究不匹配",
+    "en": "The study export does not match the selected study"
+  },
+  "workflow_294": {
+    "source": "本案例有效偏移摘要",
+    "en": "Valid displacement summary for this case"
+  },
+  "workflow_295": {
+    "source": "头皮节点预计算FEM",
+    "en": "Precomputed scalp-node FEM"
+  },
+  "workflow_296": {
+    "source": "本结果使用头皮节点预计算的FEM前向场。",
+    "en": "This result uses precomputed scalp-node FEM forward fields."
+  },
+  "workflow_297": {
+    "source": "读取Ernie头皮表面，检查坐标到表面的投影",
+    "en": "Reading the Ernie scalp surface and checking coordinate projections"
+  },
+  "workflow_298": {
+    "source": "读取预计算头皮节点FEM前向场",
+    "en": "Reading precomputed scalp-node FEM forward fields"
+  },
+  "workflow_299": {
+    "source": "读取预计算头皮节点FEM前向场，按原投影路径叠加",
+    "en": "Reading precomputed scalp-node FEM forward fields along the original projection path"
+  },
+  "workflow_300": {
+    "source": "投影面片的顶点不在预计算头皮节点表中；表面筛选或表格版本不一致。",
+    "en": "A projected triangle vertex is missing from the precomputed scalp-node table; the surface screening or table version differs."
+  },
+  "workflow_301": {
+    "source": "预计算头皮节点表的数据行校验失败",
+    "en": "A precomputed scalp-node table row failed its integrity check"
+  },
+  "workflow_302": {
+    "source": "预计算头皮节点表与当前前向库、头模、源或表面筛选不一致，需要重新预计算。",
+    "en": "The precomputed scalp-node table does not match the current forward bank, head model, sources or surface screening; rebuild it."
+  },
+  "workflow_303": {
+    "source": "布局评价所用的预计算头皮节点表已更换；请重新评价该坐标后再做信号实验。",
+    "en": "The precomputed scalp-node table used by this layout evaluation has been replaced; evaluate the coordinates again before running the signal experiment."
+  },
+  "workflow_304": {
+    "source": "预计算头皮节点前向场含非有限值",
+    "en": "The precomputed scalp-node forward field contains non-finite values"
+  },
+  "workflow_305": {
+    "source": "预计算头皮节点表身份不匹配",
+    "en": "Precomputed scalp-node table identity mismatch"
+  },
+  "workflow_306": {
+    "source": "噪声模型",
+    "en": "Noise model"
+  },
+  "workflow_307": {
+    "source": "独立噪声（默认）",
+    "en": "Independent noise (default)"
+  },
+  "workflow_308": {
+    "source": "空间相关噪声 ρ=0.5，L=10 mm",
+    "en": "Spatially correlated noise ρ=0.5, L=10 mm"
+  },
+  "workflow_309": {
+    "source": "空间相关噪声 ρ=0.5，L=20 mm",
+    "en": "Spatially correlated noise ρ=0.5, L=20 mm"
+  },
+  "workflow_310": {
+    "source": "空间相关噪声 ρ=0.5，L=40 mm",
+    "en": "Spatially correlated noise ρ=0.5, L=40 mm"
+  },
+  "workflow_311": {
+    "source": "脑背景活动噪声（仅定位，50%）",
+    "en": "Brain background noise (localization only, 50%)"
+  },
+  "workflow_312": {
+    "source": "空间相关噪声使相邻电极共享部分噪声，搜索与评价同时使用；结果与独立噪声分开保存。",
+    "en": "Spatially correlated noise makes neighboring electrodes share part of their noise. It applies to both search and evaluation, and its results are saved separately from independent-noise results."
+  },
+  "workflow_313": {
+    "source": "草稿噪声模型无效",
+    "en": "Invalid noise model in draft"
+  },
+  "workflow_314": {
+    "source": "噪声模型格式无效",
+    "en": "Invalid noise model format"
+  },
+  "workflow_315": {
+    "source": "不支持的噪声模型",
+    "en": "Unsupported noise model"
+  },
+  "workflow_316": {
+    "source": "脑背景噪声只用于定位评价，布局搜索不支持",
+    "en": "Brain background noise applies only to localization evaluation; layout search does not support it"
+  },
+  "workflow_317": {
+    "source": "信号仿真使用独立噪声；空间相关噪声下搜索的布局不进入信号仿真",
+    "en": "Signal simulation uses independent noise; layouts searched under spatially correlated noise are not available there"
+  },
+  "workflow_318": {
+    "source": "信号仿真只接受独立噪声协议下的布局",
+    "en": "Signal simulation accepts only layouts from the independent-noise protocol"
+  },
+  "workflow_319": {
+    "source": "数据生成头模电导率",
+    "en": "Conductivity of the data-generating head"
+  },
+  "workflow_320": {
+    "source": "与反演模型一致（默认）",
+    "en": "Same as the inversion model (default)"
+  },
+  "workflow_321": {
+    "source": "颅骨电导率 ×0.5（反演仍用名义值）",
+    "en": "Skull conductivity ×0.5 (inversion keeps nominal values)"
+  },
+  "workflow_322": {
+    "source": "颅骨电导率 ×2（反演仍用名义值）",
+    "en": "Skull conductivity ×2 (inversion keeps nominal values)"
+  },
+  "workflow_323": {
+    "source": "只用于“评价当前坐标”。数据由改变颅骨电导率的头模生成，重建与定位仍使用名义模型。",
+    "en": "Used only by “Evaluate current coordinates”. Data come from a head with changed skull conductivity; reconstruction and localization keep the nominal model."
+  },
+  "workflow_324": {
+    "source": "不支持的电导率情景",
+    "en": "Unsupported conductivity scenario"
+  },
+  "workflow_325": {
+    "source": "电导率情景只用于坐标评价，不用于网格偏移",
+    "en": "Conductivity scenarios apply to coordinate evaluation only, not grid displacements"
+  },
+  "workflow_326": {
+    "source": "跨头模评价（每案例一个头模）",
+    "en": "Cross-head evaluation (one head per case)"
+  },
+  "workflow_327": {
+    "source": "每案例把同一坐标经MNI映射到一个头模后评价，参考布局同样映射；电导率取默认值。案例构成跨头模分布，不代替Ernie生产结果。",
+    "en": "Each case maps the same coordinates through MNI onto one head and evaluates them there; the reference layout is mapped the same way and conductivities keep their defaults. The cases form a cross-head distribution and do not replace the Ernie production results."
+  },
+  "workflow_328": {
+    "source": "尚无已预计算的头模包",
+    "en": "No precomputed head packages yet"
+  },
+  "workflow_329": {
+    "source": "头模",
+    "en": "Head model"
+  },
+  "workflow_330": {
+    "source": "选择头模",
+    "en": "Choose a head model"
+  },
+  "workflow_331": {
+    "source": "每个跨头模案例须选择一个头模",
+    "en": "Each cross-head case needs one head model"
+  },
+  "workflow_332": {
+    "source": "跨头模研究中每个头模只能出现一次",
+    "en": "Each head model may appear only once in a cross-head study"
+  },
+  "workflow_334": {
+    "source": "头模编号无效",
+    "en": "Invalid head model ID"
+  },
+  "workflow_335": {
+    "source": "其他头模只用于坐标评价，不用于网格偏移",
+    "en": "Other head models apply to coordinate evaluation only, not grid displacements"
+  },
+  "workflow_336": {
+    "source": "电导率情景只定义在Ernie头模上",
+    "en": "Conductivity scenarios are defined on the Ernie head only"
+  },
+  "workflow_337": {
+    "source": "该头模或其头皮节点表尚未预计算",
+    "en": "This head model or its scalp-node table has not been precomputed"
+  },
+  "workflow_338": {
+    "source": "头模头皮节点表身份不匹配",
+    "en": "Head model scalp-node table identity mismatch"
+  },
+  "workflow_339": {
+    "source": "该电导率情景的头皮节点表尚未预计算",
+    "en": "The scalp-node table for this conductivity scenario has not been precomputed"
+  },
+  "workflow_340": {
+    "source": "电导率情景头皮节点表身份不匹配",
+    "en": "Conductivity scenario scalp-node table identity mismatch"
+  },
+  "workflow_341": {
+    "source": "Conductivity scenarios are defined on Ernie only.",
+    "en": "Conductivity scenarios are defined on Ernie only.",
+    "zh": "电导率情景只定义在Ernie头模上。"
+  },
+  "workflow_342": {
+    "source": "Each case requires only head_id, seed and radius_mm.",
+    "en": "Each case requires only head_id, seed and radius_mm.",
+    "zh": "每个案例只需头模、随机种子和半径。"
+  },
+  "workflow_343": {
+    "source": "Each cross-head case names one head package.",
+    "en": "Each cross-head case names one head package.",
+    "zh": "每个跨头模案例须指定一个头模包。"
+  },
+  "workflow_344": {
+    "source": "Each head package appears once in a cross-head study.",
+    "en": "Each head package appears once in a cross-head study.",
+    "zh": "跨头模研究中每个头模包只能出现一次。"
+  },
+  "workflow_345": {
+    "source": "电导率情景 {{0}} 的头皮节点表尚未预计算。",
+    "en": "The scalp-node table for conductivity scenario {{0}} has not been precomputed."
+  },
+  "workflow_346": {
+    "source": "电导率情景评价需要名义头皮节点表，用于核对同一电极采样。",
+    "en": "Conductivity-scenario evaluation requires the nominal scalp-node table to confirm that the electrodes are sampled identically."
+  },
+  "workflow_347": {
+    "source": "情景前向场的表面重投影移动了评价坐标",
+    "en": "Surface reprojection for the scenario forward field moved the evaluated coordinates"
+  },
+  "workflow_348": {
+    "source": "情景前向场与名义前向场的电极采样不一致，需统一计算版本。",
+    "en": "The scenario and nominal forward fields sample the electrodes differently. Align the calculation versions."
+  },
+  "workflow_349": {
+    "source": "映射到头模 {{0}} 并读取其预计算前向场",
+    "en": "Mapping onto head model {{0}} and reading its precomputed forward field"
+  },
+  "workflow_350": {
+    "source": "头模 {{0}} 的头皮节点表尚未预计算。",
+    "en": "The scalp-node table for head model {{0}} has not been precomputed."
+  },
+  "workflow_351": {
+    "source": "头模 {{0}} 的映射基于另一版本的Ernie表面。",
+    "en": "The mapping for head model {{0}} is based on a different version of the Ernie surface."
+  },
+  "workflow_352": {
+    "source": "布局映射到头模 {{0}} 后，有电极落在外部曝光筛选未通过的面片；该布局在此头模上不评价。",
+    "en": "After mapping to head model {{0}}, some electrodes fall on faces that failed external-exposure screening; the layout is not evaluated on this head model."
+  },
+  "workflow_353": {
+    "source": "布局映射到头模 {{0}} 后最小电极间距为 {{1}} mm，低于3 mm；该布局在此头模上不评价。",
+    "en": "After mapping to head model {{0}}, the minimum electrode spacing is {{1}} mm, below 3 mm; the layout is not evaluated on this head model."
+  },
+  "workflow_354": {
+    "source": "头模前向场含非有限值",
+    "en": "The head-model forward field contains non-finite values"
+  },
+  "workflow_355": {
+    "source": "读取电导率情景的预计算前向场",
+    "en": "Reading the precomputed forward field for the conductivity scenario"
+  },
+  "workflow_356": {
+    "source": "复用已分解的头模，准备信号实验的精确前向场",
+    "en": "Reusing the factorized head model to prepare exact forward fields for the signal experiment"
+  },
+  "workflow_357": {
+    "source": "此评价已按其噪声模型或电导率情景标注保存到结果库；信号仿真只接受默认协议下的布局。",
+    "en": "This evaluation is saved in the result library, labelled with its noise model or conductivity scenario. Signal simulation accepts only layouts under the default protocol."
+  },
+  "workflow_359": {
+    "source": "跨头模研究的所有案例须使用同一随机种子",
+    "en": "All cross-head cases must use the same random seed"
+  },
+  "workflow_360": {
+    "source": "本研究描述所列头模上这批案例的经验分布；映射后被拒绝的头模计为失败案例。中位数、P10和P90按案例计算，使用第7型线性插值。",
+    "en": "This study describes the empirical distribution of these cases across the listed head models; a head model that rejects the mapped layout counts as a failed case. Median, P10 and P90 use cases as the unit and type-7 linear interpolation."
+  },
+  "workflow_361": {
+    "source": "头模列表读取失败",
+    "en": "The head model list could not be loaded"
+  },
+  "workflow_362": {
+    "source": "重新读取头模列表",
+    "en": "Reload the head model list"
+  },
+  "workflow_363": {
+    "source": "所有头模共用的随机种子",
+    "en": "Random seed shared by all head models"
+  },
+  "workflow_364": {
+    "source": "头模 {{0}} 上映射后的标准64参照未通过映射筛选（10 mm投影距离、外部曝光或3 mm间距）；该头模不用于评价。",
+    "en": "After mapping onto head model {{0}}, the standard 64 reference fails the mapping screen (10 mm projection distance, external exposure or 3 mm spacing); this head model is not used for evaluation."
+  },
+  "workflow_365": {
+    "source": "{{0}}所在面片的顶点 {{1}} 不在电导率情景所用的预计算头皮节点表中；需按当前顶点规则重新预计算头皮节点表。",
+    "en": "Vertex {{1}} of the face under {{0}} is not in the precomputed scalp-node table used for the conductivity scenario; rebuild the scalp-node table under the current vertex rule."
+  },
+  "workflow_366": {
+    "source": "标准64参照第{{0}}点",
+    "en": "standard 64 reference point {{0}}"
+  },
+  "workflow_367": {
+    "source": "第{{0}}个电极（候选库编号 {{1}}）",
+    "en": "electrode {{0}} (candidate bank index {{1}})"
+  },
+  "workflow_368": {
+    "source": "第{{0}}个电极",
+    "en": "electrode {{0}}"
+  },
+  "workflow_369": {
+    "source": "Every case in a cross-head study uses the same seed.",
+    "en": "Every case in a cross-head study uses the same seed.",
+    "zh": "跨头模研究的所有案例须使用同一随机种子"
+  },
+  "workflow_370": {
+    "source": "其他头模的预计算头皮节点表",
+    "en": "Precomputed scalp-node table of another head model"
+  },
+  "workflow_371": {
+    "source": "电导率情景名称无效",
+    "en": "Invalid conductivity scenario name"
+  },
+  "workflow_372": {
+    "source": "该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价64电极布局。",
+    "en": "This layout is not available for signal simulation: signal simulation accepts only evaluated 64-electrode layouts obtained under independent noise."
+  },
+  "workflow_372_k": {
+    "source": "项目记录将此布局标为不进入信号仿真，可能因为它保存于信号仿真接受8–63电极布局之前；信号仿真页按当前规则检查。",
+    "en": "The project record marks this layout as not available for signal simulation, possibly because it was saved before signal simulation accepted 8 to 63 electrodes. The signal simulation page checks it under the current rules."
+  },
+  "workflow_373": {
+    "source": "布局映射到头模 {{0}} 后，有电极距该头模头皮 {{1}} mm，超过10 mm；该布局在此头模上不评价。",
+    "en": "After mapping to head model {{0}}, an electrode lies {{1}} mm from that head model's scalp, more than 10 mm; the layout is not evaluated on this head model."
+  },
+  "workflow_374": {
+    "source": "头模：{{0}}",
+    "en": "Head model: {{0}}"
+  },
+  "comparison_scores_unavailable": {
+    "source": "分别查看两条记录的分数",
+    "en": "Read the two records' scores separately"
+  },
+  "comparison_use_matching_settings": {
+    "source": "用同一套评价设置复评两个布局后，即可查看评分差值。",
+    "en": "Re-evaluate both layouts with matching settings to see score differences."
+  },
+  "comparison_protocol_mismatch": {
+    "source": "实验协议不同。方案A采用{{0}}，方案B采用{{1}}。",
+    "en": "Evaluation protocols differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_forward_mismatch": {
+    "source": "前向模型的计算方式不同。",
+    "en": "The forward models were computed differently."
+  },
+  "comparison_prior_mismatch": {
+    "source": "数据先验不同。",
+    "en": "The data-derived priors differ."
+  },
+  "comparison_noise_mismatch": {
+    "source": "噪声模型不同。方案A采用{{0}}，方案B采用{{1}}。",
+    "en": "Noise models differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_conductivity_mismatch": {
+    "source": "电导率情景不同。方案A为{{0}}，方案B为{{1}}。",
+    "en": "Conductivity scenarios differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_head_mismatch": {
+    "source": "头模不同。方案A为{{0}}，方案B为{{1}}。",
+    "en": "Head models differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_head_reference": {
+    "source": "各条记录均以对应头模上的标准全头64导布局为参照。",
+    "en": "Each record uses the standard 64-electrode whole-head layout on its own head model as the reference."
+  },
+  "workflow_376": {
+    "source": "跨头模评价只能在结果库或稳健性研究中查看",
+    "en": "Cross-head evaluations can be viewed only in the result library or a robustness study"
+  },
+  "workflow_377": {
+    "source": "保存的评价条件不在当前可选范围内",
+    "en": "The saved evaluation conditions are not among the current options"
+  },
+  "workflow_378": {
+    "source": "筛选记录",
+    "en": "Filter records"
+  },
+  "workflow_379": {
+    "source": "筛选：部位、区域数、名称或编号",
+    "en": "Filter by location, region count, name, or ID"
+  },
+  "workflow_380": {
+    "source": "匹配{{0}}条记录",
+    "en": "{{0}} matching records"
+  },
+  "workflow_381": {
+    "source": "读取搜索过程…",
+    "en": "Loading the search history…"
+  },
+  "workflow_382": {
+    "source": "此坐标评价使用非默认的噪声模型、电导率情景或头模；分数只与相同条件的评价直接比较，信号仿真只接受默认协议下的布局。",
+    "en": "This coordinate evaluation uses a non-default noise model, conductivity scenario, or head model. Compare its scores directly only with evaluations under the same conditions; signal simulation accepts only layouts under the default protocol."
+  },
+  "workflow_383": {
+    "source": "按10-05电极名称导入",
+    "en": "Import by 10-05 electrode names"
+  },
+  "workflow_384": {
+    "source": "同时选择electrodes.tsv和coordsystem.json；region列为本软件的零基区域扩展，可附electrodes.json说明。坐标须为Ernie原生空间或MNI模板空间，单位mm；MNI坐标经SimNIBS非线性变换映射到Ernie头皮。",
+    "en": "Select electrodes.tsv and coordsystem.json together. The region column is this software's zero-based region extension; electrodes.json may describe it. Coordinates must be in the Ernie native frame or an MNI template space, in mm. MNI coordinates are mapped onto Ernie's scalp with the SimNIBS nonlinear transform."
+  },
+  "workflow_385": {
+    "source": "表头为name和region两列，共64行。位置取SimNIBS 10-05电极帽在Ernie头皮上的模板坐标，与标准64导参考同一来源；T3、T4、T5、T6按T7、T8、P7、P8读取。",
+    "en": "Two columns, name and region, and 64 rows. Positions are the template positions of the SimNIBS 10-05 cap on Ernie's scalp, the same source as the standard 64-channel reference. T3, T4, T5 and T6 are read as T7, T8, P7 and P8."
+  },
+  "workflow_386": {
+    "source": "坐标系文件写明这些是Ernie模板头上的设计位置，不是受试者实测位置，并附Ernie模板基准点（NAS、LPA、RPA）。",
+    "en": "The coordinate system file states that these are design positions on the Ernie template head, not positions measured on a participant, and includes Ernie's template landmarks (NAS, LPA, RPA)."
+  },
+  "workflow_387": {
+    "source": "MNI文件把同一布局换算到MNI152NLin6Asym（SimNIBS非线性变换，在Ernie头皮上取样）。下颌、耳部和颈部不在换算范围内。",
+    "en": "The MNI files convert the same layout to MNI152NLin6Asym with the SimNIBS nonlinear transform sampled on Ernie's scalp. The jaw, ears and neck are outside the converted range."
+  },
+  "workflow_388": {
+    "source": "换算为MNI坐标文件",
+    "en": "Convert to MNI coordinate files"
+  },
+  "workflow_389": {
+    "source": "正在换算MNI坐标…",
+    "en": "Converting to MNI coordinates…"
+  },
+  "workflow_390": {
+    "source": "MNI坐标换算失败。",
+    "en": "MNI coordinate conversion failed."
+  },
+  "workflow_391": {
+    "source": "coordsystem.json须是JSON对象。",
+    "en": "coordsystem.json must be a JSON object."
+  },
+  "workflow_392": {
+    "source": "仅接受显式声明Ernie原生坐标系或MNI模板空间（如MNI152NLin6Asym）的文件；head及其他坐标须先在外部配准。",
+    "en": "Only files that explicitly declare the Ernie native frame or an MNI template space (such as MNI152NLin6Asym) are accepted. Head and other coordinates must be registered externally first."
+  },
+  "workflow_393": {
+    "source": "MNI坐标需要先读取Ernie–MNI映射数据。",
+    "en": "MNI coordinates need the Ernie–MNI mapping data, which have not been read."
+  },
+  "workflow_394": {
+    "source": "电极{{0}}距Ernie头皮的MNI映射面{{1}} mm，超过{{2}} mm。请检查坐标系和单位。",
+    "en": "Electrode {{0}} is {{1}} mm from Ernie's scalp in MNI space, more than {{2}} mm. Check the coordinate system and units."
+  },
+  "workflow_395": {
+    "source": "电极{{0}}距可换算的Ernie头皮{{1}} mm，超过{{2}} mm（下颌、耳部和颈部不在MNI换算范围内）。",
+    "en": "Electrode {{0}} is {{1}} mm from the convertible part of Ernie's scalp, more than {{2}} mm. The jaw, ears and neck are outside the MNI conversion."
+  },
+  "workflow_396": {
+    "source": "请选择不超过64 KB的.tsv、.csv或.txt电极名称文件。",
+    "en": "Select a .tsv, .csv or .txt electrode name file of at most 64 KB."
+  },
+  "workflow_397": {
+    "source": "电极名称文件的表头须为name和region两列。",
+    "en": "The electrode name file must have exactly two header columns: name and region."
+  },
+  "workflow_398": {
+    "source": "电极名称文件需要64行，每行一个电极名称和一个整数区域。",
+    "en": "The electrode name file needs 64 rows, each with one electrode name and one integer region."
+  },
+  "workflow_399": {
+    "source": "10-05电极名称中没有：{{0}} 等{{1}}个。",
+    "en": "Not among the 10-05 electrode names: {{0}} and others, {{1}} in total."
+  },
+  "workflow_400": {
+    "source": "10-05电极名称中没有：{{0}}。",
+    "en": "Not among the 10-05 electrode names: {{0}}."
+  },
+  "workflow_401": {
+    "source": "电极名称（含T3/T4/T5/T6的现名）不能重复。",
+    "en": "Electrode names, including the current names of T3/T4/T5/T6, must not repeat."
+  },
+  "workflow_402": {
+    "source": "Ernie–MNI映射数据长度不符。",
+    "en": "The Ernie–MNI mapping data have the wrong length."
+  },
+  "workflow_403": {
+    "source": "Ernie–MNI映射数据校验失败。",
+    "en": "The Ernie–MNI mapping data failed the checksum."
+  },
+  "workflow_404": {
+    "source": "无法读取Ernie–MNI映射数据。",
+    "en": "The Ernie–MNI mapping data could not be read."
+  },
+  "workflow_405": {
+    "source": "Ernie–MNI映射数据格式不符。",
+    "en": "The Ernie–MNI mapping data have an invalid format."
+  },
+  "workflow_406": {
+    "source": "坐标必须是有限的三维数值。",
+    "en": "Coordinates must be finite three-dimensional values."
+  },
+  "workflow_407": {
+    "source": "坐标文件（BIDS、MNE、EEGLAB）",
+    "en": "Coordinate files (BIDS, MNE, EEGLAB)"
+  },
+  "workflow_408": {
+    "source": "MNE-Python和EEGLAB文件使用同一Ernie坐标（毫米）和模板基准点。MNE读取时须设head_size=None，否则坐标会被缩放到标准球头；EEGLAB读取.sfp时会自动转为鼻尖朝+X的约定。",
+    "en": "The MNE-Python and EEGLAB files use the same Ernie coordinates (millimetres) and template landmarks. Read them in MNE with head_size=None, otherwise the coordinates are scaled to a standard spherical head; EEGLAB converts .sfp to its nose-along-+X convention on import."
+  },
+  "workflow_409": {
+    "source": "MNE/EEGLAB坐标文件导出失败。",
+    "en": "The MNE/EEGLAB coordinate files could not be exported."
+  },
+  "workflow_410": {
+    "source": "电极名称“{{0}}”含空格，MNE和EEGLAB坐标文件按空白分列；请改名后导出。",
+    "en": "Electrode name “{{0}}” contains a space. MNE and EEGLAB coordinate files separate columns by white space; rename it before exporting."
+  },
+  "workflow_411": {
+    "source": "电极名称“{{0}}”与基准点标签冲突，MNE或EEGLAB会把它当作基准点；请改名后导出。",
+    "en": "Electrode name “{{0}}” collides with a landmark label; MNE or EEGLAB would read it as a landmark. Rename it before exporting."
+  },
+  "workflow_412": {
+    "source": "64个电极 · {{0}}个区域 · Ernie模板头",
+    "en": "64 electrodes · {{0}} regions · Ernie template head"
+  },
+  "workflow_414": {
+    "source": "以Ernie模板基准点NAS、LPA、RPA建立头坐标系（x朝RPA，y朝NAS），按与竖直轴的夹角做等距方位投影。",
+    "en": "Head frame from the Ernie template landmarks NAS, LPA and RPA (x toward RPA, y toward NAS); azimuthal equidistant projection by angle from the vertical axis."
+  },
+  "workflow_415": {
+    "source": "圆为NAS–LPA–RPA平面，低于该平面的电极画在圆外。位置为模板头上的设计位置，不是实测位置。",
+    "en": "The circle is the NAS–LPA–RPA plane; electrodes below it lie outside. Positions are design positions on the template head, not measured positions."
+  },
+  "workflow_416": {
+    "source": "布局图（SVG、PNG）",
+    "en": "Layout figure (SVG, PNG)"
+  },
+  "workflow_417": {
+    "source": "二维布局图用于论文和报告：每个区域有各自的颜色和标记形状。PNG按3倍分辨率由同一SVG生成。",
+    "en": "A 2D layout figure for papers and reports: each region has its own colour and marker shape. The PNG is rendered from the same SVG at three times the resolution."
+  },
+  "workflow_418": {
+    "source": "显示电极名称",
+    "en": "Show electrode names"
+  },
+  "workflow_419": {
+    "source": "电极排列紧密，名称会互相重叠，默认不显示。",
+    "en": "The electrodes are closely spaced and their names would overlap, so names are hidden by default."
+  },
+  "workflow_420": {
+    "source": "{{0}}的二维布局图",
+    "en": "2D layout figure of {{0}}"
+  },
+  "workflow_421": {
+    "source": "布局图渲染失败。",
+    "en": "The layout figure could not be rendered."
+  },
+  "workflow_422": {
+    "source": "快速批量生成案例",
+    "en": "Quick batch case generation"
+  },
+  "workflow_423": {
+    "source": "已列 {{0}}/{{1}} 个案例",
+    "en": "{{0}}/{{1}} cases listed"
+  },
+  "workflow_424": {
+    "source": "重置为单案例",
+    "en": "Reset to single case"
+  },
+  "workflow_425": {
+    "source": "起始种子",
+    "en": "Starting seed"
+  },
+  "workflow_426": {
+    "source": "批量生成起始种子",
+    "en": "Starting seed for batch generation"
+  },
+  "workflow_427": {
+    "source": "生成4个连续种子",
+    "en": "Generate 4 consecutive seeds"
+  },
+  "workflow_428": {
+    "source": "生成8个连续种子",
+    "en": "Generate 8 consecutive seeds"
+  },
+  "workflow_429": {
+    "source": "生成12个连续种子",
+    "en": "Generate 12 consecutive seeds"
+  },
+  "workflow_430": {
+    "source": "3种半径×2种子（6案例）",
+    "en": "3 radii × 2 seeds (6 cases)"
+  },
+  "workflow_431": {
+    "source": "3种半径×4种子（12案例）",
+    "en": "3 radii × 4 seeds (12 cases)"
+  },
+  "workflow_432": {
+    "source": "填入全部可用头模",
+    "en": "Fill all available head models"
+  },
+  "workflow_433": {
+    "source": "按当前共用随机种子与固定半径一键填入可用头模（最多12个）。",
+    "en": "Populate available head models (up to 12) using the current shared seed and fixed radius."
+  },
+  "workflow_434": {
+    "source": "中位数与 P10–P90 分布图",
+    "en": "Median and P10–P90 distribution"
+  },
+  "workflow_435": {
+    "source": "P10–P90 区间",
+    "en": "P10–P90 interval"
+  },
+  "workflow_436": {
+    "source": "单案例值",
+    "en": "Per-case value"
+  },
+  "workflow_437": {
+    "source": "保留率指标（%，越高越优）",
+    "en": "Retention metrics (%, higher is better)"
+  },
+  "workflow_438": {
+    "source": "定位误差指标（mm，越低越优）",
+    "en": "Localization error metrics (mm, lower is better)"
+  },
+  "workflow_439": {
+    "source": "暂无已完成案例的有效读数，运行完成后将显示中位数与 P10–P90 分布图。",
+    "en": "No valid readings from completed cases yet; the median and P10–P90 distribution chart appears after cases complete."
+  },
+  "workflow_440": {
+    "source": "{{0}}：中位数 {{1}}，P10 {{2}}，P90 {{3}}（有效案例 {{4}}）",
+    "en": "{{0}}: median {{1}}, P10 {{2}}, P90 {{3}} ({{4}} valid cases)"
+  },
+  "workflow_441": {
+    "source": "方案空间布局并排对照",
+    "en": "Side-by-side spatial layout comparison"
+  },
+  "workflow_442": {
+    "source": "同尺度等距方位投影（鼻尖朝上，圆为NAS–LPA–RPA基准平面），直观对照两套方案的区域覆盖与电极疏密。",
+    "en": "Same-scale azimuthal equidistant projection (nose up; circle marks the NAS–LPA–RPA landmark plane) comparing regional coverage and electrode density."
+  },
+  "workflow_evaluated_layout_geometry": {
+    "source": "复评时，区域面积沿用匹配的搜索记录，最小点距按复评坐标计算。",
+    "en": "For a re-evaluated layout, the region area comes from the matching search. Minimum spacing is measured from the evaluated coordinates."
+  },
+  "workflow_443": {
+    "source": "设为偏移测试对象",
+    "en": "Select for offset test"
+  },
+  "workflow_444": {
+    "source": "当前偏移测试对象",
+    "en": "Selected for offset test"
+  },
+  "workflow_445": {
+    "source": "该记录暂无可绘制的64点模板坐标。",
+    "en": "No plottable 64-electrode template coordinates for this record."
+  },
+  "workflow_446": {
+    "source": "最小直线点距：{{0}}",
+    "en": "Min chord spacing: {{0}}"
+  },
+  "workflow_447": {
+    "source": "核心指标直观对照",
+    "en": "Visual comparison of key metrics"
+  },
+  "workflow_448": {
+    "source": "保留率对比（%，越高越优；竖线为启用阈值）",
+    "en": "Retention comparison (%, higher is better; line marks active threshold)"
+  },
+  "workflow_449": {
+    "source": "定位误差对比（mm，越低越优）",
+    "en": "Localization error comparison (mm, lower is better)"
+  },
+  "workflow_450": {
+    "source": "当前坐标 vs 标准全头64（P10–中位数区间图）",
+    "en": "Current coordinates vs standard full-head 64 (P10–median interval chart)"
+  },
+  "workflow_451": {
+    "source": "左端竖线为 P10 下分位，实心标记为中位数；竖虚线为未扰动标准64基准（100%）。",
+    "en": "Left cap marks the P10 lower quantile and the solid marker marks the median; the dashed line marks the unperturbed standard 64 baseline (100%)."
+  },
+  "workflow_452": {
+    "source": "P10–中位数",
+    "en": "P10–median"
+  },
+  "workflow_453": {
+    "source": "单电极脱落最敏感通道（前5名）",
+    "en": "Most sensitive single-electrode dropouts (top 5)"
+  },
+  "workflow_454": {
+    "source": "标准64单点脱落中位数",
+    "en": "Standard 64 single-dropout median"
+  },
+  "workflow_455": {
+    "source": "{{0}}：当前坐标 P10 {{1}}、中位数 {{2}}；标准64 P10 {{3}}、中位数 {{4}}",
+    "en": "{{0}}: current P10 {{1}}, median {{2}}; standard 64 P10 {{3}}, median {{4}}"
+  },
+  "workflow_456": {
+    "source": "最优方向：右上",
+    "en": "Optimal corner: top-right"
+  },
+  "workflow_457": {
+    "source": "最优方向：左上",
+    "en": "Optimal corner: top-left"
+  },
+  "workflow_458": {
+    "source": "最优方向：右下",
+    "en": "Optimal corner: bottom-right"
+  },
+  "workflow_459": {
+    "source": "最优方向：左下",
+    "en": "Optimal corner: bottom-left"
+  },
+  "workflow_460": {
+    "source": "二维前沿包络",
+    "en": "2D front envelope"
+  },
+  "workflow_461": {
+    "source": "第1层（Pareto前沿）",
+    "en": "Rank 1 (Pareto front)"
+  },
+  "workflow_462": {
+    "source": "第2层",
+    "en": "Rank 2"
+  },
+  "workflow_463": {
+    "source": "第3层及以后",
+    "en": "Rank 3+"
+  },
+  "workflow_464": {
+    "source": "悬停或聚焦图上圆点与表格行可联动查看精确指标；点击圆点直接打开布局。",
+    "en": "Hover or focus points and table rows to inspect exact values; click a point to open the layout."
+  },
+  "workflow_465": {
+    "source": "64导目标通道重建拓扑（点击选点）",
+    "en": "64-channel target reconstruction map (click to select)"
+  },
+  "workflow_466": {
+    "source": "自定义{{0}}解释率",
+    "en": "Custom {{0}} R²"
+  },
+  "workflow_467": {
+    "source": "相对标准64差值",
+    "en": "Custom − Standard 64 ΔR²"
+  },
+  "workflow_468": {
+    "source": "预览波形逐通道解释率（1−NMSE）；点击头表电极切换右侧重建波形。",
+    "en": "Per-channel preview R² (1 − NMSE); click any scalp electrode to switch the waveform."
+  },
+  "workflow_469": {
+    "source": "当前目标 {{0}} · 自定义 {{1}} · 标准64 {{2}}",
+    "en": "Target {{0}} · Custom {{1}} · Standard 64 {{2}}"
+  },
+  "workflow_470": {
+    "source": "64电极投影位移分布（2.0 mm 合格上限）",
+    "en": "64-electrode projection movement distribution (2.0 mm limit)"
+  },
+  "workflow_471": {
+    "source": "合格 {{0}}/{{1}} · 超限 {{2}} · 中位 {{3}} mm · 最大 {{4}} mm",
+    "en": "Pass {{0}}/{{1}} · Over limit {{2}} · Median {{3}} mm · Max {{4}} mm"
+  },
+  "workflow_472": {
+    "source": "按原电极顺序",
+    "en": "Original electrode order"
+  },
+  "workflow_473": {
+    "source": "按位移降序排列",
+    "en": "Sort by movement (high to low)"
+  },
+  "workflow_474": {
+    "source": "2.0 mm 上限",
+    "en": "2.0 mm limit"
+  },
+  "workflow_475": {
+    "source": "阈值 τ {{0}}% · 基准 100%",
+    "en": "Threshold τ {{0}}% · Baseline 100%"
+  },
+  "workflow_476": {
+    "source": "原始{{0}}点竖线对照",
+    "en": "Line marks original {{0}}-point value"
+  },
+  "workflow_477": {
+    "source": "初始目标值",
+    "en": "Initial objective"
+  },
+  "workflow_478": {
+    "source": "最终目标值",
+    "en": "Final objective"
+  },
+  "workflow_479": {
+    "source": "优化净变化",
+    "en": "Net change"
+  },
+  "workflow_480": {
+    "source": "步数 {{0}}",
+    "en": "Step {{0}}"
+  },
+  "workflow_481": {
+    "source": "二维电极移动轨迹（初始化 → 优化后）",
+    "en": "2D electrode movement trajectories (initial → optimized)"
+  },
+  "workflow_482": {
+    "source": "共 {{0}}/64 个槽位发生移动，最大三维位移 {{1}} mm",
+    "en": "{{0}}/64 slots moved; max 3D displacement {{1}} mm"
+  },
+  "workflow_483": {
+    "source": "弱源敏感度",
+    "en": "Weak-source sensitivity"
+  },
+  "workflow_484": {
+    "source": "界面语言",
+    "en": "Interface language"
+  },
+  "workflow_485": {
+    "source": "外观主题",
+    "en": "Appearance"
+  },
+  "workflow_486": {
+    "source": "浅色",
+    "en": "Light"
+  },
+  "workflow_487": {
+    "source": "深色",
+    "en": "Dark"
+  },
+  "workflow_488": {
+    "source": "跟随系统",
+    "en": "System"
+  },
+  "workflow_k_af4d67937c9f": {
+    "source": "导入8–64电极CSV或JSON",
+    "en": "Import an 8–64-electrode CSV or JSON"
+  },
+  "workflow_k_494f8f00622a": {
+    "source": "请先导入8–64电极坐标",
+    "en": "Import coordinates for 8–64 electrodes first"
+  },
+  "workflow_k_326864188c2f": {
+    "source": "每案例执行原4次网格偏移；每个电极须是候选前向库中的点，半径使用毫米。",
+    "en": "Each case runs the original four grid displacements. Every electrode must be a point of the candidate forward bank. Radius is in millimetres."
+  },
+  "workflow_spacing_00711056099c": {
+    "source": "布局映射到头模 {{0}} 后最小电极间距为 {{1}} mm，低于{{2}} mm；该布局在此头模上不评价。",
+    "en": "After mapping to head model {{0}}, the minimum electrode spacing is {{1}} mm, below {{2}} mm; the layout is not evaluated on this head model."
+  },
+  "workflow_plugin_5464fc766a3e": {
+    "source": "插件代码 {{0}}",
+    "en": "Plugin code {{0}}"
+  },
+  "workflow_plugin_947ba7acc679": {
+    "source": "这项评价使用了插件，本页不能恢复它的评价条件；完成后请在结果库中查看。",
+    "en": "This evaluation uses a plugin, and this page cannot restore its conditions; once it finishes, open it in the results library."
+  },
+  "workflow_plugin_de62b1881a02": {
+    "source": "两条记录的插件噪声模型代码不同。",
+    "en": "The two records' plugin noise models come from different code."
+  },
+  "workflow_plugin_a1550df22d4d": {
+    "source": "{{0}}（插件；{{1}}；仅定位）",
+    "en": "{{0}} (plugin; {{1}}; localization only)"
+  },
+  "workflow_plugin_86ad77dbf6c3": {
+    "source": "{{0}}（插件；{{1}}；仅定位，改变噪声功率）",
+    "en": "{{0}} (plugin; {{1}}; localization only; changes the noise power)"
+  },
+  "workflow_plugin_26b0cd8afae3": {
+    "source": "{{0}}（插件；仅定位）",
+    "en": "{{0}} (plugin; localization only)"
+  },
+  "workflow_plugin_61a914bdf5b8": {
+    "source": "{{0}}（插件；仅定位，改变噪声功率）",
+    "en": "{{0}} (plugin; localization only; changes the noise power)"
+  },
+  "workflow_plugin_1dddad8275cc": {
+    "source": "+ 1 个插件指标",
+    "en": "+ 1 plugin metric"
+  },
+  "workflow_plugin_6c89a77c04c1": {
+    "source": "+ {{0}} 个插件指标",
+    "en": "+ {{0}} plugin metrics"
+  },
+  "workflow_plugin_dfacc260841b": {
+    "source": "无值",
+    "en": "no value"
+  },
+  "workflow_plugin_form_94e29ec24d9c": {
+    "source": "不能小于{{0}}",
+    "en": "must be at least {{0}}"
+  },
+  "workflow_plugin_form_2fe8b0a7fe4e": {
+    "source": "不能大于{{0}}",
+    "en": "must be at most {{0}}"
+  },
+  "workflow_plugin_form_8fe4eabf6a24": {
+    "source": "最多{{0}}位小数",
+    "en": "at most {{0}} decimal places"
+  },
+  "workflow_plugin_form_b9041f1cad0b": {
+    "source": "须为整数",
+    "en": "must be a whole number"
+  },
+  "workflow_plugin_form_0034d02d2760": {
+    "source": "超出可精确表示的整数范围",
+    "en": "is beyond the range of exactly representable whole numbers"
+  },
+  "workflow_plugin_form_4f3f3d4bb944": {
+    "source": "须为列出的值之一",
+    "en": "must be one of the listed values"
+  },
+  "workflow_plugin_form_fa388b721495": {
+    "source": "请输入数字",
+    "en": "enter a number"
+  },
+  "workflow_plugin_form_81454a0345db": {
+    "source": "取值范围",
+    "en": "Range"
+  },
+  "workflow_plugin_form_b09ccc28f7f2": {
+    "source": "正在读取计算解释器中的插件，读取完成后才能评价。",
+    "en": "Reading the plugins of the computing interpreter; the evaluation can run once they are read."
+  },
+  "workflow_plugin_form_593c713b9c58": {
+    "source": "所选插件 {{0}} 在计算解释器中不可用；取消该插件后才能评价。",
+    "en": "The chosen plugin {{0}} is not available in the computing interpreter; clear it to run the evaluation."
+  },
+  "workflow_plugin_form_6f4b9835d107": {
+    "source": "网格偏移不使用插件；请先取消插件噪声模型和插件指标。",
+    "en": "The grid offset test takes no plugin; clear the plugin noise model and plugin metrics first."
+  },
+  "workflow_plugin_form_3bf678c2fe58": {
+    "source": "插件不与电导率情景、稳健性评价或数据先验同时使用；请取消其中一方后再评价。",
+    "en": "Plugins do not go with a conductivity scenario, robustness or a data prior; clear one side to run the evaluation."
+  },
+  "workflow_plugin_form_101d68193280": {
+    "source": "每次评价最多选择{{0}}个插件指标。",
+    "en": "Choose at most {{0}} plugin metrics per evaluation."
+  },
+  "workflow_plugin_form_8798cfe133b4": {
+    "source": "插件指标 {{0}} 被选择了两次。",
+    "en": "The plugin metric {{0}} is chosen twice."
+  },
+  "workflow_plugin_form_a598ff16e0db": {
+    "source": "插件 {{0}} 只用于{{1}}–{{2}}个电极的布局。",
+    "en": "The plugin {{0}} is used only for layouts of {{1}}–{{2}} electrodes."
+  },
+  "workflow_plugin_form_c3b9c2d29910": {
+    "source": "插件 {{0}} 的选项 {{1}} 无效：{{2}}",
+    "en": "Plugin {{0}}, option {{1}}: {{2}}"
+  },
+  "workflow_plugin_form_b39e725241a1": {
+    "source": "插件只用于名义电导率下、不带稳健性评价和数据先验的坐标评价；要选择插件，请先取消电导率情景、稳健性评价和数据先验。",
+    "en": "Plugins are used only for coordinate evaluations at nominal conductivity, without robustness or a data prior; to choose a plugin, first clear the conductivity scenario, robustness and data prior."
+  },
+  "workflow_plugin_form_03691e49c564": {
+    "source": "已选择插件：插件不与电导率情景、稳健性评价或数据先验同时使用；要设置这些条件，请先取消插件噪声模型和插件指标。",
+    "en": "Plugins are chosen: they do not go with a conductivity scenario, robustness or a data prior; to set those, first clear the plugin noise model and plugin metrics."
+  },
+  "workflow_plugin_form_2fffc7381b13": {
+    "source": "插件噪声模型（仅定位）",
+    "en": "Plugin noise models (localization only)"
+  },
+  "workflow_plugin_form_dcb228c8a8ba": {
+    "source": "正在读取计算解释器中的插件…",
+    "en": "Reading the plugins of the computing interpreter…"
+  },
+  "workflow_plugin_form_e269ce4e2d34": {
+    "source": "所选噪声插件在计算解释器中不可用（未安装、未启用或未通过检查）；请选择其他噪声模型。",
+    "en": "The chosen noise plugin is not available in the computing interpreter (not installed, not enabled or refused by the checks); choose another noise model."
+  },
+  "workflow_plugin_form_604db9022a9a": {
+    "source": "每次评价最多选择{{0}}个插件指标。插件指标只增加输出，不改变名义分数，也不参与帕累托排序。",
+    "en": "Choose at most {{0}} plugin metrics per evaluation. Plugin metrics only add outputs: they change no nominal score and take no part in Pareto ranking."
+  },
+  "workflow_plugin_form_3db361f9cd73": {
+    "source": "只用于{{0}}–{{1}}个电极",
+    "en": "only for {{0}}–{{1}} electrodes"
+  },
+  "workflow_plugin_form_a74c99d1cb67": {
+    "source": "插件输出",
+    "en": "Plugin outputs"
+  },
+  "workflow_plugin_form_3198e2096ab4": {
+    "source": "此插件指标在计算解释器中不可用；取消勾选后才能评价。",
+    "en": "This plugin metric is not available in the computing interpreter; untick it to run the evaluation."
+  },
+  "workflow_plugin_form_2785045b6607": {
+    "source": "已选择{{0}}个插件指标，达到上限；取消一个后才能选择其他指标。",
+    "en": "{{0}} plugin metrics chosen, the limit; untick one to choose another."
+  },
+  "workflow_plugin_form_70f4259661c0": {
+    "source": "已选择{{0}}个插件指标（最多{{1}}个）。",
+    "en": "Plugin metrics chosen: {{0}} (at most {{1}})."
+  },
+  "workflow_plugin_form_7a794b765750": {
+    "source": "已恢复坐标草稿，但其中的插件选择无法读取；请重新选择插件噪声模型和插件指标。",
+    "en": "The coordinate draft is restored, but its plugin choice could not be read; choose the plugin noise model and plugin metrics again."
+  },
+  "workflow_plugin_form_7ced520f6c35": {
+    "source": "一次评价只能使用一个噪声模型",
+    "en": "An evaluation uses one noise model only"
+  },
+  "workflow_plugin_form_81bbd9703945": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}，{{3}}，解释器 {{4}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}}, {{3}}, interpreter {{4}})"
+  },
+  "workflow_plugin_form_e55d5b6ee82f": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}，解释器 {{3}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}}, interpreter {{3}})"
+  },
+  "workflow_plugin_form_b89702846a5c": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}：{{3}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}}: {{3}})"
+  },
+  "workflow_plugin_form_5be7d811456c": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}})"
+  },
+  "workflow_plugin_form_0a925029ffe6": {
+    "source": "本服务以 --no-plugins 启动，不使用插件",
+    "en": "This service was started with --no-plugins and uses no plugin"
+  },
+  "workflow_plugin_form_0362c21440da": {
+    "source": "服务与代码树中的插件接口不同，插件请求无法由同一接口检查和计算",
+    "en": "The service and the code tree have different plugin interfaces, so a plugin request cannot be checked and computed by one interface"
+  },
+  "workflow_plugin_form_7d6d588a32f7": {
+    "source": "无法探查计算解释器中的插件",
+    "en": "The plugins of the computing interpreter could not be probed"
+  },
+  "workflow_plugin_form_ed68a064c1b7": {
+    "source": "计算解释器中没有安装该插件",
+    "en": "The plugin is not installed in the computing interpreter"
+  },
+  "workflow_plugin_form_db4ce500f79c": {
+    "source": "计算解释器中有两个同名插件，均不使用",
+    "en": "The computing interpreter has two plugins of this name; neither is used"
+  },
+  "workflow_plugin_form_4e86f6eabf38": {
+    "source": "插件未启用，或启用后其安装已变化",
+    "en": "The plugin is not enabled, or its installation changed after it was enabled"
+  },
+  "workflow_plugin_form_f4bfd5ee09fd": {
+    "source": "插件未通过发现检查",
+    "en": "The plugin did not pass the discovery checks"
+  },
+  "workflow_plugin_form_735909affc40": {
+    "source": "插件不用于该请求（动作、头模或电极数超出其声明）",
+    "en": "The plugin is not for this request (its action, head model or electrode count is outside its declaration)"
+  },
+  "workflow_plugin_form_46c3ca5b638f": {
+    "source": "插件选项无效",
+    "en": "The plugin options are invalid"
+  },
+  "workflow_plugin_form_321ef7a8d435": {
+    "source": "插件已不再启用",
+    "en": "The plugin is no longer enabled"
+  },
+  "workflow_plugin_form_ed20e0aed8d4": {
+    "source": "插件的代码、元数据或安装在选择后发生变化",
+    "en": "The plugin's code, metadata or installation changed after it was selected"
+  },
+  "workflow_plugin_form_2e88e74ee678": {
+    "source": "插件导入了身份以外的模块",
+    "en": "The plugin imported a module outside its identity"
+  },
+  "workflow_plugin_form_3be5f03b2dae": {
+    "source": "插件无法加载",
+    "en": "The plugin could not be loaded"
+  },
+  "workflow_plugin_form_8822eb1c3af1": {
+    "source": "插件拒绝了所给选项",
+    "en": "The plugin refused the options given"
+  },
+  "workflow_plugin_form_0874f23a66f4": {
+    "source": "插件计算出错",
+    "en": "The plugin failed while computing"
+  },
+  "workflow_plugin_form_6eda99ea7b3b": {
+    "source": "插件返回的噪声协方差无效",
+    "en": "The noise covariance the plugin returned is invalid"
+  },
+  "workflow_plugin_form_168072374ab8": {
+    "source": "插件返回的噪声协方差不符合其声明的校准",
+    "en": "The noise covariance the plugin returned does not match its declared calibration"
+  },
+  "workflow_plugin_form_2469877a200f": {
+    "source": "插件指标返回的输出无效",
+    "en": "The outputs the plugin metric returned are invalid"
+  },
+  "workflow_plugin_form_6ccd45b1baf7": {
+    "source": "最多1位小数",
+    "en": "at most 1 decimal place"
+  },
+  "workflow_plugin_form_0ed30218c4b8": {
+    "source": "此选项已不在插件当前的声明中；请在插件选项中移除它",
+    "en": "this option is no longer in the plugin's current declaration; remove it in the plugin's options"
+  },
+  "workflow_plugin_form_bb32ab5967cb": {
+    "source": "无法读取计算解释器中的插件列表（服务未答复，或计算解释器无法探查）；所选插件仍然保留，重新读取成功后才能评价。",
+    "en": "The plugin list of the computing interpreter could not be read (the service did not answer, or the interpreter could not be probed); the chosen plugins are kept, and the evaluation can run once the list is read again."
+  },
+  "workflow_plugin_form_a16231f17c3c": {
+    "source": "数据先验未载入：读取文件期间已选择了插件，插件不与数据先验同时使用。要使用数据先验，请先取消插件噪声模型和插件指标，再重新选择文件。",
+    "en": "The data prior was not loaded: a plugin was chosen while its file was being read, and plugins do not go with a data prior. To use the data prior, first clear the plugin noise model and plugin metrics, then choose the file again."
+  },
+  "workflow_plugin_form_3f3dad1e3af4": {
+    "source": "未设置该条件：已选择插件，插件不与电导率情景、稳健性评价或数据先验同时使用；请先取消插件噪声模型和插件指标。",
+    "en": "The condition was not set: plugins are chosen, and they do not go with a conductivity scenario, robustness or a data prior; first clear the plugin noise model and plugin metrics."
+  },
+  "workflow_plugin_form_d6ee452cc9ac": {
+    "source": "无法读取计算解释器中的插件列表；请重新读取插件列表后再评价。",
+    "en": "The plugin list of the computing interpreter could not be read; read the plugin list again to run the evaluation."
+  },
+  "workflow_plugin_form_f45630ce2220": {
+    "source": "重新读取插件列表",
+    "en": "Read the plugin list again"
+  },
+  "workflow_plugin_form_5ee4bf084d09": {
+    "source": "插件列表无法读取",
+    "en": "the plugin list could not be read"
+  },
+  "workflow_plugin_form_d875456d6eba": {
+    "source": "{{0}}（插件 {{1}}；仅定位）",
+    "en": "{{0}} (plugin {{1}}; localization only)"
+  },
+  "workflow_plugin_form_18c4886a3af2": {
+    "source": "{{0}}（插件 {{1}}；仅定位，改变噪声功率）",
+    "en": "{{0}} (plugin {{1}}; localization only; changes the noise power)"
+  },
+  "workflow_plugin_form_cfff58f57ad6": {
+    "source": "{{0}}（插件 {{1}}；只用于{{2}}–{{3}}个电极）",
+    "en": "{{0}} (plugin {{1}}; only for {{2}}–{{3}} electrodes)"
+  },
+  "workflow_plugin_form_f26675783530": {
+    "source": "{{0}}（插件；正在读取插件列表）",
+    "en": "{{0}} (plugin; reading the plugin list)"
+  },
+  "workflow_plugin_form_898ce7c5055c": {
+    "source": "{{0}}（插件；无法读取插件列表）",
+    "en": "{{0}} (plugin; the plugin list could not be read)"
+  },
+  "workflow_plugin_form_c8bcb8534ef6": {
+    "source": "{{0}}（插件；当前不可用）",
+    "en": "{{0}} (plugin; not available now)"
+  },
+  "workflow_plugin_form_0883b3d39c78": {
+    "source": "插件当前的声明中已没有这些选项，它们会阻止评价",
+    "en": "The plugin's current declaration no longer has these options, which block the evaluation"
+  },
+  "workflow_plugin_form_1d43ae6cfc79": {
+    "source": "移除这些选项",
+    "en": "Remove these options"
+  },
+  "workflow_format_69efbfd9e885": {
+    "source": "格式插件一次读取1–16个文件。",
+    "en": "A format plugin reads 1–16 files at a time."
+  },
+  "workflow_format_a44b58ffbc7a": {
+    "source": "文件名须为不含目录的文本（至多200个字符）。",
+    "en": "A file name must be text without a directory (at most 200 characters)."
+  },
+  "workflow_format_0f3e74397f26": {
+    "source": "文件名{{0}}重复。",
+    "en": "The file name {{0}} is given twice."
+  },
+  "workflow_format_fbb200db6879": {
+    "source": "{{0}}超过64 KB。",
+    "en": "{{0}} is larger than 64 KB."
+  },
+  "workflow_format_e0e1fe29e2fd": {
+    "source": "{{0}}不是UTF-8文本。",
+    "en": "{{0}} is not UTF-8 text."
+  },
+  "workflow_format_3cff89515119": {
+    "source": "格式插件须写出1–16个文件。",
+    "en": "A format plugin must write 1–16 files."
+  },
+  "workflow_format_41f68244be1a": {
+    "source": "格式插件写出的文件无效。",
+    "en": "The files the format plugin wrote are invalid."
+  },
+  "workflow_format_7d998b1ec56f": {
+    "source": "格式插件写出的文件名无效：须为非空文本。",
+    "en": "A file name the format plugin wrote is invalid: it must be text, not empty."
+  },
+  "workflow_format_a099898a493d": {
+    "source": "格式插件写出的文件名无效：不是UTF-8文本。",
+    "en": "A file name the format plugin wrote is invalid: it is not UTF-8 text."
+  },
+  "workflow_format_2e37c761bb2b": {
+    "source": "格式插件写出的文件名无效：超过{{0}}字节（UTF-8）。",
+    "en": "A file name the format plugin wrote is invalid: it is longer than {{0}} bytes in UTF-8."
+  },
+  "workflow_format_b29af9c0b7e6": {
+    "source": "格式插件写出的文件名无效：含控制字符。",
+    "en": "A file name the format plugin wrote is invalid: it contains a control character."
+  },
+  "workflow_format_5bf88ec90d95": {
+    "source": "格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。",
+    "en": "A file name the format plugin wrote is invalid: it contains a direction mark, embedding, override or isolate."
+  },
+  "workflow_format_6dcafaa49453": {
+    "source": "格式插件写出的文件名无效：不能含斜杠或反斜杠。",
+    "en": "A file name the format plugin wrote is invalid: it must not contain a slash or backslash."
+  },
+  "workflow_format_62cf052c61f7": {
+    "source": "格式插件写出的文件名无效：不能含“..”。",
+    "en": "A file name the format plugin wrote is invalid: it must not contain \"..\"."
+  },
+  "workflow_format_f946ec7c6ecc": {
+    "source": "格式插件写出的文件名无效：不能以点开头。",
+    "en": "A file name the format plugin wrote is invalid: it must not begin with a dot."
+  },
+  "workflow_format_e4ca13b58a61": {
+    "source": "格式插件写出的文件名无效：不能以空白开头或结尾。",
+    "en": "A file name the format plugin wrote is invalid: it must not begin or end with white space."
+  },
+  "workflow_format_d570d05b2c67": {
+    "source": "格式插件写出的文件名无效：含本机 Unicode 版本尚未分配的字符。",
+    "en": "A file name the format plugin wrote is invalid: it holds a character that this computer's Unicode version does not assign yet."
+  },
+  "workflow_format_df383e154d0e": {
+    "source": "格式插件写出的文件名重复（不区分大小写）。",
+    "en": "The format plugin wrote two files of one name (ignoring case)."
+  },
+  "workflow_format_9bd17c6abdad": {
+    "source": "格式插件写出的文件不是UTF-8文本。",
+    "en": "A file the format plugin wrote is not UTF-8 text."
+  },
+  "workflow_format_9defe3a58bac": {
+    "source": "格式插件写出的文件超过64 KB。",
+    "en": "A file the format plugin wrote is larger than 64 KB."
+  },
+  "workflow_format_5acdec754835": {
+    "source": "格式插件读取失败",
+    "en": "The format plugin could not read the files"
+  },
+  "workflow_format_cdd5b12d7f74": {
+    "source": "格式插件导出失败",
+    "en": "The format plugin could not write the files"
+  },
+  "workflow_format_0eb1a09fe77a": {
+    "source": "格式插件的答复无效",
+    "en": "The format plugin's answer is invalid"
+  },
+  "workflow_format_7f88f8bd54cf": {
+    "source": "无法读取格式插件列表；重新读取成功后才能用所选插件读取。",
+    "en": "The format plugins could not be listed; the chosen plugin reads once the list is read again."
+  },
+  "workflow_format_912a908bc5dc": {
+    "source": "用格式插件导入",
+    "en": "Import with a format plugin"
+  },
+  "workflow_format_c66a31803e8f": {
+    "source": "选择格式插件",
+    "en": "Choose a format plugin"
+  },
+  "workflow_format_2aa4303362e2": {
+    "source": "正在读取格式插件列表…",
+    "en": "Reading the format plugins…"
+  },
+  "workflow_format_cb28d7d86410": {
+    "source": "所选格式插件当前不可用；请重新选择。",
+    "en": "The chosen format plugin is not available now; choose again."
+  },
+  "workflow_format_a7dfde27cd1e": {
+    "source": "格式插件读取的文件",
+    "en": "Files for the format plugin"
+  },
+  "workflow_format_374c04f076a0": {
+    "source": "已选择的文件",
+    "en": "Chosen files"
+  },
+  "workflow_format_b1590cb75d56": {
+    "source": "按文件后缀，可用以下格式插件读取：",
+    "en": "By their suffixes, these format plugins read the files:"
+  },
+  "workflow_format_9340b6636fca": {
+    "source": "{{0}}未声明这些文件的后缀；仍按所选插件读取。",
+    "en": "{{0}} does not declare these files' suffixes; the chosen plugin still reads them."
+  },
+  "workflow_format_de5b2bdcf72f": {
+    "source": "正在用格式插件读取…",
+    "en": "Reading with the format plugin…"
+  },
+  "workflow_format_6f6737f83f3d": {
+    "source": "用所选格式插件读取",
+    "en": "Read with the chosen format plugin"
+  },
+  "workflow_format_8a548403e12a": {
+    "source": "格式插件是本机安装并启用的Python插件，在评价用的解释器中读取文件。文件后缀只用于建议，读取前须明确选择插件。一次最多16个文件，每个不超过64 KB，须为UTF-8文本。读出的坐标换算为毫米；头坐标按NAS、LPA、RPA基准点对齐后拟合到Ernie头皮并投影。插件名、选项和每个文件的SHA-256记录在坐标来源中，不进入计算键。",
+    "en": "A format plugin is a Python plugin installed and enabled on this Mac; it reads the files in the interpreter that runs evaluations. A file's suffix only suggests a plugin: choose one before reading. At most 16 files, each at most 64 KB of UTF-8 text. The coordinates read are converted to millimetres; head coordinates are aligned by their NAS, LPA and RPA landmarks, fitted to Ernie's scalp and projected. The plugin's name, its options and each file's SHA-256 are recorded in the coordinate source, outside the computation key."
+  },
+  "workflow_format_5f3d871fa518": {
+    "source": "用格式插件导出",
+    "en": "Export with a format plugin"
+  },
+  "workflow_format_aadc8b0daf7c": {
+    "source": "正在用格式插件写出…",
+    "en": "Writing with the format plugin…"
+  },
+  "workflow_format_7ecc51fae21d": {
+    "source": "用所选格式插件写出文件",
+    "en": "Write files with the chosen format plugin"
+  },
+  "workflow_format_bfc171f44661": {
+    "source": "格式插件把当前布局写成它的文件格式。文件名经服务和本页检查（不含目录、不以点开头、不含“..”，至多16个文件，每个不超过64 KB）后才可下载；文件内容按插件写出的原样保存。",
+    "en": "The format plugin writes the current layout in its own file format. The files can be downloaded once the service and this page have checked their names (no directory, no leading dot, no \"..\", at most 16 files of at most 64 KB each); each file is saved as the plugin wrote it."
+  },
+  "workflow_format_af4c6f3436c7": {
+    "source": "坐标导入需要8–64个电极；格式插件读出了{{0}}个电极。",
+    "en": "A coordinate import needs 8–64 electrodes; the format plugin read {{0}}."
+  },
+  "workflow_format_920bde29cd05": {
+    "source": "格式插件读写文件时出错",
+    "en": "The format plugin failed while reading or writing files"
+  },
+  "workflow_format_000133ce385e": {
+    "source": "格式插件读出的坐标点无效",
+    "en": "The points the format plugin read are invalid"
+  },
+  "workflow_format_7d1affe1db8c": {
+    "source": "格式插件写出的文件无效",
+    "en": "The files the format plugin wrote are invalid"
+  },
+  "workflow_format_c19813957923": {
+    "source": "该格式插件不读取坐标文件",
+    "en": "This format plugin does not read coordinate files"
+  },
+  "workflow_format_fcf8bc46ba84": {
+    "source": "该格式插件不写出坐标文件",
+    "en": "This format plugin does not write coordinate files"
+  },
+  "workflow_format_73777bccd300": {
+    "source": "格式插件未在30秒内完成",
+    "en": "The format plugin did not finish within 30 seconds"
+  },
+  "workflow_format_8600e56fc25b": {
+    "source": "格式插件的进程没有给出答复",
+    "en": "The format plugin's process gave no answer"
+  },
+  "workflow_format_c9fba4f45160": {
+    "source": "服务尚未就绪",
+    "en": "The service is not ready yet"
+  },
+  "workflow_format_8bc55adb2357": {
+    "source": "请求须为JSON对象，成员为{{0}}（{{1}}必需）",
+    "en": "The request must be a JSON object of the members {{0}} ({{1}} required)"
+  },
+  "workflow_format_814036b2b8e0": {
+    "source": "{{0}}须为插件名",
+    "en": "{{0}} must be a plugin name"
+  },
+  "workflow_format_425f5394a865": {
+    "source": "options须为JSON对象",
+    "en": "options must be a JSON object"
+  },
+  "workflow_format_42ddd61e845f": {
+    "source": "files须为1–16个文件",
+    "en": "files must hold 1–16 files"
+  },
+  "workflow_format_06de7ac6a28b": {
+    "source": "每个文件须为{name, bytes_base64}",
+    "en": "Each file must be {name, bytes_base64}"
+  },
+  "workflow_format_6e28979f6dfc": {
+    "source": "bytes_base64须为标准Base64",
+    "en": "bytes_base64 must be standard Base64"
+  },
+  "workflow_format_1fd144e85d2f": {
+    "source": "name须为文本",
+    "en": "name must be text"
+  },
+  "workflow_format_1f6a13b8bf66": {
+    "source": "region_count须为1、2、3、4或6",
+    "en": "region_count must be 1, 2, 3, 4 or 6"
+  },
+  "workflow_format_3d71e0edea6b": {
+    "source": "评价通道正在计算（坐标评价、电极编辑、信号模拟或另一次格式转换），请稍后再使用格式插件",
+    "en": "The evaluation lane is computing (a coordinate evaluation, an electrode edit, a signal simulation or another format conversion); use the format plugin again later"
+  },
+  "workflow_format_7d95b2c3efe9": {
+    "source": "服务以仅缓存模式运行，评价通道已暂停，不运行格式插件",
+    "en": "The service runs in cache-only mode: the evaluation lane is paused and runs no format plugin"
+  },
+  "workflow_format_212af1e77cfc": {
+    "source": "同一数据目录中的另一个进程正在用评价通道计算，请稍后再使用格式插件",
+    "en": "Another process of the same data directory is computing in the evaluation lane; use the format plugin again later"
+  },
+  "workflow_format_af0177dbf66d": {
+    "source": "搜索正在计算，且无法确认有足够内存同时转换，请稍后再使用格式插件",
+    "en": "A search is computing and there may not be enough memory to convert alongside it; use the format plugin again later"
+  },
+  "workflow_format_f9d20664f8bc": {
+    "source": "格式插件读出的坐标若不带分区，按上方CSV/JSON卡片中“没有region列时的区域数”的选择均衡分区；未选择区域数时读取会被拒绝。",
+    "en": "If the points a format plugin reads carry no regions, they are divided into balanced regions by the choice “Region count for files without a region column” in the CSV/JSON card above; without a choice the read is refused."
+  }
+}

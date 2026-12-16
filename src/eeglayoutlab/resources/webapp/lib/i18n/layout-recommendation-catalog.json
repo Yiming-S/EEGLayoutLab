@@ -1,0 +1,454 @@
+{
+  "title": {
+    "source": "自动推荐布局",
+    "en": "Recommend a layout"
+  },
+  "mode": {
+    "source": "推荐目标",
+    "en": "Recommendation goal"
+  },
+  "single": {
+    "source": "为一个头模选择电极数量",
+    "en": "Choose an electrode count for one head"
+  },
+  "shared": {
+    "source": "让多个头模共同搜索布局",
+    "en": "Search for one layout across several heads"
+  },
+  "single_hint": {
+    "source": "用上方的布置条件，在当前头模上比较预算内的电极数量。",
+    "en": "Compare electrode counts within the budget on the current head, using the placement settings above."
+  },
+  "shared_hint": {
+    "source": "所有参与设计的头模共同约束同一套点位。留出头模用于复评推荐的布局。",
+    "en": "Every design head constrains the same electrode locations. Held-out heads evaluate the recommended layouts."
+  },
+  "incomplete_design": {
+    "source": "先在上方选定佩戴区域并检查高级设置。",
+    "en": "Choose a placement area above and check the advanced settings."
+  },
+  "maximum_electrodes": {
+    "source": "电极数上限",
+    "en": "Maximum electrode count"
+  },
+  "counts": {
+    "source": "将尝试以下电极数：{{0}}。",
+    "en": "Electrode counts to try: {{0}}."
+  },
+  "criteria": {
+    "source": "性能要求（可选）",
+    "en": "Performance requirements (optional)"
+  },
+  "sensitivity": {
+    "source": "幅度保留率下限（最弱10%，%）",
+    "en": "Minimum amplitude retention (weakest 10%, %)"
+  },
+  "p90": {
+    "source": "定位误差第90百分位上限（mm）",
+    "en": "Maximum 90th-percentile localization error (mm)"
+  },
+  "median": {
+    "source": "定位误差中位数上限（mm）",
+    "en": "Maximum median localization error (mm)"
+  },
+  "criteria_hint": {
+    "source": "留空的指标不参与筛选。",
+    "en": "Blank requirements are ignored."
+  },
+  "cohorts": {
+    "source": "选择头模及用途",
+    "en": "Choose heads and their roles"
+  },
+  "exclude_head": {
+    "source": "不使用",
+    "en": "Exclude"
+  },
+  "selection_head": {
+    "source": "参与共用布局搜索",
+    "en": "Use in shared layout search"
+  },
+  "validation_head": {
+    "source": "留作验证",
+    "en": "Hold out for validation"
+  },
+  "heads_needed": {
+    "source": "请至少选择两个头模参与布局选择。",
+    "en": "Choose at least two heads for layout selection."
+  },
+  "no_heads": {
+    "source": "请先安装头模数据包，或在稳健性研究中构建个人头模。",
+    "en": "Install head-model packages or build a personal head in Robustness Studies first."
+  },
+  "no_prior_shared": {
+    "source": "共用布局使用各头模的默认源模型。请先取消上方的数据先验。",
+    "en": "Shared layouts use each head's default source model. Clear the data prior above to continue."
+  },
+  "start": {
+    "source": "开始自动推荐",
+    "en": "Start recommendation"
+  },
+  "fewest_passing_title": {
+    "source": "达标方案中电极最少",
+    "en": "Fewest electrodes meeting the requirements"
+  },
+  "highest_field_title": {
+    "source": "场重建保留率最高",
+    "en": "Highest field retention"
+  },
+  "shared_highest_passing": {
+    "source": "达标方案中场重建保留率最高",
+    "en": "Highest field retention meeting the requirements"
+  },
+  "shared_both_passing": {
+    "source": "达标方案中保留率最高且电极最少",
+    "en": "Highest field retention and fewest electrodes meeting the requirements"
+  },
+  "shared_recommendation_difference": {
+    "source": "两种推荐相差 {{0}} 个电极，最低场重建保留率相差 {{1}} 个百分点。",
+    "en": "The recommendations differ by {{0}} electrodes and {{1}} percentage points in lowest field retention."
+  },
+  "heads_breakdown": {
+    "source": "查看逐头模评分",
+    "en": "View scores by head"
+  },
+  "not_passing": {
+    "source": "试算的布局中，没有方案达到全部性能要求。",
+    "en": "None of the tested layouts met all the performance requirements."
+  },
+  "no_candidate": {
+    "source": "本次没有得到可推荐的布局。",
+    "en": "This run produced no layout to recommend."
+  },
+  "selection_results": {
+    "source": "参与布局选择的头模结果",
+    "en": "Results on selection heads"
+  },
+  "validation_results": {
+    "source": "留出头模的验证结果",
+    "en": "Results on held-out heads"
+  },
+  "candidate_results": {
+    "source": "所有试算结果",
+    "en": "All candidate results"
+  },
+  "search_results": {
+    "source": "查看搜索记录",
+    "en": "View search log"
+  },
+  "worst_field": {
+    "source": "最低场重建保留率",
+    "en": "Lowest field retention"
+  },
+  "worst_sensitivity": {
+    "source": "最低幅度保留率",
+    "en": "Lowest amplitude retention"
+  },
+  "worst_p90": {
+    "source": "最高定位误差第90百分位",
+    "en": "Highest 90th-percentile localization error"
+  },
+  "worst_median": {
+    "source": "最高定位误差中位数",
+    "en": "Highest median localization error"
+  },
+  "passes_heads": {
+    "source": "{{0}} / {{1}} 个头模达到要求",
+    "en": "{{0}} of {{1}} heads met the requirements"
+  },
+  "evaluated_heads": {
+    "source": "{{0}} / {{1}} 个头模完成评价",
+    "en": "{{0}} of {{1}} heads were scored"
+  },
+  "before_after": {
+    "source": "结果使用启动时的布局设置。",
+    "en": "These results use the layout settings from when the run started."
+  },
+  "single_head": {
+    "source": "当前头模",
+    "en": "Current head"
+  },
+  "no_counts": {
+    "source": "没有符合当前布置和上限的电极数。",
+    "en": "No electrode count fits the current placement and limit."
+  },
+  "adaptive_counts": {
+    "source": "自适应配额最多可试算 48 个电极。切换到均分配额可试算 64 个。",
+    "en": "Adaptive allocation supports up to 48 electrodes here. Use balanced allocation to try 64."
+  },
+  "invalid_criteria": {
+    "source": "请输入有效的百分比和非负的定位误差。",
+    "en": "Enter valid percentages and a nonnegative localization error."
+  },
+  "stop": {
+    "source": "停止推荐",
+    "en": "Stop recommendation"
+  },
+  "stop_hint": {
+    "source": "停止后此页面不再提交任务，已提交的任务可继续完成并在下次使用。",
+    "en": "Stopping ends submissions from this page. Submitted work can still finish and be reused."
+  },
+  "initializing": {
+    "source": "正在准备自动推荐…",
+    "en": "Preparing recommendation…"
+  },
+  "search_phase": {
+    "source": "正在搜索候选布局",
+    "en": "Searching for candidate layouts"
+  },
+  "selection_phase": {
+    "source": "正在评价候选布局",
+    "en": "Scoring candidate layouts"
+  },
+  "validation_phase": {
+    "source": "正在用留出头模验证",
+    "en": "Validating on held-out heads"
+  },
+  "searched_counts": {
+    "source": "本次试算电极数：{{0}}。",
+    "en": "Electrode counts tested in this run: {{0}}."
+  },
+  "incomplete_search": {
+    "source": "部分搜索未完成或达到时间上限。目前只显示已有结果。",
+    "en": "Some searches were unavailable or reached their time limit. Available results are shown below."
+  },
+  "single_no_targets": {
+    "source": "填写性能要求后，可以比较达标方案里的最少电极数。",
+    "en": "Set performance requirements to find the fewest electrodes that meet them."
+  },
+  "no_shared_pass": {
+    "source": "没有布局在所有设计头模上达到要求。",
+    "en": "No layout met the requirements on every design head."
+  },
+  "incomplete_scores": {
+    "source": "候选布局缺少必要的评价，无法完成推荐。",
+    "en": "Required candidate scores are missing, so the recommendation is incomplete."
+  },
+  "selected_layout_rule": {
+    "source": "共用布局须在每个设计头模上达标。保留率按得分最低的设计头模比较。",
+    "en": "A shared layout must meet the requirements on every design head. Layouts are compared by their lowest field retention across design heads."
+  },
+  "planned_searches": {
+    "source": "将进行 {{0}} 次布局搜索，以及后续的候选布局评价。",
+    "en": "This run schedules {{0}} layout searches followed by candidate scoring."
+  },
+  "fixed_evaluation": {
+    "source": "查看本头模的评价记录",
+    "en": "View evaluation on this head"
+  },
+  "qualified": {
+    "source": "达到性能要求",
+    "en": "Requirements met"
+  },
+  "below_threshold": {
+    "source": "未达到性能要求",
+    "en": "Below requirements"
+  },
+  "evaluated": {
+    "source": "已评价布局",
+    "en": "Layout scored"
+  },
+  "geometry_refused": {
+    "source": "几何条件未通过",
+    "en": "Geometry requirements failed"
+  },
+  "unavailable": {
+    "source": "评价缺失",
+    "en": "Score unavailable"
+  },
+  "found": {
+    "source": "已生成候选布局",
+    "en": "Candidate layout found"
+  },
+  "no_layout": {
+    "source": "本次搜索未得到布局",
+    "en": "No layout found in this search"
+  },
+  "search_unavailable": {
+    "source": "搜索结果缺失",
+    "en": "Search result unavailable"
+  },
+  "deadline": {
+    "source": "达到时间上限",
+    "en": "Time limit reached"
+  },
+  "electrodes": {
+    "source": "{{0}} 个电极",
+    "en": "{{0}} electrodes"
+  },
+  "amplitude_measure": {
+    "source": "幅度保留率（最弱10%）",
+    "en": "Amplitude retention (weakest 10%)"
+  },
+  "p90_measure": {
+    "source": "定位误差第90百分位",
+    "en": "90th-percentile localization error"
+  },
+  "measured_worst": {
+    "source": "最低和最高值来自已完成评价的头模。",
+    "en": "Lowest and highest values use heads with completed scores."
+  },
+  "open_candidate": {
+    "source": "查看候选布局详情",
+    "en": "View candidate layout"
+  },
+  "search_seed": {
+    "source": "搜索种子 {{0}}",
+    "en": "Search seed {{0}}"
+  },
+  "field_objective": {
+    "source": "重建保留率优先",
+    "en": "Prioritize reconstruction retention"
+  },
+  "field_objective_hint": {
+    "source": "按模型场重建保留率搜索布局。",
+    "en": "Search for layouts by model-based field reconstruction retention."
+  },
+  "budget": {
+    "source": "搜索次数",
+    "en": "Search effort"
+  },
+  "standard": {
+    "source": "标准（两个搜索种子）",
+    "en": "Standard (two search seeds)"
+  },
+  "extended": {
+    "source": "扩展（三个搜索种子）",
+    "en": "Extended (three search seeds)"
+  },
+  "count_tradeoff": {
+    "source": "各档电极数量的试算结果",
+    "en": "Results by electrode count"
+  },
+  "field_difference": {
+    "source": "较上一有分数档（百分点）",
+    "en": "Change from previous scored count (percentage points)"
+  },
+  "search_partial": {
+    "source": "搜索未完成",
+    "en": "Search incomplete"
+  },
+  "heads_loading": {
+    "source": "正在读取可用头模…",
+    "en": "Loading available heads…"
+  },
+  "counts_empty_error": {
+    "source": "当前区域、分配方式与电极上限之间没有可复评的电极数量。",
+    "en": "No electrode count can be evaluated with these placement areas, allocation, and electrode limit."
+  },
+  "head_roles_error": {
+    "source": "请使用两个或更多不同的设计头模，并确保独立验证头模未参加设计。",
+    "en": "Choose at least two distinct selection heads and reserve separate heads for held-out validation."
+  },
+  "shared_prior_error": {
+    "source": "多头模推荐使用面积先验。请先在设计设置中切换为面积先验。",
+    "en": "Shared layout recommendation uses the area prior. Choose it in the design settings."
+  },
+  "missing_coordinates_error": {
+    "source": "搜索没有返回可复评的布局坐标。",
+    "en": "The search did not return layout coordinates for evaluation."
+  },
+  "missing_scores_error": {
+    "source": "固定布局评价没有返回完整的分数。",
+    "en": "The fixed layout evaluation returned incomplete scores."
+  },
+  "missing_mapped_spacing_error": {
+    "source": "固定布局评价没有返回映射后的电极间距。",
+    "en": "The fixed layout evaluation did not report electrode spacing after mapping."
+  },
+  "mapped_spacing_error": {
+    "source": "映射后的最小电极间距低于设计要求。",
+    "en": "The mapped spacing between the closest electrodes is below the design minimum."
+  },
+  "minimum_spacing": {
+    "source": "最小电极间距（mm）",
+    "en": "Minimum electrode spacing (mm)"
+  },
+  "mapped_spacing": {
+    "source": "映射后最小间距",
+    "en": "Mapped minimum spacing"
+  },
+  "actual_spacing": {
+    "source": "实际最小间距",
+    "en": "Actual minimum spacing"
+  },
+  "by_settings": {
+    "source": "各档电极数与间距的比较",
+    "en": "Comparison by electrode count and spacing"
+  },
+  "geometry_pass": {
+    "source": "通过几何筛查",
+    "en": "Passed geometry screening"
+  },
+  "setting_ready": {
+    "source": "共用布局达标",
+    "en": "Shared layout meets requirements"
+  },
+  "setting_not_found": {
+    "source": "搜索预算内未找到布局",
+    "en": "No layout found within the search budget"
+  },
+  "setting_geometry": {
+    "source": "部分头模几何条件未通过",
+    "en": "Geometry requirements failed on at least one head"
+  },
+  "setting_below": {
+    "source": "未达到全部头模的性能要求",
+    "en": "Performance requirements failed on at least one head"
+  },
+  "setting_incomplete": {
+    "source": "搜索或评价未完成",
+    "en": "Search or evaluation incomplete"
+  },
+  "joint_search": {
+    "source": "多个头模共同搜索",
+    "en": "Joint search across heads"
+  },
+  "unsupported_count": {
+    "source": "所选电极数量与当前区域数或配额规则不兼容。",
+    "en": "The chosen electrode count is incompatible with the current placement and allocation."
+  },
+  "spacing_invalid": {
+    "source": "请使用 0.01–12 mm 内最多两位小数的间距。额外间距不得低于最小电极间距。",
+    "en": "Enter spacing from 0.01 to 12 mm to two decimal places. Each additional spacing must meet the minimum electrode spacing."
+  },
+  "more_comparisons": {
+    "source": "比较更多电极数量或间距",
+    "en": "Compare more electrode counts or spacings"
+  },
+  "other_counts": {
+    "source": "其他电极数量（可选）",
+    "en": "Additional electrode counts (optional)"
+  },
+  "compare_counts": {
+    "source": "比较 {{0}} 个电极",
+    "en": "Compare {{0}} electrodes"
+  },
+  "other_spacings": {
+    "source": "其他间距（可选）",
+    "en": "Additional spacings (optional)"
+  },
+  "other_spacings_help": {
+    "source": "对每个间距比较相同的电极数量。新增间距至少等于上方设置的最小间距。",
+    "en": "Compare the same electrode counts at each spacing. Each additional spacing must meet the minimum above."
+  },
+  "spacing_to_compare": {
+    "source": "比较间距 {{0}}（mm）",
+    "en": "Comparison spacing {{0}} (mm)"
+  },
+  "remove_spacing": {
+    "source": "移除此间距",
+    "en": "Remove this spacing"
+  },
+  "add_spacing": {
+    "source": "添加比较间距",
+    "en": "Add a spacing to compare"
+  },
+  "compare_spacings": {
+    "source": "将比较以下间距：{{0}} mm。",
+    "en": "Spacings to compare: {{0}} mm."
+  },
+  "start_joint": {
+    "source": "开始搜索共用布局",
+    "en": "Start shared layout search"
+  }
+}

@@ -19,6 +19,7 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.cli import run as cli_run  # noqa: E402
+from eeglayoutlab.cli.english import english  # noqa: E402
 from eeglayoutlab.cli.science import HELP  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.schemas.radius_search import TIME_LIMIT  # noqa: E402
@@ -101,7 +102,8 @@ def test_a_cut_search_is_written_with_a_warning_and_exit_status_0(site, capsys, 
 @pytest.mark.parametrize('value', ['29', '901', '12.5', 'abc', '', ' ', 'true'])
 def test_a_bad_limit_is_refused_before_any_search(site, capsys, value):
     code, err, out = _search(site, capsys, str(site['plain']), '--time-limit', value)
-    assert code == 2 and TIME_LIMIT in err and not site['log'].exists() and not out.exists()
+    # Printed as the app shows it in English (plan 0007, slice 4).
+    assert code == 2 and english(TIME_LIMIT) in err and not site['log'].exists() and not out.exists()
 
 
 def test_the_flag_belongs_to_search_and_is_documented(site, capsys):

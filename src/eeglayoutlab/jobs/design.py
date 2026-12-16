@@ -35,7 +35,7 @@ from typing import Any, Awaitable, Callable, Optional
 import uuid
 
 from ..schemas import jsjson
-from . import launch, nodepath
+from . import extensions, launch, nodepath
 from .design_result import _points, normalize_design_request, same, validate_design_result
 from .identity import UNDEFINED, IdentityError, _js_string, _same, design_context, js_truthy, to_number
 from .integrity import InputIntegrity
@@ -60,6 +60,8 @@ MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 JOB_LIMIT = 20
 RUNNING = ('running', 'cancelling')
 _UNREADABLE = ('EACCES', 'EPERM')
+# A worker that exited with a status other than 0 and no error line (Node's text).
+DIED = '计算未完成，错误记录已保存'
 _log = logging.getLogger(__name__)
 
 
@@ -533,7 +535,7 @@ class DesignJobs:
                 self.python, args, cwd=self.root, env=environment,
                 input=self.worker_input(job), timeout=self.timeout_ms / 1000,
                 max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event, on_stderr=on_stderr, on_error=on_error,
-                on_stop=on_stop, on_close=lambda code, signal: self.close(job, code), spawn=self.spawn)
+                on_stop=on_stop, on_close=lambda code, signal: self.close(job, code, signal), spawn=self.spawn)
         except Exception as error:  # noqa: BLE001 - Node's catch: any spawn failure fails the job
             self.finish(job, 'failed', node_message(error))
             return
@@ -541,18 +543,21 @@ class DesignJobs:
         if job.pending_stop is not None:
             worker.stop(job.pending_stop)
 
-    def close(self, job: DesignJob, code: Optional[int]) -> Awaitable[None]:
+    def close(self, job: DesignJob, code: Optional[int], signal: Optional[str] = None) -> Awaitable[None]:
         """``close(j, code)``: the worker and its process group have exited. The stop reason and the exit status
         decide at once, then ``validate`` of the last result; the returned task computes the context again and
-        finishes the job."""
+        finishes the job. A worker that died with no error line while plugins were selected names them and its
+        ``signal`` or exit status (plan 0007, slice 4)."""
         if job.cancel_reason:
             timed = job.cancel_reason == 'timeout'
             status = 'timeout' if timed else 'failed' if job.cancel_reason == 'input_error' else 'cancelled'
             minutes = jsjson.number_to_string(jsjson.round_half_up(self.timeout_ms / 60000))
             return self.finish(job, status, f'达到{minutes}分钟计算时限，未保存未完成结果' if timed else '计算已停止')
         if code != 0:
-            return self.finish(job, 'failed',
-                               job.worker_error if job.worker_error is not None else '计算未完成，错误记录已保存')
+            death = extensions.worker_death(_get(job.ctx, 'extensions'), code, signal) \
+                if job.worker_error is None else None
+            return self.finish(job, 'failed', job.worker_error if job.worker_error is not None else
+                               f'{DIED}（插件 {"、".join(death[0])}，原因 worker_failed：{death[1]}）' if death else DIED)
         try:
             self.check_result(job.terminal, job.request, job.ctx)
         except Exception as error:  # noqa: BLE001 - Node's catch

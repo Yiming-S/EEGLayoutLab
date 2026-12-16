@@ -14,6 +14,7 @@ import sys
 import pytest
 
 from eeglayoutlab.adapters import resources
+from eeglayoutlab.cli import english
 from eeglayoutlab.jobs import nodepath
 from eeglayoutlab.jobs import runtime as runtime_module
 from eeglayoutlab.jobs.runtime import (
@@ -400,9 +401,10 @@ def test_the_fake_prefix_has_the_layout_without_a_scientific_root(tmp_path):
     # byte, and nothing in it that a wheel leaves out.
     assert not (prefix.site / 'compact_eeg').exists() and (prefix.site / 'eeglayoutlab/jobs/runtime.py').is_file()
     assert prefix.root == prefix.site / 'eeglayoutlab/resources'
+    # With the web app's catalogs, which only the command line reads (plan 0007, slice 4; ``cli.english``).
     held = {path.relative_to(prefix.root).as_posix() for path in prefix.root.rglob('*') if path.is_file()}
-    assert held == set(resources.NAMES)
-    assert all((prefix.root / name).read_bytes() == (CHECKOUT / name).read_bytes() for name in resources.NAMES)
+    assert held == {*resources.NAMES, *english.CATALOGS}
+    assert all((prefix.root / name).read_bytes() == (CHECKOUT / name).read_bytes() for name in held)
     assert (prefix.site / 'eeglayoutlab/workers/closures.json').is_file()
     assert (prefix.site / 'eeglayoutlab/py.typed').is_file()  # the package is typed (plan 0006, slice 1)
     assert not list(prefix.site.rglob('__pycache__')) and not list(prefix.site.rglob('*.pyc'))
