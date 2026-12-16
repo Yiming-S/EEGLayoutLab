@@ -1,0 +1,324 @@
+# 0007 — Version 1.0, in slices
+
+- **Status:** accepted on 2026-12-16 (decisions Q1–Q13, each as recommended); slice 0 done
+- **Date:** 2026-12-15
+- **Design:** [0001](0001-local-first-architecture.md) section 8 (versions: "0.x until the Python service and plugin API are stable", every released version stays readable); [0006](0006-plugin-api.md) section 6 (P10, `API_VERSION` 1.0.0 at 1.0) and its open questions; [phase 4 plan](0001-phase-4-plan.md) slices 15 and 16 (the Python API, "provisional until 1.0"); [0004](0004-interface-structure.md) section 9 (redirects); [phase 3 plan](0001-phase-3-plan.md) U18, U20, U22 and U28, and "Not in phase 3" (Python 3.12 and 3.13)
+
+## Context
+
+0.4.0 holds phase 4: the identity change of [0003](0003-identity-at-1.0.md), the Node host's removal and the Python API `eeglayoutlab.api`. 0.5.0 adds the plugin API, which is provisional (`API_VERSION` 0.1.0). 0001 section 8 keeps the code at 0.x until the Python service and the plugin API are stable, and then calls it 1.0.
+
+So 1.0 brings no new feature. It does four things:
+1. It says what is public.
+2. It changes what should not be frozen as it stands.
+3. It freezes the public surface, so that from 1.0 a minor version only adds and a major version breaks.
+4. It is released once others can install it from public sources.
+
+This plan holds eight slices, of which slice 0 is done. Each leaves `main` passing and usable, and together they land in one release, 1.0.0.
+
+**The tree on 2026-12-15.**
+- The repository is public. GitHub's `main` is `03a3994` (0.5.0, untagged).
+- Two local commits are unpushed: `b6a3e18` (the adversarial round on 0.5.0) and `7f50817` (slice 0).
+- Neither `v0.4.0` (for `907fb55`) nor `v0.5.0` is tagged.
+- The CI data cache is not seeded, so the data and browser tiers skip.
+- Fast checks failed on `03a3994`, on Linux only (slice 0).
+
+## What exists (facts behind the slices)
+
+- **The Python API.** `eeglayoutlab.api.__all__` holds 11 functions and 2 exceptions (`api.py:64–70`), called provisional (`api.py:1–2`, `docs/python-api.md:265–271`). `tests/test_api.py:224–239` records the names, and checks that importing the module loads no numpy and no other part of `eeglayoutlab`.
+
+  Points to settle before the freeze:
+  - `search_layout` returns `layout{xyzMm, regionIndices}` in camelCase; the other results are in snake_case.
+  - The results of `place_on_ernie`, `export_coordinates` and `project_fmri_*` are dicts without a schema name.
+  - The functions raise seven refusal classes, all `ValueError`s:
+    - `MappedLayoutRefusal` and `HeadSearchRefusal` (`workflows/`);
+    - `CapacityRefusal` and `SelectionError` (`jobs/`);
+    - `PluginRunError` and `FormatRunError` (`adapters/extensions/`);
+    - `FormatError` (`jobs/formats.py`).
+
+    The docs name them by those internal modules, with the attributes `reason`, `geometry` and `event` (`docs/python-api.md:64, 203`). Four of them live in closure modules that import numpy.
+  - Progress and some messages are in Chinese (for example `api.py:757`).
+  - There is no `__version__`; the version comes from `eeglayoutlab --version` (`data/store.py:58`). The package's `__init__.py` is in all 16 worker closures, so a version written there would enter every key. `api.py` is in none.
+- **The plugin API.**
+  - `eeglayoutlab.plugins.__all__` has 12 names, with `API_VERSION` `'0.1.0'` (`plugins/__init__.py:92–99`). `plugins.testing.__all__` has 10. The host also uses the private `_accepts` and `_ELECTRODES`.
+  - The range `>=0.1.0,<0.2.0` is declared by the three examples, about 25 test and support files, the options corpus (253 times) and the record fixtures (`tests/service/plugin_records_support.py:49, 62, 75`). The web app holds its own `PLUGIN_API_VERSION = '0.1.0'` (`webapp/lib/plugin-options.ts:28`). When the service reports another version, the pages offer no plugin (`coordinate-plugins.ts:76`, `plugin-conditions.ts:122`).
+  - **Stored records re-check the plugin's range.** A `/3` record stores each plugin's declaration, with its `api` range. Its readers check that declaration again with `options.check_declaration` (`jobs/design_result.py:596–621`), and that check refuses a range that excludes the running `API_VERSION` (`adapters/extensions/options.py:506–517`). At 1.0.0, every record 0.5.0 wrote with a plugin would therefore be refused. The readers are reception, bundles, studies and the design jobs: `jobs/reception_records.py:308`, `jobs/bundle.py:340`, `server/workspace_studies.py:479`, `jobs/design.py:308`. Neither module is in a closure.
+  - `plugins/__init__.py` is in the closures of `design_evaluation` and `coordinate_format`. The native forward field's code is the `design_evaluation` closure (`forward/reception_forward_provider.py:273–278`). So editing the module moves the design, v2 and native keys. The adversarial round's rule expects all three; it measured design (8) and v2 (2), while the suite holds no native identity.
+- **The command line.**
+  - One entry point, `eeglayoutlab`. Its 9 science commands take 69 options, parsed by the Node-style grammar; the option table is at `cli/science.py:52–65`. argparse only feeds `--help` (`:186–300`).
+  - `eeglayoutlab help` prints a text (`:67–183`) other than `--help`'s. It omits `plugins`, `workspace import-legacy`, `data build` and several flags.
+  - Exit codes are 0, 1 and 2, by command. No table in `cli/` holds them, and `docs/command-line.md` makes no stability statement.
+  - `cli/` is in no closure.
+- **Other surfaces users meet.**
+  - Documented environment variables: `EEGLAYOUTLAB_DATA_DIR`, `EEG_COMPUTE_PYTHON` and `EEG_REPOSITORY_ROOT`.
+  - `python -m eeglayoutlab.plugins.testing` and its answer `eeglayoutlab-plugin-kit/1`.
+  - `doctor --json` (`eeglayoutlab-doctor/2`) and `--version`.
+  - `python -m eeglayoutlab.workers.*` (`docs/command-line.md:75–84`).
+  - The data directory's and the workspace's layouts (`docs/architecture.md:63`; 0001 section 7).
+  - The page addresses (0004 section 9).
+- **The HTTP service.** About 86 routes, versioned by `X-EEG-API-Version: 1` (`eeglayoutlab/__init__.py:9`). The OpenAPI file covers 16 operations. Every route needs the launch's session cookie and CSRF token. The page asks for a reload when the version header changes (`webapp/client/task-client.ts:101–103`). `/api/normalize/*` is used by tests only. No document says whether the HTTP API is public.
+- **Formats.**
+  - Over a hundred versioned schema names appear in `src`; slice 1 lists them.
+  - About a dozen families keep a reader of `/1` beside the version written now. 0001 section 8 promises that every released version stays readable (`0001-local-first-architecture.md:142`).
+  - The data-package manifest is `/1`. All 15 packages accept `>=0.2.0,<2.0.0`, so 1.x needs no new package.
+  - The packages' `urls` are empty. `data build --url-base` sets a URL for every indexed package (`data/index.py:194–205`), and `prepare_release.py:196–198` requires all 15.
+- **Leftovers.**
+  - The ten old homes in `core` left in phase 4, slice 7 (F9).
+  - `core/pareto.py` lists 11 names of `core.decision` in its `__all__`. It uses most of them itself, and `tests/cli/test_pareto_layers.py:42–53` checks them. It is in no closure.
+  - There are no deprecation warnings and no TODO comments.
+  - `workspace import-legacy` and the Node-era readers serve 0.3 workspaces and records.
+  - 0004's page redirects "stay for the 0.x series" (`0004-interface-structure.md:172, 209`).
+- **Wording.**
+  - "1.0" in 24 source files means the identity change that shipped as 0.4.0. Six of them are closure modules, so rewording them moves keys:
+    - `adapters/data_files.py`;
+    - `core/simulation/source_reception.py` and `source_reception_v2.py`;
+    - `forward/reception_forward_provider.py`;
+    - `workflows/design_evaluation.py` and `workflows/electrode_editor.py`.
+  - In the documents:
+    - "1.0" in `0001-local-first-architecture.md:85, 87, 146, 194, 197, 259`, `0001-phase-2-plan.md:20` and 0003's nav title. 0003:5 already explains what its "1.0" means.
+    - "Reserved for 1.0" in `0001-own-projection.md:3` and `forward/projection.py:7` (in no closure).
+    - `CONTRIBUTING.md:74` (keys depending on the path) and `:121` (`EEG_NODE_API`, gone).
+    - The base data offered as the v0.2.0 asset `eeglayoutlab-data-v1.tar.gz`: `README.md:85`, `data/README.md:7`, `docs/source-installation.md:65`, `docs/installation.md:17`.
+- **Release.**
+  - `scripts/prepare_release.py` checks seven version fields.
+  - The recipe pins Python `<3.12`; `pyproject.toml` allows `<3.14`. The phase 3 plan keeps `<3.12` for the conda form until the suite passes on 3.12 and 3.13 on both platforms and the Linux lock moves, since widening changes the interpreter digests, and so the keys, of new installations.
+  - CI pins rattler-build 0.35.5, while the local verifications used 0.81.0.
+  - Actions are pinned by tag.
+  - `pyproject.toml` has no `readme`, `authors`, `urls` or `classifiers`, and `CITATION.cff` and `.zenodo.json` carry no DOI.
+- **Platforms.**
+  - Every check of 0.4 and 0.5 ran on macOS arm64. On GitHub, Linux runs Fast checks; green there but for slice 0's two tests.
+  - The same-numbers suite is macOS only. Phase 4 (F6) asked for the full suite on Linux before the release, and 0006 (G6) for a comparison of two trees on one Linux runtime. Neither was run.
+  - Windows is unsupported.
+- **Baselines.** The captures `s14` (on `b6a3e18`), `s13` and `s4b`/`s4a` (standing for slice 0 of 0006) are in the session scratch directory on the maintainer's machine (not in the repository). If it is lost, `s14` is captured again on `b6a3e18`, and `s4b` on `f4d6af0`.
+- **Left open, with an effect users see.** Each item is from an earlier plan:
+  - a dying worker's message does not name its plugin (0006, T56-D);
+  - the kit's two noise calls on `standard64` share the label `scene standard64` (0006);
+  - a request cancelled at shutdown ends in a traceback (0006, T6);
+  - the service and the API compare file names by the host Python's Unicode, so a pair that only a newer Unicode folds together reaches the file system (0006);
+  - a worker refusal without `message` shows `undefined` (0005, slice 15);
+  - `PersonalHeadService.cancel` loses a race about once in 14 runs (phase 4, slice 7);
+  - a rebuild of a published head reuses no stage, since `SAME_STAGE_CODE` lacks their `head_package.py` digest (phase 4, slice 7);
+  - some refusals of the command line print Chinese under an English interface (0005, slice 12).
+
+  The other items left open are internal, QA scripts, or recorded limits.
+
+## Rules for every slice
+
+0006's rules 1 to 8 hold (`0006-plugin-api-plan.md`, "Rules for every slice"), with these changes:
+
+1. **Same numbers.**
+   - The baseline is `s14`.
+   - A slice that edits a closure module, or the code that starts and reads workers (`jobs/launch.py`, `jobs/worker.py`), captures in three forms. If it edits a closure module, it compares with a `--rule` that names exactly its modules.
+   - Agents never delete the baselines.
+2. **Keys.** Between 0.5.0 and 1.0.0 only the keys Q4 names may move. A fix that would need another closure module becomes a stated limit, unless the maintainer amends Q4.
+3. **Pushes.** Pushes are the maintainer's. A push to `main` deploys the website (`pages.yml`), so `main` stays usable after every slice.
+4. **The surface lock.** From slice 1, the public surface is a checked file. A slice changes it only together with the code that changes the surface, and records the change in the CHANGELOG.
+
+## Slices
+
+| # | Slice | Usable afterwards | Size |
+| --- | --- | --- | --- |
+| 0 | The base: the Linux test fix (`7f50817`) | GitHub's Fast checks pass once pushed | S (done) |
+| 1 | The public surface, written and locked | `docs/stability.md` in both languages; `contracts/public-surface.json` and its test | M |
+| 2 | The surface audit | A list of changes, each decided by the maintainer | S |
+| 3 | The surface changes that move no key | The API, the command line and their docs as slice 2 decided | M |
+| 4 | Known defects | The fixes of the list above; the rest as stated limits | M |
+| 5 | Plugin API 1.0.0, the key change | `API_VERSION` 1.0.0 everywhere, 0.5.0's records still read, `--rule one-zero` | M |
+| 6 | Release metadata and wording | `pyproject.toml`, CI's build tool and actions, the documents | S |
+| 7 | 1.0.0 | The version, the CHANGELOG, the checklist, Astra's test, the captures | M |
+
+## The slices
+
+### Slice 0 — the base (done)
+
+- **Builds.** `tests/test_api.py`'s audit skips `os.devnull`. On Linux, `subprocess.DEVNULL` opens it read-write, and GitHub's Fast checks failed on `03a3994` because two tests counted it as a write of the call. A real file written is still recorded.
+- **Checked.** The two tests pass on macOS. The harness ignores `/dev/null` and still records a file written. The gate passed (473 s).
+- **Keys.** None: test only. Committed as `7f50817`.
+
+### Slice 1 — the public surface, written and locked
+
+- **Builds.**
+  - **`docs/stability.md` and `docs/stability.zh-CN.md`,** in the nav and named from both user manuals. They say, as Q1 to Q6 decide:
+    - what is public and what is not;
+    - what a minor version and a major version may change;
+    - deprecation: a name to be removed is deprecated first, with a `DeprecationWarning` and a CHANGELOG entry, in a minor version, and removed only in the next major;
+    - what keys, numbers and messages promise;
+    - which records stay readable;
+    - the platforms;
+    - the known limits from slice 4.
+  - **`contracts/public-surface.json` and `scripts/public_surface.py --write` / `--check`.** Built from the code, without annotations or `dir()` (Python 3.13 adds class attributes), it holds:
+    - `eeglayoutlab.api`: names, parameters with their kinds and defaults, and the exception classes with their bases;
+    - `eeglayoutlab.plugins` and `.testing`: names, the protocols' methods, the value classes' fields, `API_VERSION`, the entry-point groups, the declaration's members and its reason codes;
+    - the `reason` codes of `SelectionError`, `PluginRunError` and `FormatRunError`;
+    - the command line's commands and options, from its option table and parsers;
+    - the public environment variables;
+    - the schema names written and read, from a registry the slice adds beside them. The formats table of `docs/stability.md` is generated from that registry.
+  - **`tests/test_public_surface.py`.**
+    - The file must equal what the code gives; its failure message points to rule 4.
+    - The exit codes are checked by running each command into each documented outcome, since no table holds them.
+    - It runs in the Python 3.11 to 3.13 matrix of Fast checks, on Linux and macOS.
+- **Settles.** The generator lives in `scripts/`, outside every closure. The registry of schema names is not a closure module either; it lists names, and does not import their writers.
+- **Tests.** The lock test. A mutation fails it: a renamed keyword, an added option, a changed exit code or a dropped reason code.
+- **Checked.** The gate; `mkdocs build --strict` for both sites.
+- **Keys.** None. No closure module is touched.
+
+### Slice 2 — the surface audit
+
+- **Builds.** A list of proposed changes, written into this plan under "Surface changes", each with a recommendation. The maintainer decides each before slice 3.
+
+  It comes from three readings of `docs/stability.md`, the public docs and the lock file:
+  - Astra (GPT-6.3-Astra), given public repository content only;
+  - one independent agent;
+  - this plan's own candidates:
+    - **A1.** `search_layout`'s camelCase `layout`: keep it, since it is the record's wire form, shared with the command line and the service, and document it.
+    - **A2.** Shapes without a schema name: document their members. Give them no name, since they are values, not files.
+    - **A3.** The seven refusal classes: give them public names in `eeglayoutlab.api` through a module `__getattr__`, which imports a class only when it is asked for. Importing the module still loads no numpy (`tests/test_api.py:224–239` is adjusted to let the names resolve lazily), and no class moves, so no key moves.
+    - **A4.** A version for callers: `eeglayoutlab.api.__version__`, read from the installed distribution's metadata, or from `pyproject.toml` in a checkout. Never in `eeglayoutlab/__init__.py` (Q4).
+    - **A5.** Help: `help` and `--help` give one text, made from the option table. A test checks that every allowed option appears in it.
+    - **A6.** Messages: their language and wording are not API (Q6). No change.
+- **Checked.** Astra receives only public repository files, after a check that none holds a local path or a name.
+- **Keys.** None.
+
+### Slice 3 — the surface changes that move no key
+
+- **Builds.**
+  - The changes slice 2's decisions accept, in `api.py`, `cli/` and the documentation, none of which a closure holds.
+  - The lock file, written again, and the CHANGELOG.
+- **Tests.** One per change, each seen to fail before it. The lock test passes on the new file only.
+- **Checked.** The gate. For any page change, 0006's rule 7: typecheck, lint, `test:fast`, `test:i18n`, build, and a browser check in Chinese and English.
+- **Keys.** None. A change that would need a closure module is dropped, or kept for 2.0, with the maintainer's word.
+
+### Slice 4 — known defects
+
+- **Builds.** The eight items of "Left open, with an effect users see" that need no closure module, each with a test that fails first, where it can be shown on macOS.
+  - The race in `PersonalHeadService.cancel` gets a test that loops until it shows the race, or the slice states why it cannot.
+  - `SAME_STAGE_CODE` lives in the head builder's closure (`workers/build_head_package.py:95`), so under rule 2 it becomes a stated limit.
+- **Settles.** The items not fixed enter `docs/stability.md`'s known limits, each with its reason.
+- **Checked.**
+  - The gate.
+  - Rule 7 for the page items.
+  - A capture in three forms, compared with `--rule formats` (nothing moves), if the slice edits `jobs/launch.py` or `jobs/worker.py` (rule 1).
+- **Keys.** None.
+
+### Slice 5 — plugin API 1.0.0, the key change
+
+- **Builds.**
+  - **The version.** `API_VERSION` is `'1.0.0'`, and so is the web app's `PLUGIN_API_VERSION`, held equal by `check-plugin-options.mjs`.
+  - **The range `>=1.0.0,<2.0.0` everywhere the plugins declare one:**
+    - the three examples, whose own versions become 1.0.0;
+    - the test plugins and their support files;
+    - the options corpus, written again with its `--write`;
+    - the docs and the docstrings.
+  - **Refusal of an old range.** A plugin whose range excludes 1.0.0 is refused `api_incompatible`, with a message telling its author to declare `>=1.0.0,<2.0.0` (Q7).
+  - **0.5.0's records stay readable (Q13).** A reader of a stored record checks the stored declaration's grammar, form and digests as before, but not its `api` range against the running version. Probes and selections still check the range. The 0.5.0 record fixtures (`contracts/fixtures/plugin-records/`) stay byte for byte; new fixtures are added for 1.0.0.
+  - **The capture rule.** `tests/regression/whole_outputs.py --rule one-zero` lets only `eeglayoutlab.plugins` move, in exactly the identities whose closures hold it.
+- **Tests.**
+  - The refusal of a 0.1 range, and its message.
+  - At 1.0.0, a 0.5.0 record that used a plugin is listed, opened, bundled, delivered and simulated.
+  - The kit's `check_api_range`; the examples in three forms, with their real-data records.
+- **Checked.**
+  - Rule 1 against `s14`, in three forms:
+    - `--rule one-zero`: design and v2 move; editor, head, joint, radius and v1 are equal throughout;
+    - `--rule transition` from `s4b` still holds;
+    - the texts without identities equal `s14`'s.
+  - Rule 7 for the pages, with a browser check that a ready plugin is offered.
+- **Keys.** This is the whole key change from 0.5.0 to 1.0.0 (Q4), and the CHANGELOG states it:
+  - design and v2;
+  - native forward fields, which are solved again where a layout needs a direct solve;
+  - the entries of plugins, whose declared ranges change.
+
+### Slice 6 — release metadata and wording
+
+- **Builds.**
+  - **`pyproject.toml`:** `readme`, `authors`, `[project.urls]`, and classifiers (Development Status 5, licence, Python 3.11 to 3.13, operating systems).
+  - **The conda form keeps Python `<3.12` (Q11).** CI's rattler-build moves to the version verified locally.
+  - **Actions:** third-party actions are pinned by commit. The release checklist gains a step to refresh the pins; there is no dependabot (Q11).
+  - **Wording:**
+    - "1.0" that meant 0.4.0, in the documents and in the 18 non-closure source files. 0003's nav title becomes "Identity change (0.4.0)", and its note at line 5 covers the older comments.
+    - "Reserved for 1.0" in `0001-own-projection.md` and `forward/projection.py`.
+    - `CONTRIBUTING.md:74, 121`.
+    - The v0.2.0 data asset in the four install pages, which now point to the published packages (or to `quickstart`).
+    - The nav's "Legacy Node host (until phase 4)".
+  - **Departures** recorded in the documents they depart from:
+    - 0004's redirects stay through 1.x (Q3), as a dated note in 0004;
+    - the 1.0 needs that Q9 and Q10 do not keep, as a dated note in 0006's "Phasing".
+  - **`core/pareto.py`'s `__all__`** lists its own names only, and its forwarding test goes. `core` is not public, so this needs no decision.
+- **Tests.** The lock test, and the tests of `core/pareto.py`'s users.
+- **Checked.** The gate; `mkdocs build --strict` for both sites; `prepare_release.py --check`; a local rattler-build of both recipes with CI's new version, and `run_test.py` in the built package.
+- **Keys.** None. The six closure modules keep their comments (Q4).
+
+### Slice 7 — 1.0.0
+
+- **Builds.**
+  - **Version:** 1.0.0 in the seven fields, `run_test.py`, `release.yml` (dry-run tag and mike `1.0`), `SECURITY.md` (1.0.x) and `README.md`.
+  - **Documents:** "provisional" leaves `docs/python-api.md`, `docs/plugins.md`, both manuals and `api.py`'s docstring, and `docs/stability.md` says the surface is frozen.
+  - **`CHANGELOG.md` `## 1.0.0`:**
+    - what is public;
+    - what changed in slices 3 to 6;
+    - the key change of slice 5, under "Scientific and identity changes".
+  - **`docs/release-checklist.md` for `v1.0.0`,** with the maintainer's gates (Q9).
+  - **`prepare_release.py`** accepts a package without URLs when the index marks it unpublished, as the IXI heads are until U20 (Q9).
+- **Order:**
+  1. Astra tests the whole frozen surface, as it tested 0.5.0.
+  2. Its defects are fixed, each with a test.
+  3. The captures and rules are run on the final tree.
+  4. The gate, then the commit.
+- **Checked.**
+  - Rule 1 in three forms; `--rule one-zero` against `s14`; `--rule transition` from `s4b`; the examples in three forms.
+  - `mkdocs build --strict`; `prepare_release.py --check` `[READY]`.
+- **Keys.** As slice 5; nothing more.
+
+## Surface changes
+
+Filled in by slice 2, decided by the maintainer before slice 3.
+
+## The maintainer's steps
+
+- **Now, or before slice 1 (recommended, not required).**
+  1. Push `b6a3e18` and `7f50817`.
+  2. Seed the CI data cache (`data.yml`, `seed_cache`), and let every tier run on that push.
+  3. Tag `v0.4.0` on `907fb55`.
+  4. Tag `v0.5.0` on the pushed `7f50817`, so that the adversarial round's fixes, and their key change, are in 0.5.0.
+- **Before the 1.0.0 tag (Q9).**
+  - Every CI tier green on the release commit, none skipped.
+  - The packages built from Ernie published with a DOI: `base`, `scalp-node-table` and `head-ernie_xh`, and the two skull tables once their archives are written (`docs/release-checklist.md`, section 2). Their URLs enter `data/packages.json` and its resource copy (`python -m eeglayoutlab.adapters.resources --write`) in a commit of their own.
+- **Not gates:** conda-forge (U22, which waits on cortech upstream), the IXI heads (U20), Safari, PyPI.
+
+## Decisions
+
+| # | Question | Decision (the recommended default) | Reason |
+| --- | --- | --- | --- |
+| Q1 | What 1.0 freezes | The Python API (`eeglayoutlab.api`). The plugin API (`eeglayoutlab.plugins` and `.testing`, `python -m eeglayoutlab.plugins.testing` and its answer, the entry-point groups, the declaration's grammar and reason codes). The command line (commands, options, exit codes, result files, `doctor --json`, `--version`). The documented environment variables. The formats a user keeps or exchanges (designs, results and records, bundles, priors, data-package manifests). Not public: the data directory's and workspace's layouts (use the commands), `python -m eeglayoutlab.workers.*`, the human lines of `plugins check`, and page addresses. | What users script against or keep. |
+| Q2 | The HTTP API | It stays the web app's own: documented and versioned by `X-EEG-API-Version`, but outside semantic versioning, so a minor version may change it. | Session cookie and CSRF tie it to the page, which reloads on a new version; the schema covers 16 of about 86 operations. Alternative: freeze it too, at the cost of every web change being an API change. |
+| Q3 | What 1.0 removes | Nothing users can see. The readers of every released format, `workspace import-legacy`, `data install MANIFEST`, `--no-compose` and 0004's redirects stay through 1.x. | 0001 section 8 keeps every released version readable; removals buy users nothing. |
+| Q4 | Keys from 0.5.0 to 1.0.0 | Only what the plugin version forces: design, v2 and native forward fields, and plugin entries. No other closure module is edited, and the stale "1.0" in six closure modules' comments stays. | Editor, radius, head, joint, v1 and personal keep their 0.5.0 keys. Native fields are solved again only where a layout needs a direct solve. |
+| Q5 | What keys and numbers promise after 1.0 | They are not API. A minor version may change them, always with a CHANGELOG entry under "Scientific and identity changes". A stored result is never reused across such a change, and released records stay readable. | As 0.4 and 0.5 did it. |
+| Q6 | Messages | The text and language of messages and progress are not API. Types, `reason` codes, exit codes and schema names are. | The product speaks Chinese by default and may change wording. |
+| Q7 | Plugin API 1.0.0 | `API_VERSION` 1.0.0. A plugin whose range excludes it is refused, with a message naming the range to declare. None of 0006's open questions enter 1.0.0; they may come as 1.x minor versions. | A range means what it says; the provisional API promised nothing. |
+| Q8 | When 1.0 is cut | No waiting period after 0.5.0. The slices start once this plan is accepted, and 1.0.0 is tagged when slice 7 is done and Q9's gates pass. | There are no outside plugin authors yet, so waiting brings no feedback. Alternative: a fixed period of 0.5.0 in use. |
+| Q9 | The maintainer's gates for the 1.0.0 tag | `v0.4.0` and `v0.5.0` tagged first. Every CI tier green on the release commit, none skipped. The packages built from Ernie (`base`, `scalp-node-table`, `head-ernie_xh`, and both skull tables once their archives are written) published with a DOI and their URLs in the index; the IXI heads follow in a later version of the same Zenodo record once U20 is settled. Not gates: conda-forge, the IXI heads, Safari, PyPI. | A 1.0 others can install from public sources. What depends on third parties stays out. This departs from U18's single record of all 15 packages, and from 0006's "Phasing", which lists conda-forge among 1.0's needs. |
+| Q10 | Linux at 1.0 | Supported: macOS arm64 and Linux x86_64. Linux is checked by the CI tiers on the release commit: Fast checks, and the data tier's real-data tests within their recorded tolerances. Bit-for-bit same numbers stay a macOS rule. | This reverses F6 (the full suite on Linux before the release) and G6 (two trees compared on one Linux runtime), since no Linux machine is free. Alternative: run G6's comparison as a one-off workflow on a GitHub Ubuntu runner. |
+| Q11 | Python and build tools | Source installs: Python 3.11 to 3.13, as CI tests. The conda form keeps 3.11 (`<3.12`) until the phase 3 precondition holds. rattler-build in CI is set to the version verified locally. Actions are pinned by commit and refreshed at each release, without dependabot. | Widening the conda form changes the keys of new installations. Dependabot would open branches on the repository. |
+| Q12 | Review | 0006's rules: one independent review per slice. Astra reads the surface in slice 2 and tests the whole in slice 7. | The freeze is where an outside reading helps most. |
+| Q13 | 0.5.0's plugin records at 1.0.0 | They stay readable. A reader of a stored record checks the stored declaration but not its `api` range; probes and selections check the range. | 0001 section 8; without it, every record 0.5.0 wrote with a plugin would be refused. |
+
+## Cost
+
+Seven slices remain, each with the gate, one review and a local commit: about 2 to 3 hours each, 1 to 1.5 days in all. Captures in three forms (about 25 minutes each) are needed in slices 5 and 7, and in slice 4 if it edits the worker code. Astra's two readings take about an hour each, with their fixes.
+
+## Not in this plan
+
+- The own projection ([0001](0001-own-projection.md)), which drops cortech. It changes numbers and keys, so it needs a plan of its own after 1.0.
+- 0006's open questions: plugin noise in field scores, studies and the search; metrics elsewhere and in Pareto ranking.
+- The server edition, PyPI and Windows.
+- The maintainer's steps above, among them conda-forge (U22), the IXI licence (U20) and data publication (U18).
+- A bit-for-bit Linux baseline, and the conda form on Python 3.12 and 3.13 (Q10, Q11).
+
+## Risks
+
+- **The audit may ask for many breaking changes.** Each is the maintainer's decision, and slice 3 takes only those accepted.
+- **A frozen name may later be regretted.** Slice 2 is the last cheap moment; after 1.0, a rename waits for 2.0.
+- **The CI tiers have never run in full** (G11). Their first run may show more Linux differences, like slice 0's.
+- **Data publication is outside this plan's control,** and it gates the tag.
+- **The baselines live in a scratch directory.** A wipe costs a capture again (about 25 minutes per tree).
+- **Codex and Gemini edit `main` too.** Each slice diffs against its own base.

@@ -99,6 +99,7 @@ nav:
       - "0005: 8–64-channel layouts, in slices": docs/design/0005-k-channel-workflow-plan.md
       - "0006: Plugin API": docs/design/0006-plugin-api.md
       - "0006: Plugin API, in slices": docs/design/0006-plugin-api-plan.md
+      - "0007: Version 1.0, in slices": docs/design/0007-one-zero-plan.md
   - Changelog: CHANGELOG.md
   - Third-party notices: THIRD_PARTY_NOTICES.md
 
