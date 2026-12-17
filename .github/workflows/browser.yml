@@ -189,6 +189,10 @@ jobs:
       - name: Resolve runner Chrome executable
         id: chrome
         uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1.7.3
+        # The released Chrome users run, not the newest Chromium snapshot (the action's default): on macos-15 the
+        # snapshots of 2026-12-17 failed the head viewer's screenshots at random points (1.0.0 review).
+        with:
+          chrome-version: stable
       - name: Precompute browser fixtures on writable service
         run: |
           if [ "${{ matrix.os }}" = "macos-15" ]; then
