@@ -3,7 +3,9 @@
 Reports whether ``base`` and ``scalp-node-table`` are composed under the scientific root, whether the native
 compute interpreter has ``simnibs`` installed on disk (without importing ``simnibs`` or starting MPI), and which
 optional head or conductivity-scenario tables are present. The package index identifies downloads with URLs
-for all their required packages.
+for all their required packages. ``damaged_packages``, present only when one is, names the installed packages whose
+files differ from their manifests in presence, kind or size (``jobs.missing_data.damaged_packages``): the web app
+shows them as installed but damaged, with the command that removes and installs each again, rather than as missing.
 
 Excluded from OpenAPI (``include_in_schema=False``) so ``contracts/generated/openapi.json`` and existing
 ``/api/<kind>/health`` and ``/api/community/status`` responses stay byte-for-byte unchanged.
@@ -101,7 +103,9 @@ def build_data_status(config: 'ServiceConfig', compute: Optional['ComputeHost'] 
     if rt is None:
         rt = runtime_config(config.root)
     direct_fem = has_direct_fem(config.root, rt.native_python)
-    return {
+    from ...jobs.missing_data import damaged_packages
+    damaged = sorted(damaged_packages(config.root))
+    status = {
         'schema': 'eeglayoutlab-data-status/1',
         'installed_form': installed_form(config.root),
         'cache_only': bool(config.cache_only),
@@ -115,6 +119,9 @@ def build_data_status(config: 'ServiceConfig', compute: Optional['ComputeHost'] 
         'scenarios': list(readiness.scenarios),
         'downloadable_packages': _downloadable_packages(config.root),
     }
+    if damaged:
+        status['damaged_packages'] = damaged
+    return status
 
 
 def add_routes(app: FastAPI, config: 'ServiceConfig', compute: Optional['ComputeHost'] = None) -> None:

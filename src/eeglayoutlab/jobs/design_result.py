@@ -23,11 +23,12 @@ radius and seed check (``K_ROBUSTNESS_PROTOCOL``), and its block (``valid_robust
 single-removal value per point and the two random-dropout levels of ``standard/2``; a 64-point design keeps Node's
 ``standard/1``, checks and messages. The robustness studies take K-point designs too (``jobs.studies``).
 
-Plan 0005 slice 9 (decision K8): a request may name the layout's minimum spacing (``min_spacing_mm``: 6, 8, 10 or 12;
-absent, ``null`` and 4 mean the 4 mm default and are dropped), which Node refuses as an unknown field. ``design_refusal``
-checks its value after the data prior (``SPACING_VALUE``) and, after every check of before, refuses points closer than
-it (``spacing_message``); a result's evaluated coordinates and completed offset trials keep at least that spacing,
-with Node's messages. ``node_refusal`` stays Node's: the field is unknown (``设计评价字段错误``).
+Plan 0005 slice 9 (decision K8): a request may name the layout's minimum spacing (``min_spacing_mm``: 0.01 to 12 mm in
+0.01 mm steps since 0.3.0, 6, 8, 10 or 12 before; absent, ``null`` and 4 mean the 4 mm default and are dropped), which
+Node refuses as an unknown field. ``design_refusal`` checks its value after the data prior (``SPACING_VALUE``) and,
+after every check of before, refuses points closer than it (``spacing_message``); a result's evaluated coordinates and
+completed offset trials keep at least that spacing, with Node's messages. ``node_refusal`` stays Node's: the field is
+unknown (``设计评价字段错误``).
 
 Phase 4, slice 14: a result of 0.4.0 is ``design-evaluation/2`` (its ``provenance.code_sha256`` is the digest of its
 identity's ``code``); one of 0.3 and earlier, ``design-evaluation/1``, is read too (``RESULT_SCHEMAS``, read when a result is

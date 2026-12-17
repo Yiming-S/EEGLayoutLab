@@ -24,16 +24,39 @@
 Exit status (plan 0007, S4): 0 done; 1 when it failed once it began (a download, an archive, a digest, a file that
 cannot be read or written, a path that conflicts, a package that differs from its manifest); 2 when it is refused
 before it begins (``Refusal``: a package that does not exist or is not installed, a package index that cannot be read,
-a package that does not accept this code, a root that cannot be used or written) and for a usage error.
+a package that does not accept this code, a root that cannot be used or written, a package that is not published and
+is asked for without ``--from``, a package that is installed and damaged, a store that another install or removal
+holds: ``store.StoreBusy``) and for a usage error. ``install`` holds the store's lock from its first package to its
+last (and through ``--compose``), so another install or removal is refused only before it has installed anything.
+``install`` and ``remove`` stopped by SIGTERM delete what they had begun to write, as on Ctrl-C, say what was done
+(``Terminated``: the packages this install installed and the one it was installing, which was not; whether the
+package removed is still installed, and the folder a removal left; that placing files with ``--compose`` is
+incomplete, and the ``compose`` command that completes it) and exit 143.
+
+What an install decides before anything is installed: each package asked for (with the packages it needs) exists and
+accepts this code; one that is not installed has a download URL, or ``--from`` names a mirror; one that is installed
+has every file of its manifest, of the manifest's size (``Store.size_problems``; ``verify`` checks the SHA-256 too).
+A damaged one is never called "already installed": the refusal, like ``verify``, gives the command that repairs it
+(``repair_command``: ``eeglayoutlab data remove NAME && eeglayoutlab data install NAME``, with the ``--data-dir``,
+``--root`` and ``--index`` the command was given, and ``--from`` when the package has no URL; for a package that is
+not in the index, removing it and installing it again as it was installed). ``verify`` takes no root: it reads the
+index of the default root, as ``install`` does without ``--root``. ``list`` and ``verify`` also report the
+directories an install or removal left (``Store.leftovers``), with their size: the deletable ones, which the next
+install or removal deletes (or, where the store's lock does not work, which are to be deleted by hand, by path), and
+the ones that may belong to an install or removal that is still running.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import pathlib
+import shlex
+import signal
 import sys
-from typing import Any, Optional
+import threading
+from typing import Any, Iterator, Optional
 import urllib.parse
 
 from . import catalog
@@ -41,7 +64,9 @@ from . import compose as composing
 from . import index as indexing
 from .archive import archive_digest, archive_size, write_archive
 from .manifest import Manifest, PackageError, accepts
-from .store import Store, code_version, data_dir, read_source
+from .store import (
+    ArchiveDamaged, Installed, Store, StoreBusy, code_version, data_dir, host_tag, read_source,
+)
 
 # Zenodo's default limits per record (https://help.zenodo.org/docs/deposit/create-new-upload/,
 # https://about.zenodo.org/policies/): 50 GB and 100 files; larger quotas are granted case by case.
@@ -117,8 +142,110 @@ class Refusal(PackageError):
     ``OSError`` (exit status 1)."""
 
 
+class Terminated(BaseException):
+    """SIGTERM during an install or a removal: raised where the process is, so that what it had begun to write is
+    deleted (``Store.install``'s cleanup), as for Ctrl-C. The command that catches it raises it again with what it had
+    done, which ``run`` prints."""
+
+
+@contextlib.contextmanager
+def _terminate_as_interrupt() -> Iterator[None]:
+    """SIGTERM raises ``Terminated`` while the block runs, when this is the main thread and SIGTERM has its default
+    action (a process that handles it already keeps its handler); the action is restored afterwards."""
+    if (threading.current_thread() is not threading.main_thread()
+            or signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL):
+        yield
+        return
+
+    def terminated(signum: int, frame: Any) -> None:
+        raise Terminated()
+
+    signal.signal(signal.SIGTERM, terminated)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
 def _say(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
+
+
+def index_state(pkg_index: Optional[indexing.DataIndex], name: str) -> str:
+    """What the package index says of package ``name``: ``published`` (it and every package it needs have a download
+    URL), ``unpublished``, ``absent`` (not in the index) or ``unknown`` (no index could be read, ``pkg_index`` is
+    ``None``, or it cannot resolve the package)."""
+    if pkg_index is None:
+        return 'unknown'
+    if name not in pkg_index.by_name:
+        return 'absent'
+    try:
+        return 'published' if all(entry.urls for entry in pkg_index.resolve([name])) else 'unpublished'
+    except PackageError:
+        return 'unknown'
+
+
+def repair_command(name: str, state: str = 'published', *, mirror: Optional[str] = None,
+                   executable: str = 'eeglayoutlab', data_dir: Optional[str] = None, root: Optional[str] = None,
+                   index: Optional[str] = None, target: Optional[str] = None,
+                   placeholder: str = '<URL|DIR>') -> str:
+    """The command that replaces an installed package that is damaged: remove it, then install it again, both with
+    the options that chose the store (``--data-dir``) and, on the install, the root and the index (``--root``,
+    ``--index``) when they were given. ``state`` is ``index_state``'s: an ``unpublished`` package is installed from
+    ``mirror``, else from ``--from`` and ``placeholder``; an ``absent`` one (not in this version's index) is to be
+    installed again as it was installed; with an ``unknown`` index the command adds ``--from`` only as a note.
+    ``target`` is what ``install`` was given instead of the name (a manifest path or URL)."""
+    data = f'{executable} data' + (f' --data-dir {shlex.quote(str(data_dir))}' if data_dir else '')
+    remove = f'{data} remove {name}'
+    if state == 'absent' and target is None:
+        return f"{remove}, then install it again as it was installed (it is not in this version's package index)"
+    install = f'{data} install {shlex.quote(target) if target else name}'
+    install += f' --root {shlex.quote(str(root))}' if root else ''
+    install += f' --index {shlex.quote(str(index))}' if index and target is None else ''
+    if mirror:
+        install += f' --from {shlex.quote(mirror)}'
+    elif state == 'unpublished' and target is None:
+        install += f' --from {placeholder}'
+    command = f'{remove} && {install}'
+    if state == 'unknown' and not mirror and target is None:
+        command += f' (add --from {placeholder} if it is not published)'
+    return command
+
+
+def _default_index() -> Optional[indexing.DataIndex]:
+    """The package index of the default root (``EEG_REPOSITORY_ROOT``, else the checkout, else the installed
+    package's resources), which ``install`` reads without ``--root``; ``None`` when it cannot be read."""
+    try:
+        return indexing.load_index(_resource('data/packages.json', _resolve_root(None)))
+    except (PackageError, ValueError, OSError):
+        return None
+
+
+def _report_leftovers(store: Store) -> None:
+    """Names the staging and removal directories of ``packages`` with their size (``Store.leftovers``): those left by
+    an interrupted install or removal, which the next one deletes where the store's lock works (elsewhere they are
+    named by path, to be deleted by hand), and those that may belong to one that is still running."""
+    leftovers = store.leftovers()
+    deletable = [item for item in leftovers if item.deletable]
+    in_use = [item for item in leftovers if not item.deletable]
+    if deletable:
+        total = _size(sum(item.size for item in deletable))
+        if store.lock_works():
+            print(f'{len(deletable)} folder(s) left by an interrupted install or removal, {total}; the next '
+                  'eeglayoutlab data install or remove deletes them:')
+            for item in deletable:
+                print(f'  {item.path.name}  {_size(item.size)}')
+        else:
+            print(f'{len(deletable)} folder(s) left by an interrupted install or removal, {total}; the lock of this '
+                  'data directory does not work here, so delete them by hand once no eeglayoutlab data install or '
+                  'remove is running:')
+            for item in deletable:
+                print(f'  {item.path}  {_size(item.size)}')
+    if in_use:
+        print(f'{len(in_use)} folder(s) of an install or removal that may still be running, '
+              f'{_size(sum(item.size for item in in_use))}; they are left alone:')
+        for item in in_use:
+            print(f'  {item.path.name}  {_size(item.size)}')
 
 
 def _size(count: int) -> str:
@@ -141,9 +268,10 @@ def run(args: argparse.Namespace) -> int:
         if args.data_command == 'list':
             return _list(store)
         if args.data_command == 'verify':
-            return _verify(store, args.names)
+            return _verify(store, args.names, args)
         if args.data_command == 'install':
-            return _install(store, args)
+            with _terminate_as_interrupt():
+                return _install(store, args)
         if args.data_command == 'compose':
             return _compose(store, args)
         if args.data_command == 'remove':
@@ -151,7 +279,11 @@ def run(args: argparse.Namespace) -> int:
             if current is None:
                 raise Refusal(f'{args.name} is not installed')
             shared = composing.shared_files(current)
-            removed = store.remove(args.name)
+            try:
+                with _terminate_as_interrupt():
+                    removed = store.remove(args.name)
+            except Terminated:
+                raise Terminated(_stopped_removal(store, current)) from None
             print(f'Removed {removed.manifest.stem}.')
             if shared:
                 print(f'{shared} of its files are still hard-linked elsewhere, for example in a composed root; '
@@ -159,7 +291,10 @@ def run(args: argparse.Namespace) -> int:
             return 0
         if args.data_command == 'build':
             return _build(args)
-    except Refusal as error:
+    except Terminated as stopped:
+        _say(f'eeglayoutlab data: terminated: {str(stopped) or "nothing was installed or removed"}')
+        return 143
+    except (Refusal, StoreBusy) as error:
         _say(f'eeglayoutlab data: {error}')
         return 2
     except PackageError as error:
@@ -177,6 +312,7 @@ def _list(store: Store) -> int:
     print(f'Data directory: {store.root}')
     if not installed:
         print('No packages are installed.')
+        _report_leftovers(store)
         return 0
     names = {item.manifest.name for item in installed}
     for item in installed:
@@ -185,24 +321,113 @@ def _list(store: Store) -> int:
         need = f'  needs {", ".join(missing)}' if missing else ''
         print(f'{manifest.name}  {manifest.version}  {manifest.kind}  {_size(manifest.total_size)}  '
               f'{len(manifest.files)} files{need}')
+    _report_leftovers(store)
     return 0
 
 
-def _verify(store: Store, names: list[str]) -> int:
+def _stopped_removal(store: Store, current: Installed) -> str:
+    """What a removal stopped by SIGTERM did: the package is still installed (it had not been moved away), or it is
+    not, and the folder its files were moved to is left, to be deleted by the next install or removal (by hand where
+    the store's lock does not work)."""
+    stem = current.manifest.stem
+    if store.find(current.manifest.name) is not None:
+        return f'{stem} is still installed; nothing was removed'
+    prefix = f'.removing-{stem}-{host_tag()}-{os.getpid()}-'
+    left = [item.path for item in store.leftovers() if item.path.name.startswith(prefix)]
+    if not left:
+        return f'{stem} was removed'
+    advice = ('the next eeglayoutlab data install or remove deletes it' if store.lock_works()
+              else 'delete it by hand once no eeglayoutlab data install or remove is running')
+    return f'{stem} is no longer installed; the folder its files were moved to, {left[0]}, is left, and {advice}'
+
+
+def _verify(store: Store, names: list[str], args: argparse.Namespace) -> int:
     results = store.verify(names or None, on_file=None)
     if not results:
         print(f'No packages are installed in {store.root}.')
+        _report_leftovers(store)
         return 0
     failed = 0
+    stems = {item.manifest.stem: item.manifest.name for item in store.installed()}
+    pkg_index: Any = ()  # read once, when a repair is to be said
     for label, problems in results.items():
         if problems:
             failed += 1
             print(f'{label}: {len(problems)} problem(s)')
             for problem in problems:
                 print(f'  {problem}')
+            # A package whose files differ from its readable manifest is repaired by installing it again, as the
+            # index of the default root (``install`` without ``--root``) says it is installed.
+            if label in stems:
+                if pkg_index == ():
+                    pkg_index = _default_index()
+                name = stems[label]
+                print(f'  repair: {repair_command(name, index_state(pkg_index, name), data_dir=args.data_dir)}')
         else:
             print(f'{label}: intact')
+    _report_leftovers(store)
     return 1 if failed else 0
+
+
+def _damaged(store: Store, current: Installed, command: str) -> Optional[str]:
+    """Why ``current`` cannot be called installed, with ``command``, which repairs it (``repair_command``), or
+    ``None`` when every file of its manifest is there with its size."""
+    problems = store.size_problems(current)
+    if not problems:
+        return None
+    shown = '; '.join(problems[:3]) + (f'; {len(problems) - 3} more' if len(problems) > 3 else '')
+    return (f'{current.manifest.stem} is installed but damaged ({shown}); nothing was installed. Repair it with: '
+            f'{command}')
+
+
+def _data_command(args: argparse.Namespace) -> str:
+    """``eeglayoutlab data`` with the ``--data-dir`` the command was given."""
+    return 'eeglayoutlab data' + (f' --data-dir {shlex.quote(args.data_dir)}' if args.data_dir else '')
+
+
+def _archive_advice(error: ArchiveDamaged, args: argparse.Namespace, installed: list[str]) -> ArchiveDamaged:
+    """``error`` advising the install by name from another mirror with the options this command was given, and
+    naming the packages it ``installed`` before."""
+    command = f'{_data_command(args)} install {error.name}'
+    command += f' --root {shlex.quote(args.root)}' if getattr(args, 'root', None) else ''
+    command += f' --index {shlex.quote(args.index)}' if getattr(args, 'index', None) else ''
+    return ArchiveDamaged(error.name, error.stem, error.location, error.detail, f'{command} --from <URL|DIR>',
+                          tuple(installed))
+
+
+class _Done:
+    """What an install command has done, for the message of a SIGTERM (``Terminated``): the packages it installed,
+    the one it was installing, the ones after it, and whether it was placing files in a root (``--compose``)."""
+
+    def __init__(self, store: Store, args: argparse.Namespace, root: Optional[pathlib.Path], stems: list[str]):
+        self.store, self.args, self.root, self.stems = store, args, root, stems
+        self.installed: list[str] = []
+        self.skipped: list[str] = []
+        self.current: Optional[Manifest] = None
+        self.composing: Optional[list[str]] = None
+
+    def stopped(self) -> str:
+        done, current = list(self.installed), self.current
+        if current is not None:
+            now = self.store.find(current.name)  # renamed into place just before the signal: it is installed
+            if (now is not None and now.manifest.version == current.version
+                    and now.manifest.content_sha256 == current.content_sha256):
+                done.append(current.stem)
+                current = None
+        parts = []
+        if self.composing is not None:
+            command = (f'{_data_command(self.args)} compose {" ".join(self.composing)} '
+                       f'--root {shlex.quote(str(self.root))}')
+            parts.append(f'placing the files of the installed packages in {self.root} is incomplete; {command}'
+                         f'{" --copy" if self.args.copy else ""} completes it')
+        elif current is not None:
+            parts.append(f'{current.stem} was not installed (its partial files were deleted)')
+        parts.append(f'this command installed {", ".join(done)}' if done else 'this command installed no package')
+        later = [stem for stem in self.stems if stem not in done and stem not in self.skipped
+                 and (current is None or stem != current.stem)]
+        if later and self.composing is None:
+            parts.append(f'not installed either: {", ".join(later)}')
+        return '; '.join(parts)
 
 
 class _Meter:
@@ -276,25 +501,45 @@ def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Nam
         indexing.verify_base_against_bundle(manifest, _resource('data/manifest.json', root))
     from_root = pathlib.Path(args.from_root).resolve() if args.from_root else None
     current = store.find(manifest.name)
+    if (current is not None and current.manifest.version == manifest.version
+            and current.manifest.content_sha256 == manifest.content_sha256):
+        damaged = _damaged(store, current, repair_command(manifest.name, data_dir=args.data_dir, root=args.root,
+                                                          target=manifest_arg))
+        if damaged is not None:
+            raise Refusal(damaged)
     if current is None:
         if from_root is None and manifest.archive is None:
             raise PackageError(f'{manifest.stem} is published without an archive; install it with --from-root')
         print(f'Installing {manifest.stem} ({_size(manifest.total_size)}, {len(manifest.files)} files) '
               f'into {store.root}', flush=True)
-    installed, written = store.install(source, from_root, check_code=not args.any_code_version,
-                                       progress=_Meter(manifest.total_size))
-    if not written:
-        print(f'{manifest.stem} is already installed; run eeglayoutlab data verify {manifest.name} to check it.')
-    else:
-        present = {item.manifest.name for item in store.installed()}
-        missing = [name for name in manifest.requires if name not in present]
-        print(f'Installed {manifest.stem} in {installed.path}.')
-        if missing:
-            print(f'It is used together with {", ".join(missing)}, which is not installed.')
+    done = _Done(store, args, root, [manifest.stem])
+    with store.lock():  # for the whole command, through --compose
+        try:
+            done.current = manifest
+            try:
+                installed, written = store.install(source, from_root, check_code=not args.any_code_version,
+                                                   progress=_Meter(manifest.total_size))
+            except ArchiveDamaged as error:
+                raise _archive_advice(error, args, done.installed) from error
+            done.current = None
+            if not written:
+                done.skipped.append(manifest.stem)
+                print(f'{manifest.stem} is already installed; run eeglayoutlab data verify {manifest.name} '
+                      'to check it.')
+            else:
+                done.installed.append(manifest.stem)
+                present = {item.manifest.name for item in store.installed()}
+                missing = [name for name in manifest.requires if name not in present]
+                print(f'Installed {manifest.stem} in {installed.path}.')
+                if missing:
+                    print(f'It is used together with {", ".join(missing)}, which is not installed.')
 
-    if auto_compose and root is not None:
-        return _compose_into(store, root, [manifest.name], copy=args.copy, dry_run=False)
-    return 0
+            if auto_compose and root is not None:
+                done.composing = [manifest.name]
+                return _compose_into(store, root, [manifest.name], copy=args.copy, dry_run=False)
+            return 0
+        except Terminated:
+            raise Terminated(done.stopped()) from None
 
 
 def _install(store: Store, args: argparse.Namespace) -> int:
@@ -337,6 +582,26 @@ def _install(store: Store, args: argparse.Namespace) -> int:
             for entry in resolved:
                 if not accepts(entry.accepts_code, ver):
                     raise PackageError(f'{entry.stem} needs code {entry.accepts_code}; this is {ver}')
+        unpublished, damaged = [], []
+        for entry in resolved:
+            current = store.find(entry.name)
+            if current is None:
+                if not entry.urls and not args.mirror:
+                    unpublished.append(entry.stem)
+            elif current.manifest.version == entry.version and current.manifest.content_sha256 == entry.content_sha256:
+                problem = _damaged(store, current, repair_command(
+                    entry.name, index_state(pkg_index, entry.name), mirror=args.mirror, data_dir=args.data_dir,
+                    root=args.root, index=args.index))
+                if problem is not None:
+                    damaged.append(problem)
+        if damaged:
+            raise PackageError('\n'.join(damaged))
+        if unpublished:
+            listed = ', '.join(unpublished)
+            raise PackageError(
+                f'{listed} {"is" if len(unpublished) == 1 else "are"} not published yet: data/packages.json has no '
+                f'download URL for {"it" if len(unpublished) == 1 else "them"}. Nothing was installed; pass --from '
+                '<URL|DIR> to install from a mirror or a local package directory.')
     except PackageError as error:
         raise Refusal(str(error)) from None
 
@@ -346,46 +611,64 @@ def _install(store: Store, args: argparse.Namespace) -> int:
         names_summary = ', '.join(entry.stem for entry in resolved)
         print(f'Packages ({len(resolved)}): {names_summary} ({_size(total_needed)} to download/extract)', flush=True)
 
-    for entry in resolved:
-        current = store.find(entry.name)
-        if current is not None and current.manifest.version == entry.version and current.manifest.content_sha256 == entry.content_sha256:
-            if entry.name == 'base':
-                indexing.verify_base_against_bundle(current.manifest, _resource('data/manifest.json', root))
-            print(f'{entry.stem} is already installed; run eeglayoutlab data verify {entry.name} to check it.',
-                  flush=True)
-            continue
-        if current is not None:
-            raise PackageError(f'{current.manifest.stem} is installed; remove it before installing {entry.stem}')
+    # The store is locked from the first package to the last, and through --compose (``Store.lock`` is reentrant):
+    # another install or removal is refused before this one installed anything, and none runs between two packages.
+    done = _Done(store, args, root, [entry.stem for entry in resolved])
+    with store.lock():
+        try:
+            for entry in resolved:
+                current = store.find(entry.name)
+                if (current is not None and current.manifest.version == entry.version
+                        and current.manifest.content_sha256 == entry.content_sha256):
+                    if entry.name == 'base':
+                        indexing.verify_base_against_bundle(current.manifest, _resource('data/manifest.json', root))
+                    done.skipped.append(entry.stem)
+                    print(f'{entry.stem} is already installed; run eeglayoutlab data verify {entry.name} to check it.',
+                          flush=True)
+                    continue
+                if current is not None:
+                    raise PackageError(f'{current.manifest.stem} is installed; remove it before installing '
+                                       f'{entry.stem}')
 
-        locations = pkg_index.manifest_locations(entry, args.mirror)
-        last_error: Optional[PackageError] = None
-        source = None
-        for loc in locations:
-            try:
-                candidate_source = read_source(loc)
-                indexing.verify_manifest_against_index(candidate_source.manifest, candidate_source.raw_bytes, entry)
-                source = candidate_source
-                break
-            except PackageError as err:
-                last_error = err
-        if source is None:
-            assert last_error is not None
-            raise last_error
+                locations = pkg_index.manifest_locations(entry, args.mirror)
+                last_error: Optional[PackageError] = None
+                source = None
+                for loc in locations:
+                    try:
+                        candidate_source = read_source(loc)
+                        indexing.verify_manifest_against_index(candidate_source.manifest, candidate_source.raw_bytes,
+                                                               entry)
+                        source = candidate_source
+                        break
+                    except PackageError as err:
+                        last_error = err
+                if source is None:
+                    assert last_error is not None
+                    raise last_error
 
-        manifest = source.manifest
-        if manifest.name == 'base':
-            indexing.verify_base_against_bundle(manifest, _resource('data/manifest.json', root))
-        if from_root is None and manifest.archive is None:
-            raise PackageError(f'{manifest.stem} is published without an archive; install it with --from-root')
-        print(f'Installing {manifest.stem} ({_size(manifest.total_size)}, {len(manifest.files)} files) '
-              f'into {store.root}', flush=True)
-        installed, _ = store.install(source, from_root, check_code=not args.any_code_version,
-                                     progress=_Meter(manifest.total_size))
-        print(f'Installed {manifest.stem} in {installed.path}.', flush=True)
+                manifest = source.manifest
+                if manifest.name == 'base':
+                    indexing.verify_base_against_bundle(manifest, _resource('data/manifest.json', root))
+                if from_root is None and manifest.archive is None:
+                    raise PackageError(f'{manifest.stem} is published without an archive; install it with --from-root')
+                print(f'Installing {manifest.stem} ({_size(manifest.total_size)}, {len(manifest.files)} files) '
+                      f'into {store.root}', flush=True)
+                done.current = manifest
+                try:
+                    installed, written = store.install(source, from_root, check_code=not args.any_code_version,
+                                                       progress=_Meter(manifest.total_size))
+                except ArchiveDamaged as error:
+                    raise _archive_advice(error, args, done.installed) from error
+                done.current = None
+                (done.installed if written else done.skipped).append(manifest.stem)
+                print(f'Installed {manifest.stem} in {installed.path}.', flush=True)
 
-    if auto_compose:
-        return _compose_into(store, root, [entry.name for entry in resolved], copy=args.copy, dry_run=False)
-    return 0
+            if auto_compose:
+                done.composing = [entry.name for entry in resolved]
+                return _compose_into(store, root, [entry.name for entry in resolved], copy=args.copy, dry_run=False)
+            return 0
+        except Terminated:
+            raise Terminated(done.stopped()) from None
 
 
 def _compose_into(store: Store, root: pathlib.Path, names: Optional[list[str]], *,

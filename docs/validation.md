@@ -53,7 +53,7 @@ Three items from the [early validation plan](historical-studies.md#early-validat
 
 The tables below show one compact layout (`AL + AR`, radius ≤ 35 mm). Because `ernie_xh` uses cross-head source sampling, its scores (`0.708 / 0.202 / 0.458–0.496`) differ from production Ernie (`0.704 / 0.198 / 0.325`); always use `ernie_xh` as the cross-head baseline.
 
-Across the 11 published heads (`ernie_xh` + 10 IXI heads; [data and reproducibility](data-and-reproducibility.md#optional-scenario-tables-and-head-packages)), Type-7 quantiles:
+Across the 11 heads of the cross-head study (`ernie_xh` + 10 IXI heads; [data and reproducibility](data-and-reproducibility.md#optional-scenario-tables-and-head-packages)), Type-7 quantiles:
 
 | Metric | Median | P10 | P90 | `ernie_xh` |
 | --- | --- | --- | --- | --- |

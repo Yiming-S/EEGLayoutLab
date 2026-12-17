@@ -18,7 +18,7 @@ Setup downloads and verifies the [public v0.2.0 base bundle](https://github.com/
 
 ## Run all four examples with the matching model packages
 
-The full mirror is ~15.1 GB (`base`, `scalp-node-table`, `head-ernie_xh`, and 10 IXI heads; keep manifests and `.tar` archives in one directory). Verify and run:
+The full mirror is ~15.1 GB (`base`, `scalp-node-table`, `head-ernie_xh`, and 10 IXI heads; keep manifests and `.tar` archives in one directory). The ten IXI heads are not published yet, so the maintainers supply this mirror. Verify and run:
 
 ```sh
 eeglayoutlab_packages=/absolute/path/to/model-mirror

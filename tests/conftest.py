@@ -133,7 +133,9 @@ NODE_COMPARISONS = {
 # Python-only tests of a module listed with ``None``: they pin batch 3's own rules.
 PYTHON_RULES = {
     "service/test_key_parity.py": ("test_code_identity_covers_the_radius_worker_modules_only",
-                                   "test_python_identities_depart_from_node_in_the_batch_3_rules"),
+                                   "test_python_identities_depart_from_node_in_the_batch_3_rules",
+                                   # Its records of 0.x and of 1.0 are read as 1.0 reads them.
+                                   "test_real_root_reception_caches_rederive_their_keys"),
 }
 
 

@@ -45,7 +45,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-重跑 `scripts/setup_local.py` 会跳过已完成的步骤，加 `--plan` 可先预览计划。[Linux 安装](#linux-x86_64)和[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)还需要维护者提供的模型镜像。
+重跑 `scripts/setup_local.py` 会跳过已完成的步骤，加 `--plan` 可先预览计划。[Linux 安装](#linux-x86_64)需要的头皮节点表（`scalp-node-table`）和 Ernie 头模（`head-ernie_xh`）已发布在 GitHub 发布页 [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0)，可按名称安装；[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)还需要 10 套 IXI 头模，它们尚未公开发布，需要维护者提供的模型镜像。
 
 ## 分步手动安装（参考）
 
@@ -133,15 +133,15 @@ cd EEGLayoutLab
 
 Linux 使用不含 SimNIBS 的精简环境：Python 3.11.14，与 Mac 相同的 `numpy`/`scipy`，外加 `cortech`、`numba`、`llvmlite` 和 `nibabel`。全部依赖按 SHA-256 锁定在 [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json)、[`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) 和 [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt) 中，无需编译。
 
-`base` 包支持区域半径搜索（`search`）和一代信号仿真；评价外部坐标（`evaluate`）需要 `scalp-node-table`（约 1.40 GB）；跨头模研究需要各 `head-<id>` 包。请从维护者提供的模型镜像安装，或从已构建的 Mac 复制。
+`base` 包支持区域半径搜索（`search`）和一代信号仿真；评价外部坐标（`evaluate`）需要 `scalp-node-table`（约 1.40 GB）；跨头模研究需要各 `head-<id>` 包。`scalp-node-table` 和 `head-ernie_xh` 可从 GitHub 发布页 `data-1.0.0` 按名称安装；颅骨电导率节点表和 IXI 头模尚未公开发布，需从维护者提供的模型镜像安装（`--from`）。也可以从已构建的 Mac 复制。
 
 前置要求：x86_64 Linux（`glibc >= 2.28`：Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9）、Node.js `>= 22.18.0`（仅构建 `webapp/` 与对拍测试需要，`eeglayoutlab` CLI 为纯 Python）、Python `>= 3.9`，以及 Miniforge 或 micromamba。
 
-准备好包含 `base` 和 `scalp-node-table` 的模型镜像后，在仓库根目录运行：
+在仓库根目录运行（`--install-table` 从 GitHub 发布页 `data-1.0.0` 下载 `scalp-node-table`；改从离线镜像安装时加 `--from /path/to/model-mirror`）：
 
 ```sh
-python3 scripts/setup_local.py --install-table --from /path/to/model-mirror --smoke
-.venv/bin/eeglayoutlab quickstart --from /path/to/model-mirror
+python3 scripts/setup_local.py --install-table --smoke
+.venv/bin/eeglayoutlab quickstart
 ```
 
 初始化会先装好节点表，再运行坐标评价自检。完整复现见[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)。
@@ -153,7 +153,7 @@ python3 scripts/bootstrap_runtime.py
 python3 scripts/bootstrap_runtime.py --execute
 ```
 
-完成后可用 `PYTHONPATH=src .runtime/compute-linux-64/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify` 校验节点表。当 `.runtime/simnibs-4.6.0/` 不存在时，服务和命令行会自动选用 `.runtime/compute-linux-64/`。
+完成后可用 `PYTHONPATH=src .runtime/compute-linux-64/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify` 校验节点表。该检查从源码仓读取节点表，因此节点表需已安装并放进源码仓（`setup_local.py --install-table` 两步都会做；只运行了 `data install` 时，再运行 `.venv/bin/eeglayoutlab data compose`）。当 `.runtime/simnibs-4.6.0/` 不存在时，服务和命令行会自动选用 `.runtime/compute-linux-64/`。
 
 **CI 每周检查：** Install routes 工作流（[`install.yml`](../.github/workflows/install.yml)）每周在全新的 Ubuntu 22.04、24.04、Debian 12、Rocky Linux 8、9 容器里以 root 从零安装：发行版自带的 `python3`（Rocky Linux 8 的 `python3` 是 3.6，改用 `python39`）、最新 Miniforge、Node.js 24.22.3、克隆当前提交，再用公开的 base 数据运行 `setup_local.py --smoke`；然后按 [Intel Mac](#intel-mac) 一节的转发启动服务，从容器外打开界面。Rocky Linux 8 是 RHEL 8 的重建版，glibc 为 2.28。
 
@@ -169,7 +169,7 @@ Intel 芯片的 Mac（`osx-64`）没有原生版本：运行环境锁文件、Co
 docker run -it --name eeglayoutlab -p 127.0.0.1:8765:8765 ubuntu:24.04 bash
 ```
 
-在容器里安装基础工具、Miniforge 和 Node.js，然后运行 Linux 安装脚本。脚本会下载公开的基础包；有镜像时按 [Linux 安装步骤](#linux-x86_64) 加上 `--install-table --from /mirror`。
+在容器里安装基础工具、Miniforge 和 Node.js，然后运行 Linux 安装脚本。脚本会下载公开的基础包；需要头皮节点表时按 [Linux 安装步骤](#linux-x86_64) 加上 `--install-table`（挂载了镜像时再加 `--from /mirror`）。
 
 ```sh
 apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 xz-utils socat

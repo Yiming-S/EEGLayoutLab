@@ -14,7 +14,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-This sets up the base data, runs a quick check, and opens the app in your browser. The public `v0.2.0` base archive covers regional layout search on macOS. Optional coordinate-table and head packages require a maintainer-supplied model mirror. For Linux x86_64, see the [Linux instructions](source-installation.md#linux-x86_64); for all four examples and eleven heads, see [complete SoftwareX replay](reproduce-softwarex.md).
+This sets up the base data, runs a quick check, and opens the app in your browser. The public `v0.2.0` base archive covers regional layout search on macOS. The coordinate table and the Ernie head are published as well and install by name (`.venv/bin/eeglayoutlab data install scalp-node-table`); the two skull-conductivity tables and the ten IXI heads are not published yet and need a maintainer-supplied model mirror (`--from`). For Linux x86_64, see the [Linux instructions](source-installation.md#linux-x86_64); for all four examples and eleven heads, see [complete SoftwareX replay](reproduce-softwarex.md).
 
 ## 1. Choose your installation route
 
@@ -39,20 +39,20 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 
 ## 3. Install from a local Conda channel
 
-`eeglayoutlab` and `cortech` are not on public conda-forge yet. With a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md) and a model mirror:
+`eeglayoutlab` and `cortech` are not on public conda-forge yet. With a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md):
 
 ```sh
 conda create -y -n eeglayoutlab --override-channels -c /path/to/local-channel -c conda-forge eeglayoutlab
 conda activate eeglayoutlab
-eeglayoutlab quickstart --from /path/to/model-mirror
+eeglayoutlab quickstart
 ```
 
 ### What happens on first launch vs. daily launches
 
-1. **First run (`eeglayoutlab quickstart --from /path/to/model-mirror`):**
+1. **First run (`eeglayoutlab quickstart`):**
    - Checks that the data directory is writable and sees which model packages are already installed.
-   - Installs the default `1.80 GB` of model files if missing, reusing verified packages already in your data store (they are read there; nothing is copied into the environment).
-   - Creates your workspace at `~/eeglayoutlab-workspace` (`0700` permissions), starts `eeglayoutlab serve` on a free `127.0.0.1` port, and opens your browser with a one-time session token.
+   - Installs the default `1.80 GB` of model files if missing, downloaded from the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) with every SHA-256 checked (`--from /path/to/model-mirror` installs them from an offline mirror instead), reusing verified packages already in your data store (they are read there; nothing is copied into the environment).
+   - Creates your workspace at `~/eeglayoutlab-workspace` (its `.eeglayoutlab/` state folder, which holds the session token, gets `0700` permissions), starts `eeglayoutlab serve` on a free `127.0.0.1` port, and opens your browser with a one-time session token.
 2. **Daily runs:**
    - Run `conda activate eeglayoutlab` then `eeglayoutlab quickstart`. Existing model files are reused automatically.
    - Leave the terminal open while working and press **Control + C** to stop.
@@ -65,13 +65,16 @@ Once connected, **Tasks / Queue** shows the number of waiting tasks (`0` when id
 
 ```sh
 # Minimal 0.41 GB download (regional radius search & v1 signal simulation; skips 1.40 GB coordinate table)
-eeglayoutlab quickstart --base-only --from /path/to/model-mirror
+eeglayoutlab quickstart --base-only
 
 # Open a specific workspace folder instead of ~/eeglayoutlab-workspace
-eeglayoutlab quickstart ~/projects/ear-eeg-paper --from /path/to/model-mirror
+eeglayoutlab quickstart ~/projects/ear-eeg-paper
 
 # Run a calculation smoke test before opening the browser
-eeglayoutlab quickstart --verify --from /path/to/model-mirror
+eeglayoutlab quickstart --verify
+
+# Install the model data from an offline mirror (a directory or URL) instead of the GitHub Release
+eeglayoutlab quickstart --from /path/to/model-mirror
 
 # Headless / remote SSH server: print the 127.0.0.1:<port>/open?token=... URL without opening a browser
 eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser
@@ -98,26 +101,27 @@ With `scalp-node-table` installed (or the Mac source runtime with SimNIBS), `doc
 
 ### In-browser missing-data guidance & hot reload
 
-If a workflow needs a package you have not installed yet, the app shows the exact install command. Install `base` first for regional search, and `scalp-node-table` for coordinate evaluation without SimNIBS. Replace `/path/to/model-mirror` with your mirror folder (and use `.venv/bin/eeglayoutlab` in a source checkout), then click **Check data again** in the app.
+If a workflow needs a package you have not installed yet, the app shows the exact install command (with `.venv/bin/eeglayoutlab` in a source checkout). Install `base` first for regional search, and `scalp-node-table` for coordinate evaluation without SimNIBS. For a package that is not published (a skull-conductivity table or an IXI head) the command ends in `--from "/path/to/model-mirror"`: replace that with your mirror folder. Then click **Check data again** in the app. A package that is installed but damaged (a file missing or of the wrong size) is shown as such, with the command that removes it and installs it again (`eeglayoutlab data remove NAME && eeglayoutlab data install NAME`).
 
 ### Model data package catalog (`eeglayoutlab data`)
 
-All 15 packages have pinned SHA-256 digests in [`data/packages.json`](../data/packages.json) (see [data packages](data-packages.md)). Point `--from` at a directory holding the package manifests and archives:
+All 15 packages have pinned SHA-256 digests in [`data/packages.json`](../data/packages.json) (see [data packages](data-packages.md)). `base`, `scalp-node-table` and `head-ernie_xh` are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0): `eeglayoutlab data install` downloads them by name and checks every SHA-256. The two skull-conductivity tables and the ten IXI heads are not published yet: install them with `--from`, pointed at a maintainer-supplied mirror (a directory or URL holding the package manifests and archives). `--from` also installs any package from such an offline mirror.
 
 | Package name | Download size | Required for | Install command |
 | --- | --- | --- | --- |
-| `base` | `0.41 GB` (21 files) | Regional radius search (`search`), bank-vertex electrode editing, v1 signal simulation, viewing saved records | `eeglayoutlab data install base --from /path/to/model-mirror` |
-| `scalp-node-table` | `1.40 GB` | Evaluating imported coordinates (`evaluate`), off-bank electrode edits, and `noise_seeds` / `grid_displacements` studies without SimNIBS | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
-| `scalp-node-table-skull_x0.5` | `1.40 GB` | Halved skull conductivity (`--conductivity skull_x0.5`) | `eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror` |
-| `scalp-node-table-skull_x2` | `1.40 GB` | Doubled skull conductivity (`--conductivity skull_x2`) | `eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror` |
-| `head-ernie_xh` + 10 `head-ixi*` | `13.34 GB` total (~1.1–1.3 GB each) | Cross-subject anatomical studies (`heads` protocol & Example 3) | `eeglayoutlab data install --examples --from /path/to/model-mirror` |
+| `base` | `0.41 GB` (21 files) | Regional radius search (`search`), bank-vertex electrode editing, v1 signal simulation, viewing saved records | `eeglayoutlab data install base` |
+| `scalp-node-table` | `1.40 GB` | Evaluating imported coordinates (`evaluate`), off-bank electrode edits, and `noise_seeds` / `grid_displacements` studies without SimNIBS | `eeglayoutlab data install scalp-node-table` |
+| `scalp-node-table-skull_x0.5` | `1.40 GB` | Halved skull conductivity (`--conductivity skull_x0.5`); not published | `eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror` |
+| `scalp-node-table-skull_x2` | `1.40 GB` | Doubled skull conductivity (`--conductivity skull_x2`); not published | `eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror` |
+| `head-ernie_xh` + 10 `head-ixi*` | `13.34 GB` total (~1.1–1.3 GB each) | Cross-subject anatomical studies (`heads` protocol & Example 3); the IXI heads are not published | `eeglayoutlab data install head-ernie_xh`; all 11: `eeglayoutlab data install --examples --from /path/to/model-mirror` |
 
 Useful data subcommands:
 
 ```sh
-eeglayoutlab data list                         # installed vs available packages and paths
+eeglayoutlab data list                         # the data directory and the installed packages
 eeglayoutlab data verify                       # re-verify SHA-256 of installed files
-eeglayoutlab data install --from /path/to/model-mirror # install base + coordinate table
+eeglayoutlab data install                      # install base + coordinate table (published)
+eeglayoutlab data install --from /path/to/model-mirror # the same from an offline mirror
 eeglayoutlab data remove head-ixi002           # remove an optional package from the user data store
 ```
 
@@ -143,7 +147,7 @@ Personal work, model archives, and the installed application live in three separ
 
 ![Three-tier local storage architecture separating Workspace, User Data Store, and Conda Environment](images/storage-architecture.svg)
 
-1. **Tier 1 — Personal Workspace (`~/eeglayoutlab-workspace`)**: Stores projects (`projects/`), robustness studies (`studies/`), electrode names (`annotations/`), and queue history (`.eeglayoutlab/`). **Survives upgrades and environment removal.** Keep it on a local POSIX disk (`APFS`, `ext4`, `xfs`); mounts that ignore `chmod 0700` (FAT/exFAT/SMB) are refused.
+1. **Tier 1 — Personal Workspace (`~/eeglayoutlab-workspace`)**: Stores projects (`projects/`), robustness studies (`studies/`), electrode names (`annotations/`), and queue history (`.eeglayoutlab/`). **Survives upgrades and environment removal.** Keep it on a local POSIX disk (`APFS`, `ext4`, `xfs`); mounts that ignore `chmod 0700` (FAT/exFAT/NTFS/SMB) are refused.
 2. **Tier 2 — User Data Store** (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`): Stores verified read-only model packages (`packages/`), the calculation records (`results/`) and the disposable calculation caches (`cache/`). **Survives Conda environment removal**, so a new environment reads the `1.80 GB` data and every saved calculation without re-downloading or recomputing. The same code, data and runtime give the same key in any environment, so a record is reused wherever it was computed.
 3. **Tier 3 — Conda Environment (`$CONDA_PREFIX`)**: Holds the `eeglayoutlab` package in `site-packages` with its resources (the configurations, the Ernie atlas, mapping and surfaces, the package index and the examples' inputs), the built web interface in `share/eeglayoutlab/web` and the documentation site in `share/eeglayoutlab/docs`. There is no scientific root, and the application writes nothing there. In a source checkout the same parts are the checkout's `src/`, `webapp/dist/client/` and `site/`. Records of 0.3 and earlier, kept under `results/v2/*_jobs` of a checkout or left by an older installation in `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` (read while that folder exists), are listed in the library as "Records of 0.3 and earlier · Read only": they can be opened, compared, exported and cited, never reused or edited.
 
@@ -151,11 +155,11 @@ Personal work, model archives, and the installed application live in three separ
 
 | Symptom or message | Cause | Fix |
 | --- | --- | --- |
-| `error: ... is not writable. The service keeps its records and caches in the data directory` (`exit 2`) | The data directory (or `$EEGLAYOUTLAB_DATA_DIR`) is on a read-only or foreign-owned disk | Set `EEGLAYOUTLAB_DATA_DIR` to a directory you can write, or fix the directory's owner |
+| `eeglayoutlab: ... is not writable. The service keeps its data packages, records and caches in the data directory (...); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.` (`exit 2`) | The data directory (or `$EEGLAYOUTLAB_DATA_DIR`) is on a read-only or foreign-owned disk | Set `EEGLAYOUTLAB_DATA_DIR` to a directory you can write, or fix the directory's owner |
 | Browser shows `401 Unauthorized` or "Session expired — run `eeglayoutlab serve` again" | Opened `localhost:<port>` instead of `127.0.0.1:<port>`, dropped `/open?token=...`, or reused an old tab | Run `eeglayoutlab quickstart` (or `eeglayoutlab serve ~/eeglayoutlab-workspace`) to open a fresh authenticated tab |
-| Coordinate Import says `scalp-node-table` is required | Started with base data on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror`, then click **Check data again** |
+| Coordinate Import says `scalp-node-table` is required | Started with base data on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table`, then click **Check data again** |
 | Queue reports waiting on an interrupted worker after a crash or power loss | Stale worker lock from an unclean shutdown | Confirm no Python worker is still running, then launch once with `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
-| Workspace refused on external USB / network drive | Drive ignores POSIX `0700` permissions on `.eeglayoutlab/` | Move the workspace folder to your internal disk (e.g., `~/eeglayoutlab-workspace`) |
+| Workspace refused on external USB / network drive | Drive ignores POSIX `0700` permissions on `.eeglayoutlab/` (FAT, exFAT, NTFS or SMB) | Move the workspace folder to your internal disk (e.g., `~/eeglayoutlab-workspace`) |
 | Large package download interrupted on unstable Wi-Fi | Network timeout during transfer | Resumes automatically on HTTPS mirrors that support `Range`; if it exits, re-run the same command (completed packages are reused) |
 
 Next: read the [Complete User Manual](user-manual.md) for the web interface and command-line workflows.

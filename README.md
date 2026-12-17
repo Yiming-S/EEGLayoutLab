@@ -68,8 +68,8 @@ The app is organized into four main workflows in the top bar:
 Every evaluation, search, and robustness study also runs headlessly from the terminal:
 
 ```sh
-# Launch the local web app in the current workspace
-.venv/bin/eeglayoutlab serve
+# Launch the local web app for a workspace folder
+.venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace
 
 # Run the built-in reproducible examples
 .venv/bin/eeglayoutlab examples run --skip-cross-head
@@ -82,7 +82,7 @@ See the [command-line reference](docs/command-line.md) and [`examples/`](example
 
 ## Model data & SoftwareX reproduction
 
-A local install downloads the public base data bundle automatically (`282.5 MiB`): [eeglayoutlab-data-v1.tar.gz](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz) ([SHA-256](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz.sha256)).
+A local install downloads the public base data bundle automatically (`282.5 MiB`): [eeglayoutlab-data-v1.tar.gz](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz) ([SHA-256](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz.sha256)). The data packages `base`, `scalp-node-table` and `head-ernie_xh` are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0), and `eeglayoutlab data install` downloads them by name ([data packages](docs/data-packages.md)).
 
 To reproduce the full SoftwareX paper (13 packages / 15.1 GB, 4 examples, 11 cross-head cases at commit `bdabbff`), follow the [version-pinned reproduction guide](docs/reproduce-softwarex.md). Clean replays on Apple Silicon macOS and Ubuntu 24.04.5 x86_64 matched all 39 reference values in [`examples/expected.json`](examples/expected.json) within `1e-6` (max difference `0` on macOS, `2.69e-14` on Linux).
 

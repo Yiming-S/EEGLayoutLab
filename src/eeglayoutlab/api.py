@@ -133,12 +133,15 @@ _LOCK = threading.RLock()
 
 class MissingDataPackage(RuntimeError):
     """A calculation needs a data package that is not installed; nothing was computed. ``package`` names it
-    (``base``, ``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``). A pickle keeps the class,
-    ``package`` and the message, so that the refusal crosses to another process (``concurrent.futures``)."""
+    (``base``, ``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``); ``packages`` names every
+    package it needs that is not installed, ``package`` first (a joint search can lack several heads). A pickle
+    keeps the class, ``package``, ``packages`` and the message, so that the refusal crosses to another process
+    (``concurrent.futures``)."""
 
-    def __init__(self, package: str, message: str):
+    def __init__(self, package: str, message: str, packages: Optional[Sequence[str]] = None):
         super().__init__(message)
         self.package = package
+        self.packages = tuple(packages) if packages else (package,)
 
     def __reduce__(self) -> tuple:
         return type(self), (self.package, str(self)), self.__dict__
@@ -483,6 +486,20 @@ def _landmark(mark: str, value: Any, scale: float) -> list[float]:
 
 def _install(package: str) -> str:
     return f'Install it with: eeglayoutlab data install {package}'
+
+
+def _refuse_missing_heads(root: str, heads: Sequence[Any], fewer: bool = False,
+                          available: Optional[Callable[[str], bool]] = None) -> None:
+    """``MissingDataPackage`` naming every head package a joint search on ``heads`` lacks
+    (``jobs.missing_data.head_shortfall``: the requested heads that are not installed, or what to add while fewer
+    than two heads are installed), its ``package`` the first; with ``fewer`` (the request names fewer than two
+    distinct heads) only while fewer than two heads are installed."""
+    from .jobs.missing_data import head_shortfall
+
+    shortfall = head_shortfall(root, list(heads), available=available)
+    if shortfall is None or not shortfall.packages or (fewer and len(shortfall.installed) >= 2):
+        return
+    raise MissingDataPackage(shortfall.packages[0], shortfall.english, shortfall.packages)
 
 
 # --- Requests ------------------------------------------------------------------------------------------------------
@@ -938,7 +955,10 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
     refuses (``ValueError``; a boolean ``seed_index`` too, and a ``head_id`` or one of ``design_head_ids`` that is no
     head's id, blank included); one the root's capacity table proves impossible
     (``CapacityRefusal``, with its ``reason``, as the command line); a root without the forward bank (``base``) and a
-    head whose package is not installed (``MissingDataPackage``). A head that cannot hold the request's regions
+    head whose package is not installed (``MissingDataPackage``; for a joint search its ``packages`` and message name
+    every head package to install and the command, ``--from`` for one that is not published, and say how many heads
+    are installed when fewer than two are, also for ``design_head_ids`` that name fewer than two distinct heads:
+    ``jobs.missing_data.head_shortfall``). A head that cannot hold the request's regions
     raises ``HeadSearchRefusal`` (a ``ValueError`` whose ``event`` holds the code and the counts)."""
     started = time.perf_counter()
     root = _root(root)
@@ -961,7 +981,18 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
     if worker == 'run_shared_radius_compute':
         from .workflows.shared_radius_search import compute_shared_radius, split_request as split_joint
 
-        heads, ernie = split_joint(request)
+        try:
+            heads, ernie = split_joint(request)
+        except ValueError:
+            # Fewer than two distinct heads (the first refusal of ``split_joint``): when fewer than two are installed,
+            # what to install says more, once the base model data is (whose own refusal comes first). An item that is
+            # no head id keeps the refusal of its id.
+            from .jobs.missing_data import base_installed, valid_head_ids
+
+            chosen = request.get('design_head_ids')
+            if valid_head_ids(chosen) and len(set(chosen)) < 2 and base_installed(root):
+                _refuse_missing_heads(root, chosen, fewer=True)
+            raise
     elif worker == 'run_head_radius_compute':
         from .workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request as split_head
 
@@ -980,6 +1011,8 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
     _refuse_missing_base(files)
     from .forward import scalp_node_table
 
+    if worker == 'run_shared_radius_compute':
+        _refuse_missing_heads(root, heads, available=lambda head: scalp_node_table.available(files, head=head))
     for head in heads:
         if not scalp_node_table.available(files, head=head):
             package = f'head-{head}'

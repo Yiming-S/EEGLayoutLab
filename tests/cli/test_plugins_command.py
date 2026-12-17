@@ -23,7 +23,7 @@ import pytest
 from eeglayoutlab.cli import main as cli_main
 from eeglayoutlab.cli import quickstart
 from eeglayoutlab.jobs import extensions
-from eeglayoutlab.jobs.runtime import RuntimeConfig
+from eeglayoutlab.jobs.runtime import RuntimeConfig, managed_python
 from plugins.probe_support import (MARKERS, METRIC, ROOT, Scratch, distribution, imports, plugin, python, simple)
 
 
@@ -57,7 +57,10 @@ def test_the_command_lists_enables_checks_and_disables(env, capsys, tmp_path, mo
     common = ('--root', str(ROOT), '--python', python(env), '--data-dir', str(data))
     code, out, err = _run(capsys, *common)
     assert code == 0 and err == ''
-    assert f'{python(env)} (evaluation, search)' in out
+    # ``--python`` replaces the search interpreter; a managed runtime of the root stays the evaluation one (1.0.0
+    # review: the label had said ``evaluation, search`` there too). Both cases: the test below.
+    roles = 'search' if managed_python(str(ROOT)) is not None else 'evaluation, search'
+    assert f'{python(env)} ({roles})' in out
     lines = [line.split() for line in out.splitlines() if line.startswith('  ')]
     assert ['disabled', 'metrics', 'scratch.cli', 'cli-metric', '1.0', 'not_enabled'] in lines
     assert ['refused', 'metrics', 'scratch.noversion', 'no-version', '?', 'metadata'] in lines
@@ -241,3 +244,24 @@ def test_path_files_are_read_whole_and_split_as_python_splits_them(tmp_path):
         (site / name).write_bytes(data)
     startup = {Path(path).name for path in extensions.environment_catalog(str(ROOT), python(env))['startup']}
     assert {'late.pth', 'return.pth', 'feed.pth', 'mark.pth'} <= startup and 'quiet.pth' not in startup, startup
+
+
+def test_python_is_labelled_with_the_roles_the_runtime_configuration_gives_it(tmp_path, monkeypatch):
+    """Fix G (the 1.0.0 review of a clean installation): ``--python PATH`` replaces the search interpreter; where the
+    root has a managed runtime, that runtime stays the evaluation interpreter (``runtime_config``), so ``PATH`` is
+    labelled ``search`` alone, and ``evaluation, search`` only where the root has none."""
+    import sys
+
+    from eeglayoutlab.cli import plugins as plugins_cli
+
+    monkeypatch.delenv('EEG_COMPUTE_PYTHON', raising=False)
+    given = extensions.executable_path(sys.executable)
+    plain = tmp_path / 'plain'
+    plain.mkdir()
+    assert plugins_cli.environments(str(plain), sys.executable) == [(given, ('evaluation', 'search'))]
+    managed = tmp_path / 'managed'
+    (managed / '.runtime/simnibs-4.6.0/bin').mkdir(parents=True)
+    (managed / '.runtime/simnibs-4.6.0/bin/python').write_text('#!/bin/sh\n', encoding='utf-8')
+    assert plugins_cli.environments(str(managed), sys.executable) == [(given, ('search',))]
+    assert plugins_cli.environments(str(managed), str(managed / '.runtime/simnibs-4.6.0/bin/python')) == \
+        [(extensions.executable_path(str(managed / '.runtime/simnibs-4.6.0/bin/python')), ('evaluation', 'search'))]

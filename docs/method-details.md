@@ -107,7 +107,7 @@ Signal simulation adds synthetic ECG (~72 bpm P–Q–R–S–T template, jitter
 
 ## Local layout search
 
-Regional searches (`strict-radius-local/12-shared-spacing`, [`search/local_radius.py`](../src/eeglayoutlab/core/search/local_radius.py)) place `K` electrodes (`64` default, or `8, 12, 16, 24, 32, 48`) across `R` disconnected ROI-constrained scalp graph patches with minimum chord spacing `s` (`4 mm` default, or `6, 8, 10, 12 mm`).
+Regional searches (`strict-radius-local/12-shared-spacing`, [`search/local_radius.py`](../src/eeglayoutlab/core/search/local_radius.py)) place `K` electrodes (`64` default, or `8, 12, 16, 24, 32, 48`) across `R` disconnected ROI-constrained scalp graph patches with minimum chord spacing `s` (`4 mm` default, or any value from `0.01` to `12 mm` in `0.01 mm` steps).
 
 - **Centre selection & screening:** Enumerates all centre combinations up to 256 (otherwise a 24-tuple leadfield-power/spread shortlist), seeds 2 starts per tuple (+ Schur/water-filling starts under `adaptive`), and runs 1-sweep successive halving across up to 6 tuples to keep 2 finalists.
 - **Exact-construction fallback:** If bounded construction finds no layout for a balanced request (common at wide spacing + small radius), deterministic DFS tries each tuple up to `5,000,000` nodes (`SEARCH_BUDGET.exact_construction_nodes`, skipping tuples with > 4,000 pooled candidates). When all tuples are enumerated and exhausted without hitting the node or time limit, `diagnostics.infeasibility_certified` is set true.
@@ -117,12 +117,12 @@ Regional searches (`strict-radius-local/12-shared-spacing`, [`search/local_radiu
 
 ### Minimum spacing and region capacity
 
-Electrode diameter plus edge gap rounds up to `min_spacing_mm ∈ {4, 6, 8, 10, 12}` (recorded as `spacing_mm`). For `s ∈ {6, 8, 10, 12}`, `configs/radius_capacity.json` ([`radius_capacity.py`](../src/eeglayoutlab/workflows/radius_capacity.py), built by `scripts/build_radius_capacity.py`) stores per-site, per-radius bounds:
+Electrode diameter plus edge gap gives `min_spacing_mm` exactly (`0.01–12 mm` in `0.01 mm` steps; recorded as `spacing_mm`). For `s ∈ {6, 8, 10, 12}`, `configs/radius_capacity.json` ([`radius_capacity.py`](../src/eeglayoutlab/workflows/radius_capacity.py), built by `scripts/build_radius_capacity.py`) stores per-site, per-radius bounds:
 
 - `lower`: max electrodes placed in one isolated region by farthest-point construction (monotone closure).
 - `upper`: min of a greedy clique cover and LP-relaxation bound (no single region can exceed it; `null` when ≥ 64).
 
-Requests exceeding `upper` are refused up front; requests within `lower` still may fail if nearby regions shrink their shared radius or compete for space.
+Requests exceeding `upper` are refused up front; requests within `lower` still may fail if nearby regions shrink their shared radius or compete for space. A spacing other than these four (or the 4 mm default) gets no capacity answer and is not refused up front.
 
 Searches run one at a time on 2 threads with process timeout `180 s + max(0, time_limit_seconds - 135 s)`. Cache lookup runs before spawning Python and matches request, worker code closure, data packages, and runtime (platform and numerical library versions).
 

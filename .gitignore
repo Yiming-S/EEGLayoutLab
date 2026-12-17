@@ -35,6 +35,7 @@ dist/
 .vinext/
 .wrangler/
 *.egg-info/
+examples/plugins/*/build/
 __pycache__/
 *.py[cod]
 .pytest_cache/

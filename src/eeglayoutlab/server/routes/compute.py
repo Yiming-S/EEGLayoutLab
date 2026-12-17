@@ -36,7 +36,11 @@ name annotation.``); an unknown receipt is 404 ``任务不存在或不属于当�
 409, 404, 413), a request the kind refuses (a ``ValueError`` of its normalizer or identity, or the radius search's
 ``RadiusJobError``, which the coordinate evaluation's and the editor's refusals are) is a 400 with its message, and
 anything else (a system error, or a ``TypeError`` such as Node's refusal of a path argument) a 500 with the generic
-message, logged. The CSRF token of a write is checked before routing (``server.access``).
+message, logged. The CSRF token of a write is checked before routing (``server.access``). A submission whose data is
+not installed (no Node counterpart; ``missing_data``, ``jobs.missing_data``): a fault met while the package ``base``
+is not installed is a 400 ``尚未安装基础模型数据（数据包 base）；未进行计算`` (which the web app turns into the command
+that installs it) instead of the 500, and a shared layout's refusal of its design heads (fewer than two installed, or
+a chosen head not installed) is a 400 that names every head package to install and its command.
 
 An electrode-editor request (``electrode-editor``, at most 32,768 bytes) is a ``prepare`` of a library layout or an
 ``evaluate`` of its stable slots, one per parent electrode: 64, or since plan 0005 slice 7 the 8 to 63 of a K-electrode
@@ -544,6 +548,41 @@ def failure_response(error: BaseException) -> Response:
     return error_response(status, message)
 
 
+def missing_data(compute: 'ComputeHost', kind: str, raw: Any, error: BaseException) -> BaseException:
+    """What a submission (``jobs`` or ``lookup``) that failed answers when the data it needs is not installed
+    (``jobs.missing_data``): a fault, which would be a 500, met while ``base`` is not installed is the refusal
+    ``BASE_MISSING`` (400; the identity of every kind reads the bank first); a shared layout's refusal of its heads
+    names the head packages to install (``shared_refusal``). Any other failure is ``error`` itself. Nothing else is
+    read, and a request whose data is installed never comes here. The fault a refusal replaces is logged first, with
+    its traceback, as ``public_failure`` logs the faults it answers."""
+    radius = compute.radius
+    if radius is None:
+        return error
+    from ...jobs import missing_data as missing
+
+    try:
+        if public_failure_status(error) == 500 and not missing.base_installed(radius.root):
+            LOG.error('job request failed while the base model data is not installed', exc_info=error)
+            return ValueError(missing.BASE_MISSING)
+        if kind == 'local-compute':
+            refusal = missing.shared_refusal(radius.root, raw, error, personal=radius.personal_heads)
+            if refusal is not None:
+                return refusal
+    except Exception:  # noqa: BLE001 - the original failure is answered when the data cannot be looked at
+        LOG.exception('the missing data of a failed submission could not be read')
+    return error
+
+
+def public_failure_status(error: BaseException) -> int:
+    """The status ``public_failure`` answers ``error`` with, without logging it."""
+    status = getattr(error, 'status', None)
+    if isinstance(status, int) and not isinstance(status, bool) and 400 <= status < 600:
+        return status
+    from ...schemas import jsjson
+
+    return 400 if isinstance(error, jsjson.JSONSyntaxError) or _refusal(error) else 500
+
+
 def task_query(query: bytes) -> Optional[str]:
     """The view's query, parsed as ``URLSearchParams`` parses it: the ``annotation_id`` or ``None``; ``Refusal`` 400
     for another name, a repeated one or a value that is not 64 lowercase hex digits."""
@@ -577,7 +616,7 @@ def add_routes(app: FastAPI, config: 'ServiceConfig', compute: ComputeHost) -> N
             try:
                 value = await queue.submit(kind, raw, lookup_only=lookup)
             except Exception as error:  # noqa: BLE001 - Node's catch block
-                return failure_response(error)
+                return failure_response(await asyncio.to_thread(missing_data, compute, kind, raw, error))
             return await json_answer(200 if lookup else 202, value)
         return endpoint
 

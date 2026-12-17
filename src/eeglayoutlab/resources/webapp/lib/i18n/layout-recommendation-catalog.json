@@ -75,9 +75,25 @@
     "source": "请至少选择两个头模参与布局选择。",
     "en": "Choose at least two heads for layout selection."
   },
-  "no_heads": {
-    "source": "请先安装头模数据包，或在稳健性研究中构建个人头模。",
-    "en": "Install head-model packages or build a personal head in Robustness Studies first."
+  "base_missing": {
+    "source": "尚未安装基础模型数据（base），暂时不能开始推荐。请按本页上方的提示安装，然后点击“重新检查数据”。",
+    "en": "The base model data (base) is not installed, so a recommendation cannot start yet. Install it as the notice at the top of this page shows, then click “Check data again”."
+  },
+  "heads_too_few_installed": {
+    "source": "共用布局至少需要两个已安装的头模。",
+    "en": "A shared layout needs at least two installed heads."
+  },
+  "heads_none_installed": {
+    "source": "共用布局至少需要两个已安装的头模，目前没有安装任何头模。请运行下列命令安装头模数据包，也可以在稳健性研究中构建个人头模。",
+    "en": "A shared layout needs at least two installed heads, and none is installed. Run the commands below to install head-model packages, or build a personal head in Robustness Studies."
+  },
+  "heads_one_installed": {
+    "source": "共用布局至少需要两个已安装的头模，目前只安装了 1 个：{{0}}。请运行下列命令再安装头模数据包，也可以在稳健性研究中构建个人头模。",
+    "en": "A shared layout needs at least two installed heads, and only one is installed: {{0}}. Run the commands below to install more head-model packages, or build a personal head in Robustness Studies."
+  },
+  "heads_install_suffix": {
+    "source": "安装后刷新本页面，即可读取新的头模列表。",
+    "en": "After installing, reload this page to read the new list of heads."
   },
   "no_prior_shared": {
     "source": "共用布局使用各头模的默认源模型。请先取消上方的数据先验。",

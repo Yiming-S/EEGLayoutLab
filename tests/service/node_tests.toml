@@ -1045,6 +1045,9 @@ disposition = "N"
 [sites."check-i18n.mjs::recommendation renders recorded counts, held-out scores, and saved layout actions in both languages"]
 disposition = "N"
 
+[sites."check-i18n.mjs::pages wait for the base model data, call damaged packages damaged, and tell installed heads from chosen ones"]
+disposition = "N"
+
 # --- check-lab-workflow.mjs -------------------------------------------------------------------------------------------
 
 [sites."check-lab-workflow.mjs::AR query parsing is bounded, includes equality, and does not turn missing metrics into zero"]

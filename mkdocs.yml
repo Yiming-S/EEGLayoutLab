@@ -70,6 +70,7 @@ nav:
       - Examples: examples/README.md
   - Verification:
       - Contributing: CONTRIBUTING.md
+      - Developer guide: docs/developer-guide.md
       - Repository scripts: scripts/README.md
       - Validation scope: docs/validation.md
       - Native release check: docs/native-release-gate.md

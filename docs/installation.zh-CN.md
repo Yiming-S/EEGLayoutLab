@@ -14,7 +14,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-脚本会下载公开的 `v0.2.0` 基础包、跑完自检并在浏览器里打开应用（支持区域布局搜索）。可选的头皮节点表和跨头模数据包需要维护者提供的模型镜像。Linux x86_64 请看 [Linux 安装步骤](source-installation.zh-CN.md#linux-x86_64)，完整论文复现请看[复现论文中的四个示例](#复现论文中的四个示例)。
+脚本会下载公开的 `v0.2.0` 基础包、跑完自检并在浏览器里打开应用（支持区域布局搜索）。头皮节点表和 Ernie 头模包也已公开发布，可按名称安装（`.venv/bin/eeglayoutlab data install scalp-node-table`）；两个颅骨电导率节点表和 10 套 IXI 头模尚未公开发布，需要维护者提供的模型镜像（`--from`）。Linux x86_64 请看 [Linux 安装步骤](source-installation.zh-CN.md#linux-x86_64)，完整论文复现请看[复现论文中的四个示例](#复现论文中的四个示例)。
 
 ## 1. 选择适合你的使用与安装路线
 
@@ -39,20 +39,20 @@ python3 scripts/setup_local.py --smoke
 
 ## 3. 从本地 Conda 通道安装
 
-`eeglayoutlab` 和 `cortech` 尚未上传到公开 conda-forge 通道。拿到本地通道和模型镜像后运行（两个本地通道时分别传 `-c`）：
+`eeglayoutlab` 和 `cortech` 尚未上传到公开 conda-forge 通道。拿到本地通道后运行（两个本地通道时分别传 `-c`）：
 
 ```sh
 conda create -y -n eeglayoutlab --override-channels -c /path/to/local-channel -c conda-forge eeglayoutlab
 conda activate eeglayoutlab
-eeglayoutlab quickstart --from /path/to/model-mirror
+eeglayoutlab quickstart
 ```
 
 ### 首次运行与日常启动全流程
 
-1. **首次运行 `eeglayoutlab quickstart --from /path/to/model-mirror`**：
+1. **首次运行 `eeglayoutlab quickstart`**：
    - 检查数据目录是否可写，以及本地已有哪些数据包。
-   - 按需安装约 `1.80 GB` 的默认模型数据，复用数据仓库里已校验的包（程序直接从仓库读取，不向环境里复制）。
-   - 创建工作区（默认 `~/eeglayoutlab-workspace`，权限 `0700`），在 `127.0.0.1` 的空闲端口启动服务，并用一次性令牌打开浏览器。
+   - 按需安装约 `1.80 GB` 的默认模型数据：从 GitHub 发布页 [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) 下载并逐一核对 SHA-256（加 `--from /path/to/model-mirror` 则改从离线镜像安装），并复用数据仓库里已校验的包（程序直接从仓库读取，不向环境里复制）。
+   - 创建工作区（默认 `~/eeglayoutlab-workspace`；其中保存会话令牌的状态目录 `.eeglayoutlab/` 权限为 `0700`），在 `127.0.0.1` 的空闲端口启动服务，并用一次性令牌打开浏览器。
 2. **日常启动**：
    - 执行 `conda activate eeglayoutlab` 和 `eeglayoutlab quickstart`，已装数据会自动复用。
    - 使用期间保持终端开着，结束时按 **Control + C** 停止。
@@ -65,13 +65,16 @@ eeglayoutlab quickstart --from /path/to/model-mirror
 
 ```sh
 # 仅下载 0.41 GB base 包（支持区域半径搜索与一代信号仿真，跳过 1.40 GB 节点表）
-eeglayoutlab quickstart --base-only --from /path/to/model-mirror
+eeglayoutlab quickstart --base-only
 
 # 打开指定课题的工作区目录（替代默认的 ~/eeglayoutlab-workspace）
-eeglayoutlab quickstart ~/projects/ear-eeg-study --from /path/to/model-mirror
+eeglayoutlab quickstart ~/projects/ear-eeg-study
 
 # 打开浏览器前先跑一遍计算自检
-eeglayoutlab quickstart --verify --from /path/to/model-mirror
+eeglayoutlab quickstart --verify
+
+# 改从离线镜像（目录或 URL）安装模型数据，而不是从 GitHub 发布页下载
+eeglayoutlab quickstart --from /path/to/model-mirror
 
 # 远程或无桌面服务器：只打印 127.0.0.1:<端口>/open?token=... 地址，不启动浏览器
 eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser
@@ -98,26 +101,27 @@ eeglayoutlab doctor --smoke
 
 ### 网页端缺数据即时提示与免重启热刷新
 
-某个功能缺少数据时，网页会直接给出安装命令：区域搜索需要 `base`，无 SimNIBS 评价外部坐标还需要 `scalp-node-table`。把命令中的 `/path/to/model-mirror` 换成你的镜像路径（源码版改用 `.venv/bin/eeglayoutlab`），装好后回网页点击**重新检查数据**即可。
+某个功能缺少数据时，网页会直接给出安装命令（源码版为 `.venv/bin/eeglayoutlab`）：区域搜索需要 `base`，无 SimNIBS 评价外部坐标还需要 `scalp-node-table`。未公开发布的数据包（颅骨电导率节点表、IXI 头模）的命令末尾带 `--from "/path/to/model-mirror"`，请换成你的镜像路径。装好后回网页点击**重新检查数据**即可。已安装但损坏的数据包（文件缺失或大小不符）会单独标出，并给出先移除再重装的命令（`eeglayoutlab data remove NAME && eeglayoutlab data install NAME`）。
 
 ### 模型数据包清单与按需管理（`eeglayoutlab data`）
 
-全部 15 个版本化数据包的 SHA-256 记录在 [`data/packages.json`](../data/packages.json) 中。把 `--from` 指向包含对应清单与归档文件的镜像目录：
+全部 15 个版本化数据包的 SHA-256 记录在 [`data/packages.json`](../data/packages.json) 中。`base`、`scalp-node-table` 和 `head-ernie_xh` 已发布在 GitHub 发布页 [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0)：`eeglayoutlab data install` 按名称下载并逐一核对 SHA-256。两个颅骨电导率节点表和 10 套 IXI 头模尚未公开发布，需用 `--from` 指向维护者提供的镜像（包含对应清单与归档文件的目录或 URL）。`--from` 也可从这样的离线镜像安装任何数据包。
 
 | 数据包名称 | 下载体积 | 对应功能 | 安装命令 |
 | --- | --- | --- | --- |
-| `base` | `0.41 GB`（21 文件） | 区域半径搜索（`search`）、候选点电极编辑、一代信号仿真、历史与总面积结果浏览 | `eeglayoutlab data install base --from /path/to/model-mirror` |
-| `scalp-node-table` | `1.40 GB` | 无 SimNIBS 评价外部坐标（`evaluate`）、任意头皮位置电极编辑、种子与网格位移稳健性研究 | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
-| `scalp-node-table-skull_x0.5` | `1.40 GB` | 颅骨电导率减半失配评价（`--conductivity skull_x0.5`） | `eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror` |
-| `scalp-node-table-skull_x2` | `1.40 GB` | 颅骨电导率加倍失配评价（`--conductivity skull_x2`） | `eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror` |
-| `head-ernie_xh` + 10 个 `head-ixi*` | 共 `13.34 GB`（单个约 1.1–1.3 GB） | 跨个体头模解剖迁移研究（`heads` 协议与示例 3） | `eeglayoutlab data install --examples --from /path/to/model-mirror` |
+| `base` | `0.41 GB`（21 文件） | 区域半径搜索（`search`）、候选点电极编辑、一代信号仿真、历史与总面积结果浏览 | `eeglayoutlab data install base` |
+| `scalp-node-table` | `1.40 GB` | 无 SimNIBS 评价外部坐标（`evaluate`）、任意头皮位置电极编辑、种子与网格位移稳健性研究 | `eeglayoutlab data install scalp-node-table` |
+| `scalp-node-table-skull_x0.5` | `1.40 GB` | 颅骨电导率减半失配评价（`--conductivity skull_x0.5`）；未公开发布 | `eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror` |
+| `scalp-node-table-skull_x2` | `1.40 GB` | 颅骨电导率加倍失配评价（`--conductivity skull_x2`）；未公开发布 | `eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror` |
+| `head-ernie_xh` + 10 个 `head-ixi*` | 共 `13.34 GB`（单个约 1.1–1.3 GB） | 跨个体头模解剖迁移研究（`heads` 协议与示例 3）；IXI 头模未公开发布 | `eeglayoutlab data install head-ernie_xh`；全部 11 套：`eeglayoutlab data install --examples --from /path/to/model-mirror` |
 
 常用管理命令：
 
 ```sh
-eeglayoutlab data list                         # 查看已安装与可安装的数据包及路径
+eeglayoutlab data list                         # 查看数据目录与已安装的数据包
 eeglayoutlab data verify                       # 核验已安装文件的 SHA-256
-eeglayoutlab data install --from /path/to/model-mirror # 安装基础包与节点表
+eeglayoutlab data install                      # 安装基础包与节点表（已公开发布）
+eeglayoutlab data install --from /path/to/model-mirror # 同上，改从离线镜像安装
 eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除可选头模包
 ```
 
@@ -125,7 +129,7 @@ eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除�
 
 ### 复现论文中的四个示例
 
-SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkout --detach bdabbff9539c46e352b65ac1282cc6c8a0e502d4`，按[源码安装说明](source-installation.zh-CN.md)配置环境，并准备约 15.1 GB 的模型镜像（含 `base`、`scalp-node-table`、`head-ernie_xh` 和 10 套 IXI 头模，清单与 `.tar` 放同一目录）。
+SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkout --detach bdabbff9539c46e352b65ac1282cc6c8a0e502d4`，按[源码安装说明](source-installation.zh-CN.md)配置环境，并准备约 15.1 GB 的模型镜像（含 `base`、`scalp-node-table`、`head-ernie_xh` 和 10 套 IXI 头模，清单与 `.tar` 放同一目录；IXI 头模尚未公开发布，镜像由维护者提供）。
 
 先在镜像目录核对校验文件：`shasum -a 256 -c SHA256SUMS.txt`（Linux 用 `sha256sum -c SHA256SUMS.txt`）。Linux 请先按[节点表安装步骤](source-installation.zh-CN.md#linux-x86_64)装好节点表，再运行：
 
@@ -157,7 +161,7 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 
 ![三层本地存储架构示意图：第 1 层个人工作区、第 2 层用户数据目录与第 3 层 Conda 环境](images/storage-architecture.zh-CN.svg)
 
-1. **第 1 层 — 个人工作区（默认 `~/eeglayoutlab-workspace`）**：保存研究项目（`projects/`）、稳健性研究（`studies/`）、电极名称（`annotations/`）和任务历史（`.eeglayoutlab/`）。**升级或删除 Conda 环境都不会影响这里。** 请放在本机内置盘（`APFS`、`ext4`、`xfs`），不支持忽略 `chmod 0700` 的 `FAT` / `exFAT` / `SMB` 挂载盘。
+1. **第 1 层 — 个人工作区（默认 `~/eeglayoutlab-workspace`）**：保存研究项目（`projects/`）、稳健性研究（`studies/`）、电极名称（`annotations/`）和任务历史（`.eeglayoutlab/`）。**升级或删除 Conda 环境都不会影响这里。** 请放在本机内置盘（`APFS`、`ext4`、`xfs`），不支持忽略 `chmod 0700` 的 `FAT` / `exFAT` / `NTFS` / `SMB` 挂载盘。
 2. **第 2 层 — 用户数据目录**（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；可用 `EEGLAYOUTLAB_DATA_DIR` 覆盖）：存放已校验的只读模型数据（`packages/`）、计算记录（`results/`）和可随时删除的计算缓存（`cache/`）。**重建 Conda 环境后自动复用**，不必重新下载或重新计算。同样的代码、数据和运行环境在任何环境里得到同样的键，所以一条记录在哪里算出都能复用。
 3. **第 3 层 — Conda 环境（`$CONDA_PREFIX`）**：`site-packages` 里是 `eeglayoutlab` 程序包及其资源文件（各项配置、Ernie 脑区图谱、坐标映射与头皮表面、数据包索引和示例输入），`share/eeglayoutlab/web` 是预构建网页，`share/eeglayoutlab/docs` 是文档站点。这里没有科学根目录，程序也不向这里写入任何内容。源码安装时，这几部分分别是源码仓的 `src/`、`webapp/dist/client/` 和 `site/`。0.3 及更早版本存放在源码仓 `results/v2/*_jobs` 下的记录，以及旧版安装留在 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` 下的记录（该目录存在时才读取），会以“0.3 及更早版本的记录 · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。
 
@@ -165,11 +169,11 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 
 | 现象或报错信息 | 原因 | 解决办法 |
 | --- | --- | --- |
-| 启动报 `... is not writable. The service keeps its records and caches in the data directory`（退出码 `2`） | 数据目录（或 `$EEGLAYOUTLAB_DATA_DIR`）在只读磁盘上，或属于其他用户 | 把 `EEGLAYOUTLAB_DATA_DIR` 设为你可写的目录，或修正该目录的所有者 |
+| 启动报 `eeglayoutlab: ... is not writable. The service keeps its data packages, records and caches in the data directory (...); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.`（退出码 `2`） | 数据目录（或 `$EEGLAYOUTLAB_DATA_DIR`）在只读磁盘上，或属于其他用户 | 把 `EEGLAYOUTLAB_DATA_DIR` 设为你可写的目录，或修正该目录的所有者 |
 | 浏览器提示 `401` 或「请重新运行 `eeglayoutlab serve`」 | 把 `127.0.0.1` 改成了 `localhost`、漏掉 `/open?token=...`，或复用了已停止服务的旧标签页 | 重新运行 `eeglayoutlab quickstart` 或 `eeglayoutlab serve ~/eeglayoutlab-workspace` 打开新会话 |
-| 坐标导入页提示缺少 `scalp-node-table` | 首次用了 `--base-only` 且本机无 SimNIBS | 运行 `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror`，然后点**重新检查数据** |
+| 坐标导入页提示缺少 `scalp-node-table` | 首次用了 `--base-only` 且本机无 SimNIBS | 运行 `eeglayoutlab data install scalp-node-table`，然后点**重新检查数据** |
 | 异常断电或强关后任务队列一直等待旧进程 | 残留了旧运行锁 | 确认后台无残留 Python 进程后，执行一次 `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
-| 工作区选在移动硬盘或网络盘被拒绝 | 外置 `exFAT` / `NTFS` / `SMB` 不支持 `0700` 权限 | 把工作区改到本机磁盘路径（如 `~/eeglayoutlab-workspace`） |
-| 下载节点表时因网络中断 | 归档传输超时 | HTTPS 镜像支持 `Range` 时会自动续传；若进程已退出，保留 `--from` 重跑即可，已完成的包会自动复用 |
+| 工作区选在移动硬盘或网络盘被拒绝 | 外置 `FAT` / `exFAT` / `NTFS` / `SMB` 盘不支持 `.eeglayoutlab/` 的 `0700` 权限 | 把工作区改到本机磁盘路径（如 `~/eeglayoutlab-workspace`） |
+| 下载节点表时因网络中断 | 归档传输超时 | HTTPS 镜像支持 `Range` 时会自动续传；若进程已退出，重跑同一条命令即可，已完成的包会自动复用 |
 
 下一步：阅读[完整使用手册（图文版）](user-manual.zh-CN.md)了解网页端和命令行操作。

@@ -4,7 +4,9 @@
 A plugin is a distribution installed in an interpreter that computes. Each command works on the environments of
 the scientific root (``--root``, as ``serve`` takes it): the evaluation interpreter and the search interpreter
 (``jobs.runtime.runtime_config``, ``EEG_COMPUTE_PYTHON`` included), one environment when they are one executable;
-``--python PATH`` names one interpreter instead. Nothing is installed here: install a plugin into the interpreter
+``--python PATH`` names one interpreter instead, labelled with the roles ``runtime_config(R, PATH)`` gives it: always
+``search``, and ``evaluation`` too only when R has no managed runtime, which otherwise stays the evaluation
+interpreter. Nothing is installed here: install a plugin into the interpreter
 with its own pip, then enable it.
 
 - ``plugins``: every entry point of the three groups in each environment, with its status (``ready``,
@@ -105,9 +107,15 @@ def _fail(reason: str, message: str, code: int = 2) -> int:
 
 
 def environments(root: str, python: Optional[str]) -> list[tuple[str, tuple[str, ...]]]:
-    """The environments a command works on: ``python`` alone when it is given, else those of the root."""
+    """The environments a command works on: ``python`` alone when it is given, with the roles ``runtime_config``
+    gives it for the root (``--python`` replaces the search interpreter; a managed runtime stays the evaluation
+    one), else those of the root."""
     if python:
-        return [(extensions.executable_path(python), extensions.ROLES)]
+        executable = extensions.executable_path(python)
+        config = runtime_config(root, python)
+        roles = tuple(role for role, chosen in (('evaluation', config.native_python), ('search', config.python))
+                      if extensions.executable_path(chosen) == executable)
+        return [(executable, roles)]
     return extensions.interpreters(runtime_config(root))
 
 

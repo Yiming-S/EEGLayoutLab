@@ -8759,6 +8759,34 @@
     "source": "映射候选电极位置到头模 {{0}}",
     "en": "Mapping candidate electrode positions onto head {{0}}"
   },
+  "server.6ca77e89ecd3": {
+    "source": "尚未安装基础模型数据（数据包 base）；未进行计算",
+    "en": "Base model data (the data package base) is not installed; nothing was computed"
+  },
+  "server.5d649e541bf0": {
+    "source": "共用布局所选的头模尚未安装：{{0}}；未进行计算。{{1}}",
+    "en": "The heads chosen for the shared layout are not installed: {{0}}; nothing was computed. {{1}}"
+  },
+  "server.063eb6176655": {
+    "source": "共用布局至少需要两个已安装的设计头模，目前只安装了 1 个（{{0}}）；未进行计算。{{1}}",
+    "en": "A shared layout needs at least two installed design heads, and only one is installed ({{0}}); nothing was computed. {{1}}"
+  },
+  "server.aa420c274655": {
+    "source": "共用布局至少需要两个已安装的设计头模，目前没有安装任何头模；未进行计算。{{0}}",
+    "en": "A shared layout needs at least two installed design heads, and none is installed; nothing was computed. {{0}}"
+  },
+  "server.3bf0bc45a57c": {
+    "source": "共用布局所选的头模既未安装，也不在本版本的数据包索引中：{{0}}；未进行计算",
+    "en": "The heads chosen for the shared layout are neither installed nor in this version's package index: {{0}}; nothing was computed"
+  },
+  "server.5e95a2eb76d0": {
+    "source": "安装命令：{{0}}",
+    "en": "Install with: {{0}}"
+  },
+  "server.a64c3c58eada": {
+    "source": "安装命令：{{0}}（{{1}} 尚未发布，须用 --from 指定数据镜像）",
+    "en": "Install with: {{0}} ({{1}} not published yet: name a data mirror with --from)"
+  },
   "design.9bbe20e9b5fd": {
     "source": "Ernie模板头（默认）",
     "en": "Ernie template head (default)"

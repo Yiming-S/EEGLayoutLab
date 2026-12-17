@@ -8,7 +8,13 @@
 - ``doctor`` inspects the scientific root, compute interpreter, numerical dependencies, installed model data,
   web interface bundle, read-only package/computation caches, and optional workspace health (``--workspace``,
   ``--json``), and with ``--smoke`` executes Examples 1, 2 & 4 in a temporary directory against
-  ``examples/expected.json`` to confirm end-to-end calculation readiness.
+  ``examples/expected.json`` to confirm end-to-end calculation readiness. An installed package whose files are
+  missing or of another size than its manifest says is "installed but damaged", with the command that removes and
+  installs it again (``model_data_repair_hint``, with the ``--data-dir`` and ``--root`` doctor was given; a failure
+  for ``base``, a warning for the others); the JSON report names them in ``model_data.damaged_packages``. The
+  folders an interrupted install or removal left in the package cache are a warning with their size, saying whether
+  the next install or removal deletes them or they are to be deleted by hand (where the store's lock does not work),
+  and those of an install or removal that may still be running are named apart (``Store.leftovers``).
 
 The bundle list and the package index are resources of the package, read for the root as ``adapters.resources``
 reads them; the interface, the documentation site and the records of 0.x are where ``jobs.runtime`` says
@@ -53,6 +59,7 @@ __all__ = [
     'inspect_data_readiness',
     'ensure_quickstart_data',
     'model_data_install_hint',
+    'model_data_repair_hint',
     'run_smoke_examples',
     'run_doctor',
     'run_quickstart',
@@ -170,6 +177,36 @@ def model_data_install_hint(root: str, package: str) -> str:
         f'{prompt}\n{command} --from "/path/to/model-mirror"\n'
         'Replace /path/to/model-mirror with the model mirror directory or URL supplied by the maintainers.'
     )
+
+
+def model_data_repair_hint(root: str, package: str, data_dir: Optional[str] = None,
+                           root_option: Optional[str] = None) -> str:
+    """A copyable command that replaces an installed package whose files are damaged: remove it, then install it
+    again (``data.cli.repair_command``) in the store ``data_dir`` and with the root ``root_option`` when they were
+    given, with the mirror placeholder when the package is not downloadable (as a note when the index of ``root``
+    cannot be read), or saying to install it again as it was installed when it is not in that index."""
+    try:
+        index = data_index.load_index(Path(resources.path('data/packages.json', root)))
+    except (ValueError, OSError):
+        index = None
+    state = data_cli.index_state(index, package)
+    if installed_form(root):
+        prompt, executable = 'Run this command.', 'eeglayoutlab'
+    else:
+        prompt, executable = 'Run this command from the source checkout.', '.venv/bin/eeglayoutlab'
+    command = data_cli.repair_command(package, state, executable=executable, data_dir=data_dir, root=root_option,
+                                      placeholder='"/path/to/model-mirror"')
+    if state not in ('unpublished', 'unknown'):
+        return f'{prompt}\n{command}'
+    return (
+        f'{prompt}\n{command}\n'
+        'Replace /path/to/model-mirror with the model mirror directory or URL supplied by the maintainers.'
+    )
+
+
+def _problems(problems: list[str]) -> str:
+    shown = '; '.join(problems[:2])
+    return f'{shown}; {len(problems) - 2} more' if len(problems) > 2 else shown
 
 
 def add_commands(commands: Any, root_help: str, port_type: Any) -> None:
@@ -498,7 +535,19 @@ def run_doctor(args: argparse.Namespace) -> int:
     plugins = _doctor_plugins(root, cfg, ok_py, emit)
 
     data = inspect_data_readiness(root, getattr(args, 'data_dir', None))
-    if data.base_ready:
+    # Installed packages whose files are missing or of another size than their manifests say: "installed but
+    # damaged", with the command that installs them again, never "missing" with an install that would do nothing.
+    from ..jobs.missing_data import damaged_packages
+    damaged = damaged_packages(root, getattr(args, 'data_dir', None))
+
+    def repair(package: str) -> str:
+        return model_data_repair_hint(root, package, getattr(args, 'data_dir', None), getattr(args, 'root', None))
+
+    if 'base' in damaged:
+        emit(f"[WARN] Base model data: installed but damaged ({_problems(damaged['base'])})")
+        emit(repair('base'))
+        failures += 1
+    elif data.base_ready:
         count_note = f' ({data.base_present}/{data.base_total} files)' if data.base_total else ''
         emit(f'[ OK ] Base model data: ready{count_note}')
     else:
@@ -507,7 +556,10 @@ def run_doctor(args: argparse.Namespace) -> int:
         emit(model_data_install_hint(root, 'base'))
         failures += 1
 
-    if data.table_ready:
+    if 'scalp-node-table' in damaged:
+        emit(f"[WARN] Scalp-node table: installed but damaged ({_problems(damaged['scalp-node-table'])})")
+        emit(repair('scalp-node-table'))
+    elif data.table_ready:
         emit('[ OK ] Scalp-node table: ready (coordinate evaluation without SimNIBS enabled)')
     else:
         table_use = ('optional with direct SimNIBS FEM; speeds up coordinate evaluation'
@@ -517,6 +569,10 @@ def run_doctor(args: argparse.Namespace) -> int:
 
     if data.heads or data.scenarios:
         emit(f'[INFO] Optional data: {len(data.heads)} head package(s), {len(data.scenarios)} conductivity scenario(s)')
+    for name, problems in damaged.items():
+        if name not in ('base', 'scalp-node-table'):
+            emit(f'[WARN] Data package {name}: installed but damaged ({_problems(problems)})')
+            emit(repair(name))
 
     static_arg = getattr(args, 'static', None)
     static_dir = os.path.abspath(static_arg) if static_arg else interface_dir(root)
@@ -549,6 +605,24 @@ def run_doctor(args: argparse.Namespace) -> int:
             f"[INFO] Package cache: {pkg_store['package_count']} package(s), "
             f"{doctor_storage.format_bytes(pkg_store['total_bytes'])} ({pkg_store['path']})"
         )
+        package_store = data_cli.Store(Path(pkg_store['path']))
+        leftovers = package_store.leftovers()
+        deletable = [item for item in leftovers if item.deletable]
+        in_use = [item for item in leftovers if not item.deletable]
+        if deletable:
+            left = (f"[WARN] Package cache: {len(deletable)} folder(s) left by an interrupted install or removal, "
+                    f"{doctor_storage.format_bytes(sum(item.size for item in deletable))}")
+            if package_store.lock_works():
+                emit(f"{left} ({', '.join(item.path.name for item in deletable)}); the next eeglayoutlab data "
+                     'install or remove deletes them')
+            else:
+                paths = ', '.join(str(item.path) for item in deletable)
+                emit(f'{left}; the lock of this data directory does not work here, so delete them by hand once no '
+                     f'eeglayoutlab data install or remove is running: {paths}')
+        if in_use:
+            emit(f"[INFO] Package cache: {len(in_use)} folder(s) of an install or removal that may still be running, "
+                 f"{doctor_storage.format_bytes(sum(item.size for item in in_use))} "
+                 f"({', '.join(item.path.name for item in in_use)}); they are left alone")
 
     rec_cache = doctor_storage.inspect_record_cache(root)
     emit(
@@ -686,6 +760,7 @@ def run_doctor(args: argparse.Namespace) -> int:
                 'table_ready': data.table_ready,
                 'heads': list(data.heads),
                 'scenarios': list(data.scenarios),
+                'damaged_packages': sorted(damaged),
             },
             'web_interface': {
                 'path': static_dir,

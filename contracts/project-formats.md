@@ -40,7 +40,7 @@ Renaming a project or entry never changes snapshot checksums. Detached snapshot 
 
 `eeg-research-delivery/2` (the service and the `/deliveries` reader also verify the `/1` of 0.3 and earlier) packages project annotations, workflow, export-host metadata, record references, `README.md`, and exact `file.content` JSON strings with SHA-256 checksums and manifest digest (referencing large head meshes by manifest hash; excluding credentials).
 
-- **Layout & spacing:** Supports 8–64 electrode layouts (with 1 name per point for 8–63 channels, 64 names otherwise) and `spacing_mm ∈ {4, 6, 8, 10, 12}`.
+- **Layout & spacing:** Supports 8–64 electrode layouts (with 1 name per point for 8–63 channels, 64 names otherwise) at the spacing their records were computed at (`spacing_mm` from `0.01` to `12 mm` in `0.01 mm` steps since 0.3.0; `4, 6, 8, 10, 12` before); a delivery does not check the spacing itself.
 - **Signal files:** v2 entries (`source-reception-v2/2`, `source-reception/2` of 0.3 and earlier) may hold 8–63 channel layouts (`K` received candidate rows, 64 reconstructed/baseline rows, `physical_electrode_count: K`, `independent_reference_dimensions: K - 1`); v1 (`source-reception-v1/2`, `source-reception/1` of 0.3 and earlier) stays 64-channel.
 - **Limits:** `16 MiB` per snapshot, `128 MiB` / 100 snapshot files per project, `512 KiB` metadata, `32 MiB` serialized delivery (`413` if exceeded; `429` if another export is already running).
 

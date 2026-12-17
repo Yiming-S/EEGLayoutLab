@@ -107,7 +107,7 @@ REASONS = (
 # attributes a caller reads, which their constructors set; their modules and constructors are not public, so the lock
 # names the attributes by hand. Every exception class of ``api.__all__`` must be here.
 REFUSAL_ATTRIBUTES: dict[str, tuple[str, ...]] = {
-    'MissingDataPackage': ('package',),
+    'MissingDataPackage': ('package', 'packages'),
     'NeedsFEM': ('package',),
     'PluginSelectionError': ('reason', 'key', 'detail'),
     'PluginRunError': ('reason', 'key', 'detail'),
@@ -133,6 +133,10 @@ _SCIENCE = {'0': 'every request, recording or case was computed and written',
                  'error is written or reported; the others were computed), or what was computed cannot be written',
             '2': 'refused before any was computed: a usage error, a file that cannot be read, or an option or a '
                  'prior that is refused'}
+# ``study`` prepares every case, reading the base model data, before the first runs (1.0.0 review of a clean
+# installation); in ``evaluate`` and ``search`` a request without it fails as a request does.
+_STUDY_BASE = {**_SCIENCE, '2': 'refused before any was computed: a usage error, a file that cannot be read, an '
+                                'option or a prior that is refused, or the base model data is not installed'}
 _CONVERSION = {'1': 'a format plugin failed once it ran (nothing was written), or the design cannot be written',
                '2': 'refused before anything was written: a usage error, an input that cannot be read or is refused, '
                     'or a format plugin that cannot be used'}
@@ -160,13 +164,16 @@ EXIT_CODES: dict[str, dict[str, str]] = {
     'data list': _DATA,
     'data verify': {**_DATA, '1': 'a package differs from its manifest or is not installed, or a file cannot be read'},
     'data remove': {**_DATA, '1': 'it failed: a file cannot be removed, or the package is a symbolic link',
-                    '2': 'refused: the package is not installed, or ' + _USAGE},
+                    '2': 'refused: the package is not installed, another install or removal is working in the data '
+                         'directory, or ' + _USAGE},
     'data install': {**_DATA,
                      '1': 'it failed once it began: a manifest or an archive cannot be read or does not match, a file '
                           'cannot be written, or placing the packages (`--compose`) failed',
                      '2': 'refused before any package was installed: a package that does not exist, an index that '
-                          'cannot be read, a package that does not accept this version, a root that cannot be used or '
-                          'written, or ' + _USAGE},
+                          'cannot be read, a package that does not accept this version, a package without a download '
+                          'URL asked for without `--from`, a package that is installed but damaged (the message gives '
+                          'the command that repairs it), another install or removal working in the data directory, a '
+                          'root that cannot be used or written, or ' + _USAGE},
     'data compose': {**_DATA, '1': 'it failed once it began: a path conflicts, or a file cannot be read or written',
                      '2': 'refused before anything was compared: a package that is not installed, a root that is no '
                           'checkout or cannot be used or written, or ' + _USAGE},
@@ -188,8 +195,9 @@ EXIT_CODES: dict[str, dict[str, str]] = {
                '1': 'a format plugin failed once it ran, or two of its files would be one file on the disk (nothing '
                     'was written), or the files cannot be written'},
     'evaluate': _SCIENCE, 'search': _SCIENCE, 'eeg-summary': _SCIENCE,
-    'study': {**_SCIENCE, '1': 'a case failed (its error is in `study.json`; the others were computed), or the study '
-                               'failed once its cases began, or what was computed cannot be written'},
+    'study': {**_STUDY_BASE,
+              '1': 'a case failed (its error is in `study.json`; the others were computed), or the study failed once '
+                   'its cases began, or what was computed cannot be written'},
     'prior': {'0': 'the prior was written',
               '1': 'the fit failed, a summary it cannot use among its causes, or the prior cannot be written',
               '2': 'refused before the fit: a usage error, no summary found, or a file that cannot be read or is no '

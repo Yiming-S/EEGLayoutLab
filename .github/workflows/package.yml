@@ -11,6 +11,9 @@ name: Conda package
 #    the full check of all four examples runs on the maintainer's machine from the local mirror
 #    (docs/release-checklist.md), or here by dispatch with data_release_tag holding all 13 example packages. The job
 #    summary says which examples passed, failed or did not run.
+#    Then, as a person would after installing: `eeglayoutlab doctor --smoke` (every readiness check, and examples 1, 2
+#    and 4 against expected.json) and `eeglayoutlab quickstart --no-browser` on a new workspace, which must find the
+#    data ready, serve the interface (HTTP 200 after /open) and stop cleanly on Ctrl+C (SIGINT), without --root.
 # 4. Installs the three example plugins' wheels (built by example-wheels) into that environment with its own pip,
 #    enables and checks them, and runs a noise model, a metric and a coordinate format through its command line,
 #    Python interface and service (plan 0006, slice 12; scripts/plugin_examples.py installed).
@@ -242,6 +245,60 @@ jobs:
           test -d "$RUNNER_TEMP/work/eeglayoutlab-examples"
           # 1.0 installs no scientific root (phase 4, slice 13, step 4).
           test ! -e "$RUNNER_TEMP/eeg-installed/share/eeglayoutlab/root"
+      - name: Doctor and its smoke calculation in the installed environment without --root
+        id: doctor
+        run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
+          EEG_BIN="$RUNNER_TEMP/eeg-installed/bin/eeglayoutlab"
+          cd "$RUNNER_TEMP/work"
+          # Exit status 1 on any [FAIL] (or [WARN] that counts as one), and the smoke calculation is skipped then.
+          "$EEG_BIN" doctor --smoke
+          "$EEG_BIN" doctor --json > "$RUNNER_TEMP/doctor.json"
+          "$RUNNER_TEMP/eeg-installed/bin/python" - "$RUNNER_TEMP/doctor.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding='utf-8'))
+          data = report['model_data']
+          assert report['ok'] and report['scientific_root']['form'] == 'installed', report['scientific_root']
+          assert data['base_ready'] and data['table_ready'], data
+          assert report['web_interface']['ready'] and report['compute_python']['ready'], report
+          PY
+      - name: Quickstart serves the interface and stops on Ctrl+C in the installed environment
+        id: quickstart
+        run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
+          EEG_BIN="$RUNNER_TEMP/eeg-installed/bin/eeglayoutlab"
+          WS="$RUNNER_TEMP/quickstart-workspace"
+          LOG="$RUNNER_TEMP/quickstart.log"
+          JAR="$RUNNER_TEMP/quickstart-cookies.txt"
+          cd "$RUNNER_TEMP/work"
+          # The data store is ready, so quickstart installs nothing and starts the service on a free port.
+          "$EEG_BIN" quickstart --no-browser "$WS" > "$LOG" 2>&1 &
+          PID=$!
+          trap 'kill -INT "$PID" 2>/dev/null || true' EXIT
+          URL=''
+          for _ in $(seq 1 120); do
+            URL=$(grep -o 'http://127\.0\.0\.1:[0-9]*/open?token=[0-9a-f]*' "$LOG" || true)
+            [ -n "$URL" ] && break
+            kill -0 "$PID" 2>/dev/null || break
+            sleep 1
+          done
+          cat "$LOG"
+          test -n "$URL"
+          grep -q '^Model data ready (base, scalp-node-table' "$LOG"
+          test -f "$WS/.eeglayoutlab/runtime.json"
+          # /open exchanges the launch token for the session cookie and redirects to the interface.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" -L "$URL")" = 200
+          curl -sS -f -b "$JAR" "${URL%%/open*}/api/data-status" > "$RUNNER_TEMP/data-status.json"
+          "$RUNNER_TEMP/eeg-installed/bin/python" - "$RUNNER_TEMP/data-status.json" <<'PY'
+          import json, sys
+          status = json.load(open(sys.argv[1], encoding='utf-8'))
+          assert status['installed_form'] and status['base_ready'] and status['scalp_node_table_ready'], status
+          PY
+          kill -INT "$PID"
+          rc=0; wait "$PID" || rc=$?
+          trap - EXIT
+          test "$rc" = 0
+          test ! -e "$WS/.eeglayoutlab/runtime.json"
       - name: Install, enable and check the example plugins, and run each through the command line, API and service
         run: |
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
@@ -254,13 +311,19 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           EXAMPLES_OUTCOME: ${{ steps.examples.outcome }}
+          DOCTOR_OUTCOME: ${{ steps.doctor.outcome }}
+          QUICKSTART_OUTCOME: ${{ steps.quickstart.outcome }}
           OS: ${{ matrix.os }}
         run: |
           case "$JOB_STATUS" in success) status=PASS ;; cancelled) status=CANCELLED ;; *) status=FAIL ;; esac
           case "$EXAMPLES_OUTCOME" in success) examples=PASS ;; failure) examples=FAIL ;; *) examples='NOT RUN' ;; esac
+          case "$DOCTOR_OUTCOME" in success) doctor=PASS ;; failure) doctor=FAIL ;; *) doctor='NOT RUN' ;; esac
+          case "$QUICKSTART_OUTCOME" in success) quickstart=PASS ;; failure) quickstart=FAIL ;; *) quickstart='NOT RUN' ;; esac
           {
             printf '## Installed package (%s): %s\n\n' "$OS" "$status"
             printf -- '- Examples %s: %s (data from %s)\n' "${EXAMPLES:-1, 2 and 4}" "$examples" "${DATA_SOURCE:-nowhere}"
+            printf -- '- eeglayoutlab doctor --smoke: %s\n' "$doctor"
+            printf -- '- eeglayoutlab quickstart (serve, HTTP 200, stop on Ctrl+C): %s\n' "$quickstart"
             if [ "${EXAMPLES:-}" != "1, 2, 3 and 4" ]; then
               printf -- '- Example 3 (11 heads): NOT RUN here. The ten IXI heads are not published; the full check runs on the maintainer'"'"'s machine (docs/release-checklist.md).\n'
             fi

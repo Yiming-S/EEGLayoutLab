@@ -22,7 +22,9 @@ What stays runs no Node:
   ``test_the_node_comparison_lists_name_existing_tests`` keeps those lists.
 - With ``EEG_KEY_PARITY_ROOT=<checkout>``, every stored design and editor cache and every batch ``request.json`` of
   that real installation, under the root (0.x) and in the data directory ``EEG_KEY_PARITY_DATA_DIR`` names (1.0),
-  must re-derive its key (marked ``data_bundle``). Nothing is written under that root or in that directory.
+  must re-derive its key (marked ``data_bundle``), and every reception cache there reads back as the service gives
+  it (under Python's rules: those of 0.x through the legacy record layout, read only, as 1.0 reads them). Nothing is written under that root or in that
+  directory.
 - The storage test's injected native context (check-service-storage.mjs:50 of the host's tests), ported:
   ``test_source_identity_uses_its_injected_native_context_without_a_design_service``.
 """
@@ -40,6 +42,7 @@ import pytest
 
 from eeglayoutlab.jobs import identity as py_identity
 from eeglayoutlab.jobs import nodepath
+from eeglayoutlab.jobs import records as py_records
 from eeglayoutlab.jobs import runtime as py_runtime
 from eeglayoutlab.jobs.identity import request_key
 from eeglayoutlab.jobs.integrity import InputIntegrity
@@ -1268,16 +1271,57 @@ def _spacing_record(record: Any) -> bool:
     return record.get('dataset_id') == 'design_evaluation' and record.get('spacing_mm') not in (None, 4)
 
 
-def _stored_receptions() -> dict:
-    """The installation's reception caches by ``(kind, key)``, parsed."""
+def _reception_trees() -> list:
+    """The installation's reception trees as ``(directory, of_0x)``: those of 0.x under the root
+    (``R/results/v2/source_reception{,_v2}_jobs``) and, with ``EEG_KEY_PARITY_DATA_DIR``, those of 1.0 in that data
+    directory (``<data dir>/results/source-reception{,-v2}``, as ``_record_trees`` reads them)."""
+    from eeglayoutlab.jobs.records import RECORD_DIRECTORIES
+
+    legacy = [(Path(REAL_ROOT) / 'results/v2' / kind, True)
+              for kind in ('source_reception_jobs', 'source_reception_v2_jobs')]
+    data_dir = os.environ.get('EEG_KEY_PARITY_DATA_DIR')
+    current = [(Path(data_dir) / 'results' / RECORD_DIRECTORIES[kind], False)
+               for kind in ('source', 'sourceV2')] if data_dir else []
+    return legacy + current
+
+
+def _stored_receptions(of_0x: bool) -> dict:
+    """The installation's reception caches of 0.x (``of_0x``) or of 1.0 by ``(kind, key)``, parsed; ``kind`` is
+    the tree's name."""
     stored = {}
-    for kind in ('source_reception_jobs', 'source_reception_v2_jobs'):
-        directory = Path(REAL_ROOT) / 'results/v2' / kind
+    for directory, legacy in _reception_trees():
+        if legacy is not of_0x:
+            continue
         for entry in sorted(directory.iterdir()) if directory.is_dir() else ():
             cache = entry / 'cache.json'
             if KEY.fullmatch(entry.name) and cache.is_file():
-                stored[(kind, entry.name)] = jsjson.parse(cache.read_bytes().decode('utf-8', errors='replace'))
+                stored[(directory.name, entry.name)] = jsjson.parse(
+                    cache.read_bytes().decode('utf-8', errors='replace'))
     return stored
+
+
+class _DataDirRecords(py_records.RecordLayout):
+    """1.0's record layout (``jobs.records.RecordLayout``) at the data directory ``EEG_KEY_PARITY_DATA_DIR`` names,
+    whatever ``EEGLAYOUTLAB_DATA_DIR`` says (tests/conftest.py gives every test an empty one): the service's records,
+    read as it reads them. It gives no workers' cache and no execution lock there."""
+
+    def __init__(self, data_dir: str) -> None:
+        self.data_dir = data_dir
+
+    def base(self, root: str) -> str:
+        return nodepath.join(nodepath.resolve(self.data_dir), 'results')
+
+    def lock_directory(self, root: str) -> str:
+        raise py_records.RecordError(f'The records of {self.data_dir} are only read.')
+
+    def cache_directory(self, root: str) -> str:
+        raise py_records.RecordError(f'The records of {self.data_dir} are only read.')
+
+
+def _tree_state(directory: str) -> list:
+    """Every entry below ``directory`` with its kind, size and modification time: what a write would change."""
+    return sorted((path.relative_to(directory).as_posix(), path.is_dir(), path.lstat().st_size,
+                   path.lstat().st_mtime_ns) for path in Path(directory).rglob('*'))
 
 
 def _spacing_reception(library: Any, request: Any) -> bool:
@@ -1316,7 +1360,7 @@ def _k_reception(library: Any, request: Any) -> Optional[str]:
 
 @pytest.mark.data_bundle
 @real_root
-def test_real_root_reception_caches_rederive_their_keys():
+def test_real_root_reception_caches_rederive_their_keys(monkeypatch):
     """Every stored reception cache of the installation, read only: its request's context today (whether that key
     is still the directory's is printed, inputs move on), its original download (``savedResult``) and the queue's
     startup finish time from the record as stored, and the time pure-Python ``JSON.stringify`` takes for the result.
@@ -1327,9 +1371,39 @@ def test_real_root_reception_caches_rederive_their_keys():
     download and finish time are read back as for 64.
 
     Plan 0005 slice 9 (decision K8): a request of either version on a layout at a wider spacing is Python's alone
-    too."""
+    too.
+
+    The caches of 0.x are under the root and are read as 1.0 reads a record of 0.x, through the legacy record layout
+    (``jobs.records.LEGACY_LAYOUT``, which only reads); those of 1.0 are in the data directory
+    ``EEG_KEY_PARITY_DATA_DIR`` names (``_reception_trees``), read by a library and a service whose records are that
+    directory's (``_DataDirRecords``), which the test leaves as it found it. Both are read under Python's rules (the
+    test is one of tests/conftest.py's ``PYTHON_RULES``): the Node host's rules list the files of ``src/compact_eeg``,
+    which left the tree in phase 4, so they no longer run. The data tier computes the 1.0 caches through the service on
+    a fresh root, which holds none of 0.x; with the variable set, an installation without a reception cache fails
+    rather than skips."""
     require('pydantic')
+    legacy, current = _stored_receptions(True), _stored_receptions(False)
+    data_dir = os.environ.get('EEG_KEY_PARITY_DATA_DIR')
+    if not legacy and not current:
+        assert not data_dir, f'no reception cache under {REAL_ROOT}/results/v2 or in {data_dir}/results'
+        pytest.skip('the installation holds no reception cache')
+    if legacy:
+        with monkeypatch.context() as patch:
+            patch.setattr(py_records, 'LAYOUT', py_records.LEGACY_LAYOUT)
+            _read_back_receptions(legacy)
+    if current:
+        before = _tree_state(data_dir)
+        monkeypatch.setattr(py_records, 'LAYOUT', _DataDirRecords(data_dir))
+        _read_back_receptions(current)
+        assert _tree_state(data_dir) == before, f'{data_dir} changed'
+
+
+def _read_back_receptions(stored: dict) -> None:
+    """``test_real_root_reception_caches_rederive_their_keys`` on the caches ``stored`` (``_stored_receptions``),
+    under the record layout in force; their contexts are computed under Python's rules (``ReceptionCases.run``
+    without its Node rules)."""
     import asyncio
+    import functools
     import time
 
     from eeglayoutlab.jobs.library import Library
@@ -1339,14 +1413,12 @@ def test_real_root_reception_caches_rederive_their_keys():
 
     from .reception_support import ReceptionCases
 
-    stored = _stored_receptions()
-    if not stored:
-        pytest.skip('the installation holds no reception cache')
     requests = {key: normalize_reception_request(cache['result']['request']) for (_, key), cache in stored.items()}
     cases = [{'id': key, 'root': REAL_ROOT, 'request': request} for key, request in requests.items()]
     python = ReceptionCases(reuse=True)
+    run = functools.partial(ReceptionCases.run.__wrapped__, python)
     try:
-        outcomes = {case['id']: python.run(case) for case in cases}
+        outcomes = {case['id']: run(case) for case in cases}
     finally:
         python.close()
     config = py_runtime.runtime_config(REAL_ROOT, env={})

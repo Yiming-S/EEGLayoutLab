@@ -1,6 +1,6 @@
 # Contributing
 
-Start with [source installation](docs/source-installation.md), [architecture](docs/architecture.md), and [model definitions](docs/model-and-metrics.md). EEGLayoutLab is maintained as a local web application; the native Mac wrapper has been retired.
+Start with [source installation](docs/source-installation.md), [architecture](docs/architecture.md), and [model definitions](docs/model-and-metrics.md). To add a search, optimization or evaluation method, read the [developer guide](docs/developer-guide.md) first: where such a method plugs in, what it must not move, and the tests it needs. EEGLayoutLab is maintained as a local web application; the native Mac wrapper has been retired.
 
 ## Change boundaries
 

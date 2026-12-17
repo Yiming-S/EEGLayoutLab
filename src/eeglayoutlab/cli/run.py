@@ -14,6 +14,14 @@ key equals the service's, and a refusal of the worker fails with the service's m
 Phase 4, slice 14: a run file (``science.RUN_SCHEMA``) and a study file (``STUDY_SCHEMA``) hold keys and identities,
 so 0.4.0 writes ``eeglayoutlab-cli-run/2`` and ``eeglayoutlab-cli-study/2``. Both are read when a file is written,
 so the comparisons with the Node CLI put 0.3's ``/1`` back.
+
+Missing data (``jobs.missing_data``): a request of ``evaluate`` or ``search`` that passes its own checks and meets a
+fault while the base model data is not installed fails (exit status 1, its error file) with the service's
+``BASE_MISSING`` in place of the forward bank's ``ENOENT``, the terminal adding the command that installs it
+(``quickstart.model_data_install_hint``); ``study`` refuses such a root after its own checks and before it prepares
+a case (exit status 2). A shared layout's request (``design_head_ids``) whose heads are not installed, or with fewer
+than two heads installed, fails as that request's failure with the message that names every head package to install
+and its command (``shared_refusal``), in place of the schema's or the identity's own refusal.
 """
 from __future__ import annotations
 
@@ -552,6 +560,41 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
 SEARCH_TIMEOUT_MS = 180000
 
 
+def _missing_heads(env: CliEnvironment, raw: Any, error: ValueError) -> None:
+    """Raises the refusal that names the head packages a shared layout's request ``raw`` needs
+    (``missing_data.shared_refusal``) in place of ``error``; returns when ``error`` is about something else."""
+    from ..jobs.missing_data import shared_refusal
+
+    refusal = shared_refusal(env.root, raw, error)
+    if refusal is not None:
+        raise refusal from None
+
+
+def _missing_base(root: str, error: BaseException) -> Optional[ValueError]:
+    """The failure of a request of ``evaluate`` or ``search`` that met a fault, not a refusal, while the base model
+    data is not installed for ``root``: the service's ``BASE_MISSING``, as it answers such a submission (400), in
+    place of the fault (the forward bank's ``ENOENT``); ``None`` for a refusal, which the request's own checks give
+    before it reads the bank, and when the data is installed. The request fails (exit status 1), as every request
+    that cannot be computed does (plan 0007, S4)."""
+    if isinstance(error, ValueError):
+        return None
+    from ..jobs.missing_data import BASE_MISSING, base_installed
+
+    return None if base_installed(root) else ValueError(BASE_MISSING)
+
+
+def _refuse_missing_base(root: str) -> None:
+    """``ValueError`` (exit status 2, before any case is prepared) when the base model data is not installed for
+    ``root``: ``study`` prepares every case, reading the forward bank, before the first runs, and what refuses one
+    refuses the study."""
+    from ..jobs.missing_data import BASE_MISSING_ENGLISH, base_installed
+
+    if not base_installed(root):
+        from .quickstart import model_data_install_hint
+
+        raise ValueError(f'{BASE_MISSING_ENGLISH}.\n{model_data_install_hint(root, "base")}')
+
+
 def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> dict[str, Any]:
     """``searchOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``, with the masks in catalog order
     (``submitted_request``, plan 0005 decision K6), as the service computes them. A request its root's capacity
@@ -565,7 +608,11 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
 
     raw, run = split_submission(raw)
     limit = run.get('time_limit_seconds') if time_limit is UNDEFINED else time_limit
-    request = submitted_request(raw)
+    try:
+        request = submitted_request(raw)
+    except ValueError as error:
+        _missing_heads(env, raw, error)
+        raise
     stdin = worker_input(request, limit)
     timeout_ms = int(job_timeout(SEARCH_TIMEOUT_MS, limit) * 1000)
     capacity_check(request, read_capacity_table(env.root) if request.get('min_spacing_mm') is not None else None)
@@ -573,8 +620,12 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
         env = replace(env, python=env.native_python or env.python)
         shared = is_shared_search(request)
         build_identity = shared_search_identity if shared else head_search_identity
-        identity = build_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
-                                  None, runtime_identity(env.python, env.root))
+        try:
+            identity = build_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
+                                      None, runtime_identity(env.python, env.root))
+        except ValueError as error:
+            _missing_heads(env, raw, error)
+            raise
         result = run_worker_sync(
             env, SHARED_WORKER_SCRIPT if shared else radius_jobs.HEAD_WORKER_SCRIPT, stdin,
             threads=2, timeout_ms=timeout_ms, label='search',
@@ -608,6 +659,7 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
 def run_study(env: CliEnvironment, raw_input: Any) -> dict[str, Any]:
     """``study(env, input)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
     normalized = normalize_study_input(raw_input)
+    _refuse_missing_base(env.root)  # after the study's own checks, before its cases are prepared (exit status 2)
     heads = normalized['protocol'] == 'heads'
     cases: list[dict[str, Any]] = []
     runs: list[dict[str, Any]] = []
@@ -887,6 +939,7 @@ def _execute(
         with_data_prior(raw_jobs[0][1], prior)
     time_limit = search_time_limit(options) if command == 'search' else UNDEFINED
     failed = 0
+    hinted = False
     for name, given in raw_jobs:
         sys.stderr.write(f'{name}\n')
         sys.stderr.flush()
@@ -904,11 +957,17 @@ def _execute(
             # Every request of a batch is the command's work: one the service's checks refuse, a plugin that cannot
             # be used among them, is that request's failure, whatever its place (plan 0007, S4; 0.5 exited 2).
             failed += 1
-            record = error_record(raw, error)
+            missing = _missing_base(env.root, error)
+            record = error_record(raw, missing or error)
             with science.working():
                 _write_outcome(out_dir, name, 'error', record)
             from .english import english  # the file keeps the service's text; the terminal reads English
             sys.stderr.write(f"  failed: {english(record['error'])}\n")
+            if missing is not None and not hinted:
+                from .quickstart import model_data_install_hint
+
+                sys.stderr.write(f"{model_data_install_hint(env.root, 'base')}\n")
+                hinted = True
             sys.stderr.flush()
     return 1 if failed else 0
 

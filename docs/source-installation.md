@@ -45,7 +45,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-Re-running `scripts/setup_local.py` skips finished stages; `--plan` previews them without changing files. For the [Linux route](#linux-x86_64) or [complete SoftwareX replay](reproduce-softwarex.md), you will also need a model mirror containing the coordinate-table and head packages.
+Re-running `scripts/setup_local.py` skips finished stages; `--plan` previews them without changing files. The coordinate table that the [Linux route](#linux-x86_64) needs (`scalp-node-table`) and the Ernie head (`head-ernie_xh`) are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) and install by name. The [complete SoftwareX replay](reproduce-softwarex.md) also needs the ten IXI heads, which are not published yet and come from a maintainer-supplied model mirror.
 
 ## Step-by-step manual setup (reference)
 
@@ -133,7 +133,7 @@ The legacy Node host left the repository in phase 4; hosted deployments run it f
 
 Linux uses a smaller Python 3.11.14 environment without SimNIBS: the same `numpy 2.3.0`, `scipy 1.17.1`, and `threadpoolctl 3.6.0` as macOS, plus `cortech 0.1`, `numba 0.64.0`, `llvmlite 0.46.0`, and `nibabel 5.3.3` for scalp projection. Everything is pinned by SHA-256 in [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json), [`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) (77 conda-forge packages), and [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt) (5 wheels), with no compilation from source.
 
-With `base` alone, Linux runs regional search (`search`) and v1 signal simulation. Evaluating new coordinates (`evaluate`) needs the nominal scalp-node table (`scalp-node-table`, ~1.40 GB), and cross-head studies need head packages (`head-<id>`). Install them from a model mirror or copy them from the Mac that built them ([server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
+With `base` alone, Linux runs regional search (`search`) and v1 signal simulation. Evaluating new coordinates (`evaluate`) needs the nominal scalp-node table (`scalp-node-table`, ~1.40 GB), and cross-head studies need head packages (`head-<id>`). `scalp-node-table` and `head-ernie_xh` install by name from the GitHub Release `data-1.0.0`; the conductivity scenarios and the IXI heads are not published yet and install from a maintainer-supplied model mirror (`--from`). You can also copy them from the Mac that built them ([server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
 
 - `results/v2/current_scalp_node_table.json` and `results/v2/scalp_node_table/<table_id>/`: nominal coordinate table (`scalp-node-table`).
 - `results/v2/heads/<id>/` (~1 GB each): cross-head studies (`head-<id>`).
@@ -152,11 +152,11 @@ With `base` alone, Linux runs regional search (`search`) and v1 signal simulatio
 
 ### Install
 
-With a model mirror holding `base` and `scalp-node-table`, run from the repository root:
+Run from the repository root (`--install-table` downloads `scalp-node-table` from the GitHub Release `data-1.0.0`; add `--from /path/to/model-mirror` to install it from an offline mirror instead):
 
 ```sh
-python3 scripts/setup_local.py --install-table --from /path/to/model-mirror --smoke
-.venv/bin/eeglayoutlab quickstart --from /path/to/model-mirror
+python3 scripts/setup_local.py --install-table --smoke
+.venv/bin/eeglayoutlab quickstart
 ```
 
 Setup installs and links the table before running the coordinate-evaluation smoke check. For all four examples and eleven heads, see [complete SoftwareX replay](reproduce-softwarex.md).
@@ -168,7 +168,7 @@ python3 scripts/bootstrap_runtime.py
 python3 scripts/bootstrap_runtime.py --execute
 ```
 
-Pass `--conda /path/to/micromamba` if needed. The service and CLI pick up `.runtime/compute-linux-64/` automatically when `.runtime/simnibs-4.6.0/` is absent. Verify an installed table with:
+Pass `--conda /path/to/micromamba` if needed. The service and CLI pick up `.runtime/compute-linux-64/` automatically when `.runtime/simnibs-4.6.0/` is absent. The check below reads the table from the checkout, so it needs the table installed and placed there (`setup_local.py --install-table` does both; after a plain `data install`, run `.venv/bin/eeglayoutlab data compose`). Verify it with:
 
 ```sh
 PYTHONPATH=src .runtime/compute-linux-64/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify
@@ -215,7 +215,7 @@ Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-insta
 docker run -it --name eeglayoutlab -p 127.0.0.1:8765:8765 ubuntu:24.04 bash
 ```
 
-Inside the container, install the prerequisites, Miniforge and Node.js, then run the Linux setup. It downloads the public base data; with a mirror, add `--install-table --from /mirror` as in [Install](#install).
+Inside the container, install the prerequisites, Miniforge and Node.js, then run the Linux setup. It downloads the public base data; add `--install-table` as in [Install](#install) for the coordinate table (with a mirror mounted, also `--from /mirror`).
 
 ```sh
 apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 xz-utils socat

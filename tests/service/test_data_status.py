@@ -2,10 +2,16 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from eeglayoutlab.data import cli as data_cli
 from eeglayoutlab.data.index import DataIndex, IndexEntry
+from eeglayoutlab.data.store import Store, read_source
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import create_app
 from worker_files import resources_link
@@ -155,3 +161,41 @@ def test_invalid_package_index_does_not_hide_installed_data(tmp_path: Path) -> N
     assert code == 200
     assert body['base_ready'] is True
     assert body['downloadable_packages'] == []
+
+
+def _install_base(source: Path, store: Path) -> Path:
+    """Builds a small ``base`` package from ``source`` and installs it into the store ``store``; returns its path."""
+    records = []
+    for path, data in (('data/external/m2m_ernie/ernie.msh', b'mesh' * 100), ('data/SOURCES.md', b'# Sources\n'),
+                       ('results/v2/current_multiregion_bank.json', b'{"bank": 1}')):
+        (source / path).parent.mkdir(parents=True, exist_ok=True)
+        (source / path).write_bytes(data)
+        records.append({'path': path, 'size_bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+    (source / 'data/manifest.json').write_text(json.dumps({
+        'schema_version': 'eeglayoutlab-data-bundle/1', 'bundle_id': 'test-bundle', 'files': records}), 'utf-8')
+    out = source.parent / 'out'
+    assert data_cli.main(['data', 'build', '--root', str(source), '--out', str(out), '--only', 'base',
+                          '--archive', 'base']) == 0
+    installed, _ = Store(store).install(read_source(str(out / 'base-1.0.0.json')))
+    return installed.path
+
+
+def test_data_status_names_installed_packages_that_are_damaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fix D (the 1.0.0 review of a clean installation): an installed package whose file is missing or of another
+    size than its manifest says is listed in ``damaged_packages``, which the web app shows as installed but damaged
+    with the command that repairs it; the member is absent while nothing is damaged."""
+    store = tmp_path / 'store'
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(store))
+    package = _install_base(tmp_path / 'source', store)
+    root = tmp_path / 'root'
+    _write_manifest_root(root, with_base=False, with_table=False, with_simnibs=False)
+    code, body = _get_status(root)
+    assert code == 200 and 'damaged_packages' not in body
+    bank = package / 'results/v2/current_multiregion_bank.json'
+    bank.chmod(0o644)
+    bank.write_bytes(b'{}')
+    code, body = _get_status(root)
+    assert code == 200 and body['damaged_packages'] == ['base']
+    bank.unlink()
+    code, body = _get_status(root)
+    assert code == 200 and body['damaged_packages'] == ['base']

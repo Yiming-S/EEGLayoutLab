@@ -1946,6 +1946,14 @@
     "source": "先安装基础模型数据（base，约 0.41 GB），即可运行区域搜索。",
     "en": "Install the base model data (base, about 0.41 GB) to run regional searches."
   },
+  "data_notice_damaged_title": {
+    "source": "数据包已安装但已损坏：{{0}}",
+    "en": "Installed but damaged data packages: {{0}}"
+  },
+  "data_notice_damaged_body": {
+    "source": "这些数据包的部分文件缺失，或大小与其清单不符。再次安装前须先移除损坏的副本，请运行下列命令。",
+    "en": "Some files of these packages are missing or differ in size from their manifests. Remove the damaged copy before installing it again: run the commands below."
+  },
   "data_notice_mirror_instruction": {
     "source": "请向维护者获取与当前版本匹配的数据镜像，再把命令中的 /path/to/model-mirror 换成镜像目录。",
     "en": "Get the data mirror for this version from the maintainer and replace /path/to/model-mirror with the mirror directory."

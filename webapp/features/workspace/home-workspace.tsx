@@ -3,7 +3,7 @@
 import { readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, FlaskConical, FolderKanban, Grid3x3, Import, PencilRuler, Search } from 'lucide-react';
-import { DataReadinessNotice } from '@/components/data-readiness-notice';
+import { DataNotice } from './data-notice';
 import { FirstLayoutExampleLink } from '@/components/first-layout-example-link';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
@@ -298,7 +298,7 @@ export default function HomeWorkspace() {
           <FirstLayoutExampleLink ar={ar} />
         </div>
       </header>
-      <DataReadinessNotice scope="home" />
+      <DataNotice scope="home" />
       {start ? <StartHere ar={ar} onClose={() => showStart(false)} /> : start === false && <NewLayout ar={ar} />}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <RecentLayouts layouts={layouts} ar={ar} error={error} />

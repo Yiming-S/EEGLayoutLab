@@ -716,3 +716,59 @@ def test_doctor_smoke_interrupted_ends_with_130_not_a_failed_calculation(tmp_pat
     assert code == 130
     assert 'did not match' not in captured.out + captured.err
     assert captured.err.count('interrupted') == 1
+
+
+def test_doctor_calls_a_damaged_package_installed_but_damaged_and_reports_what_an_interrupted_install_left(
+        tmp_path: Path, monkeypatch, capsys) -> None:
+    """Fixes C and D (the 1.0.0 review of a clean installation) and findings 1, 4–6 of their review: an installed
+    package whose file is of another size than its manifest says is "installed but damaged", with the command that
+    removes and installs it again in the store and from the root doctor was given (``--data-dir``, ``--root``), never
+    "missing" with an install that would do nothing; ``doctor --json`` names it in ``model_data.damaged_packages``.
+    The folders an interrupted install left (of this host, by a process that has ended) are a warning with their
+    size; those that may belong to an install that is still running (a name of 1.0.0 that changed lately) are named
+    apart and left alone."""
+    import shlex
+
+    from eeglayoutlab.data.store import host_tag
+
+    root = tmp_path / 'source'
+    _write_synthetic_packages_mirror(root, tmp_path / 'mirror')
+    static = static_export(tmp_path / 'static')
+    store = tmp_path / 'store'
+    assert data_cli.main(['data', '--data-dir', str(store), 'install', '--from', str(tmp_path / 'mirror'),
+                          '--root', str(root)]) == 0
+    monkeypatch.setattr(quickstart_cli, '_probe_compute_python',
+                        lambda _: (True, '3.11', {'numpy', 'scipy', 'cortech', 'numba', 'nibabel'}))
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))  # no workspace is looked for in the real home
+    monkeypatch.chdir(tmp_path)
+    doctor = ['doctor', '--root', str(root), '--static', str(static), '--data-dir', str(store)]
+    capsys.readouterr()
+    cli_main.main([*doctor, '--json'])
+    assert jsjson.parse(capsys.readouterr().out)['model_data']['damaged_packages'] == []  # always there
+    bank = data_cli.Store(store).find('base').path / 'results/v2/current_multiregion_bank.json'
+    bank.chmod(0o644)
+    bank.write_bytes(b'{}')
+    ended = subprocess.Popen([sys.executable, '-c', 'pass'])
+    ended.wait()
+    left = store / f'packages/.staging-scalp-node-table-1.0.0-{host_tag()}-{ended.pid}-0123abcd'
+    running = store / 'packages/.staging-head-ixi002-1.0.0-0123abcd'
+    for folder, size in ((left, 2048), (running, 1024)):
+        folder.mkdir()
+        (folder / 'rows.npy').write_bytes(b'r' * size)
+    assert cli_main.main(doctor) == 1
+    out = capsys.readouterr().out
+    data = f'.venv/bin/eeglayoutlab data --data-dir {shlex.quote(str(store))}'
+    assert ('[WARN] Base model data: installed but damaged (results/v2/current_multiregion_bank.json: size 2, '
+            f'manifest 14)\nRun this command from the source checkout.\n{data} remove base && {data} install base '
+            f'--root {shlex.quote(str(root))} --from "/path/to/model-mirror"\nReplace /path/to/model-mirror with the '
+            'model mirror directory or URL supplied by the maintainers.\n') in out
+    assert 'Base model data: missing' not in out and '[ OK ] Base model data' not in out
+    assert ('[WARN] Package cache: 1 folder(s) left by an interrupted install or removal, 2.0 KiB '
+            f'({left.name}); the next eeglayoutlab data install or remove deletes them\n') in out
+    assert ('[INFO] Package cache: 1 folder(s) of an install or removal that may still be running, 1.0 KiB '
+            f'({running.name}); they are left alone\n') in out
+
+    assert cli_main.main([*doctor, '--json']) == 1
+    report = jsjson.parse(capsys.readouterr().out)
+    assert report['ok'] is False and report['failures'] == 1
+    assert report['model_data']['damaged_packages'] == ['base']

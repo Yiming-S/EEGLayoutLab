@@ -5,11 +5,12 @@ name: Data tier
 # keyed by the exact manifest SHA-256 digests in data/packages.json, composes it into the checkout, and runs:
 #   1. eeglayoutlab data verify
 #   2. pytest -m 'data_bundle and not native_runtime and not real_bank' (real-data forward/search/reception + stored
-#      record checks) in the table environment
+#      record checks, the three opt-in tests on the bank among them) in the table environment
 #   3. the stored records of the composed root re-derive their keys and read back (EEG_KEY_PARITY_ROOT)
 #   4. eeglayoutlab examples run --skip-cross-head against examples/expected.json (within 1e-6)
 #   5. pytest -m 'data_bundle and real_bank and not native_runtime': the plugin tests that compute on the real bank,
-#      in a virtual environment over the table environment with the dev and service extras (plan 0006, slice 12)
+#      in a virtual environment over the table environment with the dev and service extras (plan 0006, slice 12), and
+#      the one of them that needs the scalp-node table absent, on a root with the base package alone
 #   6. the example plugins installed into the table environment and run on real data against their records
 #      (tests/plugins/test_examples_real_data.py; plan 0006, slice 12)
 #
@@ -264,8 +265,13 @@ jobs:
           "$TABLE_PY" -m venv --system-site-packages "$RUNNER_TEMP/plugin-tests"
           "$RUNNER_TEMP/plugin-tests/bin/python" -m pip install -e '.[dev,service]'
       - name: Run data_bundle tests on the real root
+        # The three opt-in tests on the base package's bank (no FEM, no record, no SimNIBS): the frozen Ernie geometry
+        # of tests/test_local_radius_compute.py and the reception workers of tests/test_source_reception{,_v2}.py.
         env:
           EEG_REQUIRE_SCHEMA_PARITY: '1'
+          LOCAL_RADIUS_REAL_BANK: '1'
+          SOURCE_RECEPTION_REAL_BANK: '1'
+          SOURCE_RECEPTION_V2_REAL_BANK: '1'
         run: |
           TEST_PY="$RUNNER_TEMP/plugin-tests/bin/python"
           PYTHONPATH=src "$TEST_PY" -m eeglayoutlab.workers.build_scalp_node_table --verify
@@ -327,7 +333,25 @@ jobs:
           EEG_REQUIRE_SCHEMA_PARITY: '1'
         run: |
           "$RUNNER_TEMP/plugin-tests/bin/python" -B -m pytest tests \
-            -m 'data_bundle and real_bank and not native_runtime' -q -p no:cacheprovider
+            -m 'data_bundle and real_bank and not native_runtime' -q -rs -p no:cacheprovider
+      - name: Run the real-bank test that needs a root without the scalp-node table
+        # tests/test_api.py::test_new_coordinates_without_the_table_are_refused_before_anything_is_computed needs the
+        # bank and no scalp-node table: the step above skips it, as its root holds both. A root of its own, this commit
+        # with the base package alone composed, runs it; the two checks make a skip there impossible.
+        env:
+          EEG_REQUIRE_REAL_BANK: '1'
+          EEG_REQUIRE_SCHEMA_PARITY: '1'
+        run: |
+          BASE_ROOT="$RUNNER_TEMP/base-only-root"
+          mkdir -p "$BASE_ROOT"
+          git archive HEAD | tar -x -C "$BASE_ROOT"
+          EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" eeglayoutlab data compose base --root "$BASE_ROOT"
+          test -f "$BASE_ROOT/results/v2/current_multiregion_bank.json"
+          test ! -e "$BASE_ROOT/results/v2/current_scalp_node_table.json"
+          cd "$BASE_ROOT"
+          "$RUNNER_TEMP/plugin-tests/bin/python" -B -m pytest \
+            tests/test_api.py::test_new_coordinates_without_the_table_are_refused_before_anything_is_computed \
+            -m 'data_bundle and real_bank and not native_runtime' -q -rs -p no:cacheprovider
       - name: Run the example plugins on real data against their records
         # Plan 0006, slice 12: the three wheels, built offline with the setuptools of the dev extra, installed into
         # the table environment with this interpreter's pip, then run through the command line, the Python interface

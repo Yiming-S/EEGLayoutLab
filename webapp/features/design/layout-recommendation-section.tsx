@@ -2,6 +2,7 @@
 
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { ModelDataInstallHint, useDataStatus } from '@/components/data-readiness-notice';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { ShowcaseComputeNotice } from '@/components/showcase-banner';
@@ -10,6 +11,10 @@ import {
   recommendationCounts, recommendationSearchesPerCount, RECOMMENDATION_SPACING_INVALID,
   type LayoutRecommendationPlan, type LayoutRecommendationResult, type SharedRecommendationSetting,
 } from '@/client/layout-recommendation';
+import {
+  baseMissing, headInstallTargets, RECOMMENDATION_BASE_MISSING, SHARED_HEADS_SUFFIX, SHARED_NO_HEADS, SHARED_TOO_FEW_INSTALLED,
+  sharedHeadShortfall, sharedOneHead, type DataReadiness,
+} from '@/lib/data-readiness';
 import { ERNIE_HEAD_OPTION } from '@/lib/head-search';
 import { layoutHref } from '@/lib/layout-page';
 import type { RecommendationAssessment, RecommendationHeadGroup, RecommendationMetrics } from '@/lib/layout-recommendation';
@@ -45,7 +50,8 @@ type Criteria = Partial<Record<typeof CRITERIA[number][0], string>>;
 type SingleResult = Extract<LayoutRecommendationResult, { mode: 'single' }>;
 type SharedResult = Extract<LayoutRecommendationResult, { mode: 'shared' }>;
 type SharedCandidate = SharedResult['candidates'][number];
-type PanelProps = { request: ComputeRequest | null; heads: DesignHeadLists; ar: number };
+/** `dataStatus` stands for the page's data status (`useDataStatus`) when it is given (the unit tests). */
+type PanelProps = { request: ComputeRequest | null; heads: DesignHeadLists; ar: number; dataStatus?: DataReadiness | null };
 type HeadName = (id: string) => string;
 
 function useHeadName(heads: DesignHeadLists): HeadName {
@@ -302,9 +308,30 @@ export function LayoutRecommendationResults({ result, heads, ar }: {
   </div>;
 }
 
-function RecommendationForm({ request, heads, ar }: PanelProps) {
+/**
+ * Why a shared layout cannot be searched with the heads this installation has: fewer than two installed, named, with
+ * the commands that install head packages (`ModelDataInstallHint`); `null` while the list is read or could not be
+ * read, and once two heads are installed (choosing two of them is the form's own message).
+ */
+export function SharedHeadsNotice({ heads, status, name }: {
+  heads: DesignHeadLists; status: DataReadiness | null; name: HeadName;
+}) {
+  const { tx } = useLanguage();
+  if (heads.loading || heads.error) return null;
+  const installed = heads.heads.map(({ head_id }) => head_id);
+  const shortfall = sharedHeadShortfall(installed, 0);
+  if (shortfall !== 'none' && shortfall !== 'one') return null;
+  return <div className="text-sm text-muted-foreground" data-shared-heads-installed={installed.length}>
+    <p>{tx(shortfall === 'none' ? SHARED_NO_HEADS : sharedOneHead(name(installed[0])))}</p>
+    <ModelDataInstallHint target={headInstallTargets(installed, status?.downloadable_packages ?? [])} suffix={SHARED_HEADS_SUFFIX} />
+  </div>;
+}
+
+function RecommendationForm({ request, heads, ar, dataStatus }: PanelProps) {
   const { tx } = useLanguage();
   const name = useHeadName(heads);
+  const live = useDataStatus().status;
+  const status = dataStatus !== undefined ? dataStatus : live;
   const rolePrefix = useId();
   const spacingId = useRef(0);
   const [mode, setMode] = useState<LayoutRecommendationPlan['mode']>('single');
@@ -347,12 +374,16 @@ function RecommendationForm({ request, heads, ar }: PanelProps) {
     mode, request, maxElectrodes, thresholds, designHeads, holdoutHeads, budget,
     ...(shared ? { sharedElectrodeCounts, sharedMinimumSpacingMm: baseSpacing, sharedSpacingsMm } : {}),
   } : null;
-  const blocked = !plan ? '先在上方选定佩戴区域并检查高级设置。'
+  const installedShortfall = shared && !heads.loading && !heads.error && headIds.length < 2;
+  // The base model data is read by every search: without it nothing can start, and the notice above says how to install it.
+  const blocked = baseMissing(status) ? RECOMMENDATION_BASE_MISSING
+    : !plan ? '先在上方选定佩戴区域并检查高级设置。'
     : shared && unsupportedCount ? '所选电极数量与当前区域数或配额规则不兼容。'
     : !counts.length ? '没有符合当前布置和上限的电极数。'
     : shared && invalidSpacing ? RECOMMENDATION_SPACING_INVALID
     : invalid ? '请输入有效的百分比和非负的定位误差。'
     : shared && request?.data_prior ? '共用布局使用各头模的默认源模型。请先取消上方的数据先验。'
+    : installedShortfall ? SHARED_TOO_FEW_INSTALLED
     : shared && designHeads.length < 2 ? '请至少选择两个头模参与布局选择。' : '';
   const plannedSearches = plan && !blocked && counts.length * (shared ? comparedSpacings.length : 1) * recommendationSearchesPerCount(plan);
   const budgetControl = <label className="lab-label">{tx('搜索次数')}
@@ -399,7 +430,8 @@ function RecommendationForm({ request, heads, ar }: PanelProps) {
       {!shared && <p className="text-sm"><span className="text-muted-foreground">{tx('当前头模')}</span> · {name(request?.head_id ?? '')}</p>}
       {shared && <fieldset disabled={isRunning} className="space-y-2 rounded-lg border border-border px-3 pb-3">
         <legend className="px-1 text-sm font-medium">{tx('选择头模及用途')}</legend>
-        {headIds.length === 0 && <p className="text-sm text-muted-foreground">{tx(heads.loading ? '正在读取可用头模…' : '请先安装头模数据包，或在稳健性研究中构建个人头模。')}</p>}
+        {headIds.length === 0 && heads.loading && <p className="text-sm text-muted-foreground">{tx('正在读取可用头模…')}</p>}
+        <SharedHeadsNotice heads={heads} status={status} name={name} />
         {heads.error && <p className="text-sm text-warning">{tx(heads.error)}</p>}
         {headIds.map((id, index) => <div key={id} className="grid items-center gap-1.5 py-0.5 sm:grid-cols-2">
           <label htmlFor={`${rolePrefix}-${index}`} className="break-all text-sm">{name(id)}</label>

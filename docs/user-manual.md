@@ -60,7 +60,7 @@ To read any chart in the app, you only need two things: **where sensors can go (
 
 ### Placement domains and anatomical region codes
 
-Regional searches place sensors on `4,847` usable spots on the Ernie scalp (default minimum center-to-center spacing `4 mm`, adjustable to `6–12 mm`):
+Regional searches place sensors on `4,847` usable spots on the Ernie scalp (default minimum center-to-center spacing `4 mm`, adjustable from `0.01` to `12 mm` in `0.01 mm` steps):
 
 - **Whole Scalp (`whole_surface`)**: Sensors can sit anywhere on the head—useful as an upper bound.
 - **Low-Hair Scalp (`low_hair`)**: Restricts sensors to forehead and around-ear low-hair zones for headbands and patches.
@@ -118,7 +118,7 @@ Open **Layout → Region Design (`/design`)** and work down the form in four ste
 2. **Set patch radius, channel count, spacing, and seed**:
    - **Max radius per region (`15–80 mm`, step `5 mm`)**: Controls patch size; `30–35 mm` is a good starting point.
    - **Objective**: **Lower-tail minimax** (default, balances overall field and blind spots) or **Subspace-info composite**.
-   - **Electrode count `K`**: Pick from **`8, 12, 16, 24, 32, 48, or 64`** (try `8` or `16` for wearables). Under tight radii, 24/32 channels can rival 64 on localization, though localization varies across seeds (`40.0–44.1%` for `24` channels at `45 mm` over seeds `0–2`), so check multiple seeds ([Validation scope](validation.md#layouts-of-8-to-64-electrodes-plan-0005)).
+   - **Electrode count `K`**: Pick from **`8, 12, 16, 24, 32, 48, or 64`** (a new design starts at `48`; try `8` or `16` for wearables). Under tight radii, 24/32 channels can rival 64 on localization, though localization varies across seeds (`40.0–44.1%` for `24` channels at `45 mm` over seeds `0–2`), so check multiple seeds ([Validation scope](validation.md#layouts-of-8-to-64-electrodes-plan-0005)).
    - **Electrode diameter & edge gap**: Enter your physical sensor diameter and desired gap; the search keeps every pair of electrode centres at least their sum apart, to `0.01 mm` (up to `12 mm`, or click **Spacing 8 / 10 / 12 mm** presets; blank defaults to `4 mm`). Where a capacity estimate has been precomputed for the spacing, the page displays each region's capacity before running—if you ask for more electrodes than fit, **Start search** disables with the reason (increase radius, lower `K`, or reduce spacing). Chosen spacing sticks to the record (`… · Minimum spacing 10 mm`) and carries into edits, evaluations, and studies.
    - **Search seed (`0–9`, default `0`)**: Sets the random start and localization noise stream (`&seed=2`); use a sweep below to run several seeds automatically.
 3. **(Optional) Add a noise model or brain-function prior**:
@@ -145,7 +145,7 @@ By default, every brain region is weighted equally. In **Region Design (`/design
 In **Region Design**, set the placement area, radius cap per region, and minimum electrode spacing, then open **Recommend a layout**. For example, choose two patches on `AL` and `AR` for bilateral ear placement and set the electrode limit for the device. If you leave the patch positions open, choose **Whole Scalp** or **Low-Hair** for the search to place them. A run uses the quota, noise, and geometry settings on the form.
 
 - **One head.** The run tries the available counts up to your limit, using two field-retention search seeds per count by default or three with the extended budget. With amplitude or localization requirements, it also makes one search per count under the selected composite or default lower-tail minimax objective. It then scores every fixed layout with localization noise seed `42`. With performance requirements, the result names the tested layout with the fewest electrodes that meets all of them. It also names the layout with the highest field retention. The table shows the counts tested and the status of each search.
-- **Shared layout.** Choose at least two ready head models for selection. A joint search places one common layout and checks the full minimum spacing on the template and every selection head. It re-evaluates the fixed coordinates using each head’s standard 64 reference and ranks by lowest field retention across the selection heads. When you set performance requirements, a recommendation must meet them on every selection head. The chosen layout is then evaluated on any held-out heads.
+- **Shared layout.** Choose at least two ready head models for selection. A joint search places one common layout and checks the full minimum spacing on the template and every selection head. It re-evaluates the fixed coordinates using each head’s standard 64 reference and ranks by lowest field retention across the selection heads. When you set performance requirements, a recommendation must meet them on every selection head. The chosen layout is then evaluated on any held-out heads. With fewer than two heads installed, the page says how many are and shows the command that installs each missing head package; without the base model data, **Start recommendation** stays disabled until it is installed.
 - **Explore spacing and electrode counts together.** Minimum spacing defaults to `4 mm` and accepts decimals. In the advanced settings, select several spacings and electrode counts. The table shows the status of each combination, its actual minimum spacing, and the lowest field retention across the selection heads. For example, compare `32`, `48`, and `64` electrodes at `4`, `4.5`, and `5 mm`. Fixed-coordinate evaluation at 64 electrodes requires balanced quotas. The table distinguishes a search that finds no layout within budget, missing results, and scores below a requested threshold.
 
 Keep the page open during a run. Stopping or leaving the page ends further submissions. An already submitted task can finish, and a repeat run can reuse eligible results.
@@ -285,7 +285,7 @@ This page gives you two tools:
 2. Choose a protocol:
    - **`noise_seeds`**: Repeat across multiple noise seeds to measure localization spread.
    - **`grid_displacements`**: Shift electrodes tangentially to simulate putting a cap on slightly crooked.
-   - **`heads`**: Evaluate across up to 11 packaged heads (`ernie_xh` + 10 `ixi*`; install with `eeglayoutlab data install --examples --from /path/to/model-mirror`) plus ready personal MRI heads.
+   - **`heads`**: Evaluate across up to 11 packaged heads (`ernie_xh` + 10 `ixi*`; install with `eeglayoutlab data install --examples --from /path/to/model-mirror`, since the ten IXI heads are not published yet and come from a maintainer-supplied mirror) plus ready personal MRI heads.
 3. Click **Save draft** → **Start study**. Finished cases archive snapshots under `<workspace>/studies/<id>/snapshots/`; if you stop the service mid-run, click **Resume study** next time.
 4. Inspect per-case status and Type-7 quantiles (**Median**, **P10**, **P90**).
 
@@ -390,7 +390,7 @@ Every scientific workflow runs headlessly without Node.js or a browser (see [Com
 | `doctor` | Check installation, cache & workspace health (`--workspace`, `--json`, `--smoke`) | `eeglayoutlab doctor --smoke` |
 | `serve` | Launch local web service (`--no-browser`, `--cache-only`, `--no-plugins`) | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | Copy legacy Node-host projects, studies & signal receipts into a workspace | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
-| `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`, `build`) | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
+| `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`, `build`) | `eeglayoutlab data install scalp-node-table` |
 | `design` | Convert 10-05, BIDS, `.elc`, `.sfp`, CSV, or a search run (8–63, or 64 balanced) into `DESIGN.json`, or read files with a format plugin (`--reader`) | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
 | `export` | Export `DESIGN.json` or any `8–64` search `.result.json` to `bids`, `mni`, `mne`, `eeglab`, or `svg`, or with a format plugin (`--writer`) | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
 | `search` | Run regional radius search from JSON request(s) or inline flags | `eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/` |
@@ -405,7 +405,7 @@ Every scientific workflow runs headlessly without Node.js or a browser (see [Com
 
 To run Example 3 (11 heads, seed 42, 6 mm shift), follow the [full replay instructions](reproduce-softwarex.md) and run `eeglayoutlab examples run`, then check `03-cross-head/study.json`.
 
-### End-to-end CLI recipe (from 10-05 labels to evaluation, Pareto table, and MNE/SVG export)
+### End-to-end CLI recipe (from 10-05 labels to evaluation and MNE/SVG export)
 
 ```sh
 # 1. Build a validated 64-channel design from standard 10-05 electrode names
@@ -466,7 +466,7 @@ A plugin runs with your rights: a process isolates its failures but is no sandbo
 ## 12. Frequently asked questions (FAQ)
 
 - **Why do request keys (`job.key`) differ between Mac and Linux when scores match?**
-  Cache keys name the platform (`osx-arm64`, `linux-64`) and the version and build of each numerical library (Python, NumPy, SciPy, `numba`, `cortech`, the BLAS and others) so caches from different runtimes never mix. Compare numerical scores across machines (macOS arm64 and Linux x86_64 agree to ~`1e-14`), not raw cache keys.
+  Cache keys name the platform (`osx-arm64`, `linux-64`) and the version and build of each numerical library (Python, NumPy, SciPy, `numba`, `cortech`, the BLAS and others) so caches from different runtimes never mix. Compare numerical scores across machines (macOS arm64 and Linux x86_64 agree to ~`4e-14`), not raw cache keys.
 - **Why does moving the reference line `τ` not start a calculation?**
   `τ` (`?ar=...`) is just a visual threshold applied to already-computed retention scores, so switching between `35%`, `60%`, and `85%` is instant.
 - **Why is "Simulate Signals" hidden on a layout searched under spatially correlated noise?**

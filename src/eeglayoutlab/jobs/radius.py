@@ -1,9 +1,9 @@
 """The radius search's identity and stored results: Node's ``local-compute-server.mjs``, statement by statement.
 
-- ``validate_worker_result`` is ``validateWorkerResult`` (line 65): a result is accepted only for the request it
-  was computed for, with 64 distinct points at least 4 mm apart, balanced regions, the geometry of the request and
-  a consistent minimum of the three retention scores. Since plan 0005 slice 9 the points are at least the request's
-  ``min_spacing_mm`` apart (4 mm when it is left out, Node's check).
+- ``validate_worker_result`` is ``validateWorkerResult`` (line 65): a result is accepted only for the request it was
+  computed for, with the request's ``electrode_count`` distinct points (64 when it is left out) at least 4 mm apart,
+  balanced regions, the geometry of the request and a consistent minimum of the three retention scores. Since plan 0005
+  slice 9 the points are at least the request's ``min_spacing_mm`` apart (4 mm when it is left out, Node's check).
 - ``code_identity`` replaces ``codeIdentity`` (99-109): ``{module name: sha256}`` over the radius worker's import
   closure, as the root's manifest records it (phase 4, slice 5; ``identity.code_digests``), read at
   ``nodepath.join(root, path)`` without a containment check, links followed (plan B8: unlike the design inputs).

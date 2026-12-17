@@ -16,6 +16,7 @@ import simulationCatalog from '../lib/i18n/simulation-catalog.json' with { type:
 import researchWorkflowCatalog from '../lib/i18n/research-workflow-catalog.json' with { type: 'json' };
 import layoutRecommendationCatalog from '../lib/i18n/layout-recommendation-catalog.json' with { type: 'json' };
 import { recommendMultiHead, recommendSingleHead } from '../lib/layout-recommendation.ts';
+import { baseMissing, damagedNotice, headInstallTargets, repairCommand, sharedHeadShortfall } from '../lib/data-readiness.ts';
 import { METHOD_ENTRIES, METHOD_GROUPS, docsHref, methodEntryDoc, movedSection } from '../lib/method-index.ts';
 import { COPYRIGHT_NOTICE, copyrightHref, isCopyrightHash } from '../lib/copyright.ts';
 import { documentationHref, METHOD_CONTENTS } from '../lib/documentation.ts';
@@ -239,6 +240,91 @@ void test('recommendation renders recorded counts, held-out scores, and saved la
     assert.doesNotMatch(noThresholdsHtml, locale === 'en' ? /Fewest electrodes meeting the requirements/ : /达标方案中电极最少/);
     if (locale === 'en') assert.doesNotMatch(visibleText(form + singleHtml + sharedHtml + sameHtml + noThresholdsHtml), /[\u3400-\u9fff]/);
   }
+});
+
+void test('pages wait for the base model data, call damaged packages damaged, and tell installed heads from chosen ones', () => {
+  const { LayoutRecommendationSection, SharedHeadsNotice } = loadUI('features/design/layout-recommendation-section.tsx');
+  const { DamagedDataBanner } = loadUI('features/workspace/data-notice.tsx');
+  const request = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'], electrode_count: 16 };
+  const model = head_id => ({ head_id, dataset: 'IXI', subject: head_id });
+  const heads = { heads: ['ernie_xh', 'ixi002'].map(model), error: '' };
+  const status = { installed_form: false, cache_only: false, base_ready: false,
+    downloadable_packages: ['base', 'scalp-node-table', 'head-ernie_xh', 'head-ernie_hd'] };
+  const damaged = { ...status, base_ready: true, damaged_packages: ['base', 'head-ixi002'] };
+
+  assert.equal(baseMissing(null), false);
+  assert.equal(baseMissing(status), true);
+  assert.equal(baseMissing({ ...status, cache_only: true }), false);
+  assert.equal(baseMissing({ ...status, base_ready: true }), false);
+  assert.equal(sharedHeadShortfall([], 0), 'none');
+  assert.equal(sharedHeadShortfall(['ernie_xh'], 1), 'one');
+  assert.equal(sharedHeadShortfall(['ernie_xh', 'ixi002'], 1), 'select');
+  assert.equal(sharedHeadShortfall(['ernie_xh', 'ixi002'], 2), null);
+  assert.deepEqual(headInstallTargets(['ernie_xh'], status.downloadable_packages), ['head-ernie_hd']);
+  assert.deepEqual(headInstallTargets([], status.downloadable_packages), ['head-ernie_xh', 'head-ernie_hd']);
+  assert.deepEqual(headInstallTargets([], ['base', 'head-ernie_xh']), ['--examples']);
+  assert.deepEqual(repairCommand(status, 'base'),
+    { command: '.venv/bin/eeglayoutlab data remove base && .venv/bin/eeglayoutlab data install base', needsMirror: false });
+  assert.deepEqual(repairCommand({ ...status, installed_form: true }, 'head-ixi002'), {
+    command: 'eeglayoutlab data remove head-ixi002 && eeglayoutlab data install head-ixi002 --from "/path/to/model-mirror"',
+    needsMirror: true,
+  });
+  assert.equal(damagedNotice(status), null);
+  assert.equal(damagedNotice({ ...damaged, cache_only: true }), null);
+  assert.equal(damagedNotice(damaged).base, true);
+  assert.equal(damagedNotice({ ...damaged, damaged_packages: ['head-ixi002'] }).base, false);
+
+  const submit = /<button(?=[^>]*type="submit")(?=[^>]*disabled="")[^>]*>/;
+  const name = id => id;
+  for (const locale of ['en', 'zh-CN']) {
+    const blocked = render(LayoutRecommendationSection, { request, heads, ar: 73, dataStatus: status }, locale);
+    assert.match(blocked, locale === 'en' ? /The base model data \(base\) is not installed, so a recommendation cannot start yet/
+      : /尚未安装基础模型数据（base），暂时不能开始推荐/);
+    assert.match(blocked, submit);
+    const ready = render(LayoutRecommendationSection, { request, heads, ar: 73, dataStatus: { ...status, base_ready: true } }, locale);
+    assert.doesNotMatch(ready, /暂时不能开始推荐|cannot start yet/);
+
+    const none = render(SharedHeadsNotice, { heads: { heads: [], error: '' }, status, name }, locale);
+    assert.match(none, locale === 'en' ? /A shared layout needs at least two installed heads, and none is installed/
+      : /共用布局至少需要两个已安装的头模，目前没有安装任何头模/);
+    assert.match(none, /data install head-ernie_xh/);
+    assert.match(none, /data install head-ernie_hd/);
+    const one = render(SharedHeadsNotice, { heads: { heads: [model('ixi002')], error: '' }, status, name }, locale);
+    assert.match(one, locale === 'en' ? /only one is installed: ixi002\./ : /目前只安装了 1 个：ixi002。/);
+    assert.match(one, /data install head-ernie_xh/);
+    assert.doesNotMatch(one, /data install head-ixi002/);
+    assert.equal(render(SharedHeadsNotice, { heads, status, name }, locale), '');
+    assert.equal(render(SharedHeadsNotice, { heads: { heads: [], error: '', loading: true }, status, name }, locale), '');
+    assert.equal(render(SharedHeadsNotice, { heads: { heads: [], error: 'unreadable' }, status, name }, locale), '');
+
+    const banner = render(DamagedDataBanner, { status: damaged }, locale);
+    assert.match(banner, locale === 'en' ? /Installed but damaged data packages: base, head-ixi002/ : /数据包已安装但已损坏：base、head-ixi002/);
+    assert.match(banner, /data-damaged-packages="base head-ixi002"/);
+    assert.match(banner, />\.venv\/bin\/eeglayoutlab data remove base &amp;&amp; \.venv\/bin\/eeglayoutlab data install base</);
+    assert.match(banner, /data remove head-ixi002 &amp;&amp; \.venv\/bin\/eeglayoutlab data install head-ixi002 --from &quot;\/path\/to\/model-mirror&quot;</);
+    assert.match(banner, locale === 'en' ? /Get the data mirror for this version from the maintainer/ : /请向维护者获取与当前版本匹配的数据镜像/);
+    assert.equal(render(DamagedDataBanner, { status }, locale), '');
+    if (locale === 'en') assert.doesNotMatch(visibleText(blocked + none + one + banner), /[㐀-鿿]/);
+  }
+
+  // The refusals of the service and the command line (jobs/missing_data.py) read in English through the catalog.
+  assert.equal(translateText('尚未安装基础模型数据（数据包 base）；未进行计算', 'en'),
+    'Base model data (the data package base) is not installed; nothing was computed');
+  assert.equal(translateText('共用布局至少需要两个已安装的设计头模，目前只安装了 1 个（ernie_xh）；未进行计算。安装命令：eeglayoutlab data install '
+    + 'head-ernie_hd && eeglayoutlab data install head-ixi002 --from <URL|DIR>（head-ixi002 尚未发布，须用 --from 指定数据镜像）', 'en'),
+  'A shared layout needs at least two installed design heads, and only one is installed (ernie_xh); nothing was computed. '
+    + 'Install with: eeglayoutlab data install head-ernie_hd && eeglayoutlab data install head-ixi002 --from <URL|DIR> '
+    + '(head-ixi002 not published yet: name a data mirror with --from)');
+  assert.equal(translateText('共用布局所选的头模尚未安装：head-ixi002、head-ixi013；未进行计算。安装命令：eeglayoutlab data install head-ixi002 '
+    + 'head-ixi013 --from <URL|DIR>（head-ixi002、head-ixi013 尚未发布，须用 --from 指定数据镜像）', 'en'),
+  'The heads chosen for the shared layout are not installed: head-ixi002, head-ixi013; nothing was computed. Install with: '
+    + 'eeglayoutlab data install head-ixi002 head-ixi013 --from <URL|DIR> (head-ixi002, head-ixi013 not published yet: '
+    + 'name a data mirror with --from)');
+  assert.equal(translateText('共用布局至少需要两个已安装的设计头模，目前没有安装任何头模；未进行计算。安装命令：eeglayoutlab data install head-ernie_xh', 'en'),
+    'A shared layout needs at least two installed design heads, and none is installed; nothing was computed. Install with: '
+    + 'eeglayoutlab data install head-ernie_xh');
+  assert.equal(translateText('共用布局所选的头模既未安装，也不在本版本的数据包索引中：nosuch；未进行计算', 'en'),
+    "The heads chosen for the shared layout are neither installed nor in this version's package index: nosuch; nothing was computed");
 });
 
 void test('translation preserves numbers, absent metrics, raw objects, and schema values', () => {

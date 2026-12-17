@@ -915,3 +915,507 @@ def test_an_unpublished_package_gets_no_url_and_a_name_outside_the_index_is_refu
         {'base': (), 'head-ixi002': ()}
     with pytest.raises(PackageError, match='--unpublished names no package of this index: head-ixi999'):
         build_index(manifests, '1.0.0', url_base='https://example.org/files', unpublished=['head-ixi999'])
+
+
+# --- Robustness of installs (the 1.0.0 review of a clean installation: archives, interruptions, damaged copies,
+# unpublished packages) -----------------------------------------------------------------------------------------------
+
+def _named_checkout(tmp_path: Path, science: Path, index: bytes) -> Path:
+    """A checkout whose resources are the science root's bundle list and the package index ``index``."""
+    root = resources_link(_checkout(tmp_path))
+    (root / 'src/compact_eeg').mkdir(parents=True)
+    _write(root, 'data/manifest.json', (science / 'data/manifest.json').read_bytes())
+    _write(root, 'data/packages.json', index)
+    return root
+
+
+def test_a_damaged_or_truncated_archive_names_the_package_and_the_archive_and_installs_nothing(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Fix B: an archive that does not match its manifest, or ends early, fails the install (exit 1, once it began)
+    with a message that names the package and the archive, says nothing was installed and how to go on: the install
+    by name from another mirror (a manifest path takes no ``--from``), with the options that chose the store, the
+    root and the index; that command installs it. No staging directory is left."""
+    import pickle
+    import shlex
+    import shutil
+
+    from eeglayoutlab.data.store import ArchiveDamaged
+
+    published = _publish(science, tmp_path / 'out', 'head-ixi002')
+    archive = tmp_path / 'out/head-ixi002-1.0.0.tar'
+    whole = archive.read_bytes()
+    flipped = bytearray(whole)
+    flipped[flipped.index(b'ixi002:sources.npz')] ^= 1
+    store_dir = tmp_path / 'store'
+    data = f'eeglayoutlab data --data-dir {shlex.quote(str(store_dir))}'
+    for damaged in (bytes(flipped), whole[:len(whole) // 2]):
+        archive.write_bytes(damaged)
+        with pytest.raises(ArchiveDamaged) as refused:
+            Store(store_dir).install(read_source(str(published)))
+        assert isinstance(refused.value, PackageError)
+        assert str(refused.value).endswith('; nothing was installed. Download it again, or install it from another '
+                                           'mirror: eeglayoutlab data install head-ixi002 --from <URL|DIR>')
+        copy = pickle.loads(pickle.dumps(refused.value))
+        assert type(copy) is ArchiveDamaged and str(copy) == str(refused.value) and copy.name == 'head-ixi002'
+        capsys.readouterr()
+        assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', str(published)]) == 1
+        err = capsys.readouterr().err.splitlines()[-1]  # after the progress lines
+        assert err.startswith('eeglayoutlab data: head-ixi002-1.0.0: the archive ')
+        assert 'head-ixi002-1.0.0.tar cannot be read whole or does not match its manifest (' in err
+        assert err.endswith('; nothing was installed. Download it again, or install it from another mirror: '
+                            f'{data} install head-ixi002 --from <URL|DIR>')
+        assert Store(store_dir).installed() == []
+        assert list((store_dir / 'packages').iterdir()) == []
+    # The damage itself is still said, as before.
+    archive.write_bytes(bytes(flipped))
+    with pytest.raises(PackageError, match='sources.npz does not match'):
+        Store(store_dir).install(read_source(str(published)))
+
+    # By name, from a mirror whose archive is damaged: the advice keeps --root, and installs from a good mirror.
+    mirror = _build_mirror(science, tmp_path / 'mirror')
+    damaged_mirror = tmp_path / 'damaged-mirror'
+    shutil.copytree(mirror, damaged_mirror)
+    (damaged_mirror / 'head-ixi002-1.0.0.tar').write_bytes(bytes(flipped))
+    root = _named_checkout(tmp_path, science, (mirror / 'packages.json').read_bytes())
+    capsys.readouterr()
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', 'head-ixi002', '--root', str(root),
+                          '--from', str(damaged_mirror)]) == 1
+    advised = f'{data} install head-ixi002 --root {shlex.quote(str(root))} --from <URL|DIR>'
+    # base, which it needs, came first and was installed: the message says so instead of "nothing was installed".
+    assert capsys.readouterr().err.splitlines()[-1].endswith(
+        '; it was not installed (this command installed base-1.0.0 before it). Download it again, or install it from '
+        f'another mirror: {advised}')
+    assert [item.manifest.name for item in Store(store_dir).installed()] == ['base']
+    argv = shlex.split(advised.replace('<URL|DIR>', shlex.quote(str(mirror))))
+    assert argv[0] == 'eeglayoutlab' and data_cli.main(argv[1:]) == 0
+    assert sorted(item.manifest.name for item in Store(store_dir).installed()) == ['base', 'head-ixi002']
+
+
+def _dead_pid() -> int:
+    """The id of a process of this host that has ended."""
+    import subprocess
+    import sys
+
+    child = subprocess.Popen([sys.executable, '-c', 'pass'])
+    child.wait()
+    return child.pid
+
+
+def _make_old(path: Path) -> None:
+    """Sets the modification time of ``path`` and of everything under it to 25 hours ago."""
+    import time
+
+    old = time.time() - 25 * 3600
+    for directory, _subdirectories, names in os.walk(path):
+        for name in names:
+            os.utime(os.path.join(directory, name), (old, old))
+        os.utime(directory, (old, old))
+
+
+def test_what_an_interrupted_install_left_is_listed_and_the_next_install_or_removal_deletes_it(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fixes C and 4–5 of its review: the staging and removal directories in the store name the host and the process
+    that made them. ``data list`` and ``data verify`` report them with their size: those of this host whose process
+    has ended, and any in which nothing changed for 24 hours (also the names of 1.0.0, which name no process), are
+    left by an interrupted install or removal, and the next install or removal deletes them (read-only files too);
+    those of a running process, of another host or of an old name that changed lately may still be in use and are
+    left alone. Where the lock of the store does not work they are named by path, to be deleted by hand."""
+    import subprocess
+    import sys
+
+    from eeglayoutlab.data import store as store_module
+
+    head = _publish(science, tmp_path / 'out', 'head-ixi002')
+    base = _publish(science, tmp_path / 'out', 'base')
+    store_dir = tmp_path / 'store'
+    packages = store_dir / 'packages'
+    Store(store_dir).install(read_source(str(head)))
+    here = store_module.host_tag()
+    elsewhere = f'{(int(here, 16) + 1) % 2 ** 32:08x}'
+    assert len(here) == 8 and here != elsewhere
+    if os.name != 'nt':
+        assert store_module.process_running(1)  # another user's: it may not be signalled, and it runs
+
+    def leave(name: str, size: int) -> Path:
+        target = packages / name / 'results/v2/heads/ixi002/sources.npz'
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b'x' * size)
+        target.chmod(0o444)  # installed files are read-only
+        return packages / name
+
+    dead = _dead_pid()
+    alive = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])
+    try:
+        ended = f'.staging-head-ernie_xh-1.0.0-{here}-{dead}-0123abcd'
+        running = f'.staging-base-1.0.0-{here}-{alive.pid}-89abcdef'
+        leave(ended, 4000)
+        _make_old(leave('.removing-base-1.0.0-4567ef01', 1000))  # a name of 1.0.0, unchanged for 25 hours
+        leave(running, 3000)
+        leave('.removing-head-ixi003-1.0.0-fedcba98', 2000)  # a name of 1.0.0 that changed lately
+        leave(f'.staging-head-ixi004-1.0.0-{elsewhere}-{dead}-00000000', 500)  # another host's
+        capsys.readouterr()
+        for command, code in (('list', 0), ('verify', 0)):
+            assert data_cli.main(['data', '--data-dir', str(store_dir), command]) == code
+            out = capsys.readouterr().out
+            assert ('2 folder(s) left by an interrupted install or removal, 5.00 kB; the next eeglayoutlab data '
+                    'install or remove deletes them:\n  .removing-base-1.0.0-4567ef01  1.00 kB\n'
+                    f'  {ended}  4.00 kB\n'
+                    '3 folder(s) of an install or removal that may still be running, 5.50 kB; they are left alone:\n'
+                    '  .removing-head-ixi003-1.0.0-fedcba98  2.00 kB\n'
+                    f'  {running}  3.00 kB\n'
+                    f'  .staging-head-ixi004-1.0.0-{elsewhere}-{dead}-00000000  500 B\n') in out
+        with monkeypatch.context() as patched:  # a store whose lock does not work: delete them by hand
+            patched.setattr(Store, 'lock_works', lambda self: False)
+            assert data_cli.main(['data', '--data-dir', str(store_dir), 'list']) == 0
+            assert ('2 folder(s) left by an interrupted install or removal, 5.00 kB; the lock of this data directory '
+                    'does not work here, so delete them by hand once no eeglayoutlab data install or remove is '
+                    f'running:\n  {packages / ".removing-base-1.0.0-4567ef01"}  1.00 kB\n'
+                    f'  {packages / ended}  4.00 kB\n') in capsys.readouterr().out
+
+        Store(store_dir).install(read_source(str(base)))
+        in_use = [running, '.removing-head-ixi003-1.0.0-fedcba98',
+                  f'.staging-head-ixi004-1.0.0-{elsewhere}-{dead}-00000000']
+        assert sorted(path.name for path in packages.iterdir()) == sorted(['base', 'head-ixi002', *in_use])
+    finally:
+        alive.kill()
+        alive.wait()
+    # Its process has ended: the next removal deletes it; the others still wait for their 24 hours.
+    Store(store_dir).remove('head-ixi002')
+    assert sorted(path.name for path in packages.iterdir()) == sorted(['base', *in_use[1:]])
+    for name in in_use[1:]:
+        _make_old(packages / name)
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'list']) == 0
+    assert '2 folder(s) left by an interrupted install or removal, 2.50 kB' in capsys.readouterr().out
+    Store(store_dir).remove('base')
+    assert list(packages.iterdir()) == []
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'list']) == 0
+    out = capsys.readouterr().out
+    assert 'left by an interrupted' not in out and 'may still be running' not in out
+
+
+def test_an_install_or_removal_refuses_while_another_holds_the_store(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Fix C: an install and a removal hold an exclusive lock on the store's ``packages`` directory; a second one
+    refuses at once (exit 2) and leaves the other's staging directory alone. No lock file is written."""
+    fcntl = pytest.importorskip('fcntl')
+    from eeglayoutlab.data.store import host_tag
+
+    head = _publish(science, tmp_path / 'out', 'head-ixi002')
+    base = _publish(science, tmp_path / 'out', 'base')
+    store_dir = tmp_path / 'store'
+    Store(store_dir).install(read_source(str(base)))
+    staging = store_dir / f'packages/.staging-head-ixi002-1.0.0-{host_tag()}-{_dead_pid()}-0123abcd'
+    staging.mkdir()
+    holder = os.open(store_dir / 'packages', os.O_RDONLY)
+    try:
+        fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        capsys.readouterr()
+        for argv in (['install', str(head)], ['remove', 'base']):
+            assert data_cli.main(['data', '--data-dir', str(store_dir), *argv]) == 2
+            assert capsys.readouterr().err == (
+                'eeglayoutlab data: another eeglayoutlab data install or remove is working in '
+                f'{store_dir / "packages"}; nothing was done. Run this again once it has finished.\n')
+        assert staging.is_dir()
+        assert [item.manifest.name for item in Store(store_dir).installed()] == ['base']
+    finally:
+        os.close(holder)
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', str(head)]) == 0
+    assert sorted(path.name for path in (store_dir / 'packages').iterdir()) == ['base', 'head-ixi002']
+
+
+def test_an_install_of_several_packages_holds_the_store_from_the_first_to_the_last(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Finding 2 of the review of fix C: ``data install`` holds the store's lock for the whole command, so another
+    process cannot take it between two packages (and be refused after one was installed, or remove what this one
+    needs); each package's install takes the lock again within the process (``Store.lock`` is reentrant)."""
+    import subprocess
+    import sys
+
+    pytest.importorskip('fcntl')
+    mirror = _build_mirror(science, tmp_path / 'mirror')
+    root = _named_checkout(tmp_path, science, (mirror / 'packages.json').read_bytes())
+    store_dir = tmp_path / 'store'
+    probe = ('import fcntl, os, sys\n'
+             'fd = os.open(sys.argv[1], os.O_RDONLY)\n'
+             'try:\n'
+             '    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n'
+             '    print("took")\n'
+             'except BlockingIOError:\n'
+             '    print("busy")\n')
+    seen: list[tuple[str, str]] = []
+    install = Store.install
+
+    def probed(self, source, *args, **kwargs):  # another process tries the lock before each package
+        answer = subprocess.run([sys.executable, '-I', '-c', probe, str(self.packages)], capture_output=True,
+                                text=True, check=True).stdout.strip()
+        seen.append((source.manifest.name, answer))
+        return install(self, source, *args, **kwargs)
+
+    monkeypatch.setattr(Store, 'install', probed)
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', 'base', 'head-ixi002', 'head-ernie_xh',
+                          '--root', str(root)]) == 0
+    assert seen == [('base', 'busy'), ('head-ixi002', 'busy'), ('head-ernie_xh', 'busy')]
+    assert sorted(item.manifest.name for item in Store(store_dir).installed()) == ['base', 'head-ernie_xh',
+                                                                                    'head-ixi002']
+    # Released at the end of the command; nested blocks of one thread neither wait for themselves nor release it,
+    # and another thread is refused as another process is.
+    import threading
+
+    from eeglayoutlab.data.store import StoreBusy
+
+    store = Store(store_dir)
+    refused: list[BaseException] = []
+
+    def other_thread() -> None:
+        try:
+            with store.lock():
+                pass
+        except StoreBusy as error:
+            refused.append(error)
+
+    with store.lock():
+        with store.lock():
+            pass
+        assert subprocess.run([sys.executable, '-I', '-c', probe, str(store.packages)], capture_output=True,
+                              text=True, check=True).stdout.strip() == 'busy'
+        thread = threading.Thread(target=other_thread)
+        thread.start()
+        thread.join()
+        assert len(refused) == 1
+    assert subprocess.run([sys.executable, '-I', '-c', probe, str(store.packages)], capture_output=True,
+                          text=True, check=True).stdout.strip() == 'took'
+
+
+def test_sigterm_undoes_an_install_as_ctrl_c_does_and_exits_143(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fix C: SIGTERM during an install deletes what it had begun to write, as Ctrl-C does, and the command exits
+    143; the default action of SIGTERM is restored afterwards."""
+    import signal
+    import time
+
+    from eeglayoutlab.data import store as store_module
+
+    if signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+        pytest.skip('this process handles SIGTERM itself')
+    head = _publish(science, tmp_path / 'out', 'head-ixi002')
+    store_dir = tmp_path / 'store'
+
+    def terminated(stream, manifest, staging: Path, progress) -> None:
+        (staging / 'partial.npz').write_bytes(b'p' * 100)
+        # Only the command's own handler may receive it: the default action would end this test run.
+        assert signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL, 'install does not handle SIGTERM'
+        os.kill(os.getpid(), signal.SIGTERM)
+        for _ in range(1000):
+            time.sleep(0.001)
+        raise AssertionError('SIGTERM did not stop the install')
+
+    monkeypatch.setattr(store_module, 'extract_archive', terminated)
+    capsys.readouterr()
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', str(head)]) == 143
+    assert capsys.readouterr().err == ('eeglayoutlab data: terminated: head-ixi002-1.0.0 was not installed (its '
+                                       'partial files were deleted); this command installed no package\n')
+    assert list((store_dir / 'packages').iterdir()) == []
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+
+def _sigterm(*_args, **_kwargs) -> None:
+    """Sends SIGTERM to this process and waits for its handler (only the command's own: the default action would end
+    the test run)."""
+    import signal
+    import time
+
+    assert signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL, 'the command does not handle SIGTERM'
+    os.kill(os.getpid(), signal.SIGTERM)
+    for _ in range(1000):
+        time.sleep(0.001)
+    raise AssertionError('SIGTERM did not stop the command')
+
+
+def test_sigterm_during_an_install_of_several_packages_says_which_were_installed(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Finding 3 of the review of fix C: SIGTERM while the second of three packages is installed says that it was not
+    installed, which this command installed before it and which it did not reach; while ``--compose`` places files,
+    that placing is incomplete and the ``compose`` command completes it. Both exit 143."""
+    import shlex
+    import signal
+
+    from eeglayoutlab.data import store as store_module
+
+    if signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+        pytest.skip('this process handles SIGTERM itself')
+    mirror = _build_mirror(science, tmp_path / 'mirror')
+    root = _named_checkout(tmp_path, science, (mirror / 'packages.json').read_bytes())
+    store_dir = tmp_path / 'store'
+    extract = store_module.extract_archive
+
+    def second_stops(stream, manifest, staging: Path, progress) -> None:
+        if manifest.name == 'head-ixi002':
+            (staging / 'partial.npz').write_bytes(b'p' * 100)
+            _sigterm()
+        return extract(stream, manifest, staging, progress)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store_module, 'extract_archive', second_stops)
+        capsys.readouterr()
+        assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', 'base', 'head-ixi002',
+                              'head-ernie_xh', '--root', str(root)]) == 143
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            'eeglayoutlab data: terminated: head-ixi002-1.0.0 was not installed (its partial files were deleted); '
+            'this command installed base-1.0.0; not installed either: head-ernie_xh-1.0.0')
+    assert sorted(path.name for path in (store_dir / 'packages').iterdir()) == ['base']
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+    with monkeypatch.context() as patched:
+        patched.setattr(data_cli.composing, 'plan', _sigterm)
+        assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', 'head-ixi002', '--root', str(root),
+                              '--compose']) == 143
+        data = f'eeglayoutlab data --data-dir {shlex.quote(str(store_dir))}'
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            f'eeglayoutlab data: terminated: placing the files of the installed packages in {root} is incomplete; '
+            f'{data} compose base head-ixi002 --root {shlex.quote(str(root))} completes it; this command installed '
+            'head-ixi002-1.0.0')
+    assert sorted(path.name for path in (store_dir / 'packages').iterdir()) == ['base', 'head-ixi002']
+
+
+_REMOVE_STOPPED = """
+import os, signal, sys, time
+from eeglayoutlab.data import cli, store
+
+def stopped(path, *args, **kwargs):
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(10)
+
+store._rmtree_readonly = stopped
+raise SystemExit(cli.main(['data', '--data-dir', sys.argv[1], 'remove', 'head-ixi002']))
+"""
+
+
+def test_sigterm_during_a_removal_says_whether_the_package_is_still_installed(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Finding 3 of the review of fix C: a removal stopped by SIGTERM before it moved the package away says the
+    package is still installed; one stopped after says it is not, names the folder its files were moved to, and the
+    next install or removal deletes that folder (its process has ended). Both exit 143."""
+    import signal
+    import subprocess
+    import sys
+
+    from eeglayoutlab.data import store as store_module
+
+    if signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+        pytest.skip('this process handles SIGTERM itself')
+    head = _publish(science, tmp_path / 'out', 'head-ixi002')
+    base = _publish(science, tmp_path / 'out', 'base')
+    store_dir = tmp_path / 'store'
+    packages = store_dir / 'packages'
+    Store(store_dir).install(read_source(str(head)))
+
+    with monkeypatch.context() as patched:  # before the package is moved away
+        patched.setattr(store_module, 'work_directory', _sigterm)
+        capsys.readouterr()
+        assert data_cli.main(['data', '--data-dir', str(store_dir), 'remove', 'head-ixi002']) == 143
+        assert capsys.readouterr().err == ('eeglayoutlab data: terminated: head-ixi002-1.0.0 is still installed; '
+                                           'nothing was removed\n')
+    assert [item.manifest.name for item in Store(store_dir).installed()] == ['head-ixi002']
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+    # After: in a process of its own, which then ends as a terminated removal does.
+    stopped = subprocess.run([sys.executable, '-c', _REMOVE_STOPPED, str(store_dir)], capture_output=True, text=True,
+                             timeout=120)
+    assert stopped.returncode == 143, stopped.stderr
+    left = [path for path in packages.iterdir() if path.name.startswith('.removing-')]
+    assert len(left) == 1 and left[0].name.startswith(f'.removing-head-ixi002-1.0.0-{store_module.host_tag()}-')
+    assert stopped.stderr == ('eeglayoutlab data: terminated: head-ixi002-1.0.0 is no longer installed; the folder its '
+                              f'files were moved to, {left[0]}, is left, and the next eeglayoutlab data install or '
+                              'remove deletes it\n')
+    assert Store(store_dir).installed() == []
+    assert data_cli.main(['data', '--data-dir', str(store_dir), 'list']) == 0
+    assert '1 folder(s) left by an interrupted install or removal' in capsys.readouterr().out
+    Store(store_dir).install(read_source(str(base)))
+    assert [path.name for path in packages.iterdir() if path.name.startswith('.')] == []
+    assert [item.manifest.name for item in Store(store_dir).installed()] == ['base']
+
+
+def test_an_installed_package_that_is_damaged_is_refused_with_the_command_that_repairs_it(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fix D, with findings 1 and 8 of its review: installing a package that is installed and damaged (a file missing
+    or of another size) is refused (exit 2) with the command that removes and installs it again in the same store
+    (``--data-dir``) from the same root and index (``--root``, ``--index``), ``--from`` when it has no URL;
+    ``verify`` gives that command as the index of the default root says it (verify takes no root): to install it
+    again as it was installed when that index does not hold it, ``--from`` as a note when the index cannot be read.
+    The command repairs it."""
+    import shlex
+
+    mirror = _build_mirror(science, tmp_path / 'mirror')
+    root = _named_checkout(tmp_path, science, (mirror / 'packages.json').read_bytes())
+    store_dir = tmp_path / 'store'
+    data = ['data', '--data-dir', str(store_dir)]
+    assert data_cli.main([*data, 'install', 'head-ixi002', '--root', str(root)]) == 0
+    target = Store(store_dir).find('head-ixi002').path / 'results/v2/heads/ixi002/sources.npz'
+    size = target.stat().st_size
+    target.chmod(0o644)
+    target.write_bytes(b'short')
+    run = f'eeglayoutlab data --data-dir {shlex.quote(str(store_dir))}'
+    q = shlex.quote
+    damaged = ('eeglayoutlab data: head-ixi002-1.0.0 is installed but damaged (results/v2/heads/ixi002/sources.npz: '
+               f'size 5, manifest {size}); nothing was installed. Repair it with: {run} remove head-ixi002 && {run} '
+               'install head-ixi002')
+    capsys.readouterr()
+    assert data_cli.main([*data, 'install', 'head-ixi002', '--root', str(root)]) == 2
+    assert capsys.readouterr().err == f'{damaged} --root {q(str(root))}\n'
+    assert data_cli.main([*data, 'install', 'head-ixi002', '--root', str(root), '--from', str(mirror)]) == 2
+    assert capsys.readouterr().err == f'{damaged} --root {q(str(root))} --from {q(str(mirror))}\n'
+    index_file = root / 'data/packages.json'
+    assert data_cli.main([*data, 'install', 'head-ixi002', '--root', str(root), '--index', str(index_file)]) == 2
+    assert capsys.readouterr().err == f'{damaged} --root {q(str(root))} --index {q(str(index_file))}\n'
+    manifest = str(mirror / 'head-ixi002-1.0.0.json')
+    assert data_cli.main([*data, 'install', manifest]) == 2
+    assert capsys.readouterr().err == damaged.replace('install head-ixi002', f'install {q(manifest)}') + '\n'
+    # Without a download URL in the index, the command names a mirror.
+    index = json.loads((mirror / 'packages.json').read_text())
+    for entry in index['packages']:
+        entry.pop('urls', None)
+    unpublished = _named_checkout(tmp_path / 'unpublished', science, json.dumps(index).encode())
+    assert data_cli.main([*data, 'install', 'head-ixi002', '--root', str(unpublished)]) == 2
+    assert capsys.readouterr().err == f'{damaged} --root {q(str(unpublished))} --from <URL|DIR>\n'
+
+    # verify reads the index of the default root (EEG_REPOSITORY_ROOT here), never another store.
+    repair = f'  repair: {run} remove head-ixi002 && {run} install head-ixi002'
+    index['packages'] = [entry for entry in index['packages'] if entry['name'] != 'head-ixi002']
+    absent = _named_checkout(tmp_path / 'absent', science, json.dumps(index).encode())
+    unreadable = _named_checkout(tmp_path / 'unreadable', science, b'{"packages": ')
+    for default_root, line in (
+            (root, repair),
+            (unpublished, f'{repair} --from <URL|DIR>'),
+            (absent, f"  repair: {run} remove head-ixi002, then install it again as it was installed (it is not in "
+                     "this version's package index)"),
+            (unreadable, f'{repair} (add --from <URL|DIR> if it is not published)')):
+        monkeypatch.setenv('EEG_REPOSITORY_ROOT', str(default_root))
+        assert data_cli.main([*data, 'verify', 'head-ixi002']) == 1
+        assert f'{line}\n' in capsys.readouterr().out, default_root
+    assert target.read_bytes() == b'short'  # a refusal changes nothing
+    # The command of the refusal, run as it is given, repairs it.
+    command = f'{damaged} --root {q(str(root))}'.split('Repair it with: ')[1]
+    for part in command.split(' && '):
+        argv = shlex.split(part)
+        assert argv[0] == 'eeglayoutlab' and data_cli.main(argv[1:]) == 0
+    assert data_cli.main([*data, 'verify', 'head-ixi002']) == 0
+
+
+def test_a_package_without_a_download_url_is_refused_before_anything_is_installed(
+        science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Fix E: a package the index publishes without a URL, asked for without ``--from``, is refused before any
+    package is installed (exit 2), with what to pass; with ``--from`` it installs."""
+    mirror = tmp_path / 'mirror'
+    assert data_cli.main(['data', 'build', '--root', str(science), '--out', str(mirror), '--url-base', mirror.as_uri(),
+                          '--unpublished', 'head-ixi002', '--archive', 'base', '--archive', 'head-ixi002']) == 0
+    root = _named_checkout(tmp_path, science, (mirror / 'packages.json').read_bytes())
+    store_dir = tmp_path / 'store'
+    data = ['data', '--data-dir', str(store_dir)]
+    capsys.readouterr()
+    assert data_cli.main([*data, 'install', 'base', 'head-ixi002', '--root', str(root)]) == 2
+    assert capsys.readouterr().err == (
+        'eeglayoutlab data: head-ixi002-1.0.0 is not published yet: data/packages.json has no download URL for it. '
+        'Nothing was installed; pass --from <URL|DIR> to install from a mirror or a local package directory.\n')
+    assert Store(store_dir).installed() == []
+    assert data_cli.main([*data, 'install', 'base', 'head-ixi002', '--root', str(root), '--from', str(mirror)]) == 0
+    assert sorted(item.manifest.name for item in Store(store_dir).installed()) == ['base', 'head-ixi002']

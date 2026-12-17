@@ -546,6 +546,77 @@ def test_packages_that_are_not_installed_are_refused_before_anything_is_computed
     assert data_files(tmp_path) == []
 
 
+SHORTFALL = r'''
+import pickle
+import eeglayoutlab.api as api
+out = []
+for keywords in ARGS['calls']:
+    try:
+        api.search_layout(**keywords)
+        out.append(None)
+    except api.MissingDataPackage as error:
+        copy = pickle.loads(pickle.dumps(error))
+        out.append(['MissingDataPackage', error.package, list(error.packages), str(error),
+                    [copy.package, list(copy.packages), str(copy)]])
+    except ValueError as error:
+        out.append([type(error).__name__, str(error)])
+finish(records=out, service=service())
+'''
+
+
+def test_a_joint_search_names_every_head_package_it_lacks(tmp_path):
+    """Fix F (the 1.0.0 review of a clean installation): a joint search whose heads are not installed is refused with
+    ``MissingDataPackage``, whose ``packages`` names every head package to install (``package`` the first) and whose
+    message says how many heads are installed and gives the command; so is one that names fewer than two heads while
+    fewer than two are installed, once the base model data is there. A pickle keeps ``packages``."""
+    bank = tmp_path / 'bank-only'
+    (bank / 'results/v2').mkdir(parents=True)
+    (bank / 'results/v2/current_multiregion_bank.json').write_text('{}', encoding='utf-8')
+    empty = tmp_path / 'no-bank'
+    empty.mkdir()
+    two = tmp_path / 'two-heads'
+    (two / 'results/v2').mkdir(parents=True)
+    (two / 'results/v2/current_multiregion_bank.json').write_text('{}', encoding='utf-8')
+    for head in ('ernie_xh', 'ixi002'):
+        (two / f'results/v2/heads/{head}').mkdir(parents=True)
+        (two / f'results/v2/heads/{head}/table.json').write_text('{}', encoding='utf-8')
+    search = {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface'}
+    calls = [{**search, 'design_head_ids': ['ixi013', 'ixi002'], 'root': str(bank)},
+             {**search, 'design_head_ids': ['ixi002'], 'root': str(bank)},
+             {**search, 'design_head_ids': ['ixi002'], 'root': str(empty)},
+             {**search, 'design_head_ids': ['ixi002'], 'root': str(two)}]
+    out = fresh(SHORTFALL, tmp_path, {'calls': calls})
+    both, one, no_base, enough = out['records']
+    assert both[:3] == ['MissingDataPackage', 'head-ixi002', ['head-ixi002', 'head-ixi013']]
+    assert both[3].startswith('A shared layout needs at least two installed design heads, and none is installed; '
+                              'nothing was computed. Install with: eeglayoutlab data install ')
+    assert 'head-ixi002' in both[3] and 'head-ixi013' in both[3]
+    assert both[4] == both[1:4]
+    assert one[:2] == ['MissingDataPackage', 'head-ixi002'] and len(one[2]) >= 2 and one[2][0] == 'head-ixi002'
+    assert all(package in one[3] for package in one[2])
+    assert no_base == ['ValueError', 'design_head_ids must identify at least two distinct design heads']
+    assert enough == no_base
+    assert out['service'] == []
+
+
+def test_a_joint_search_with_an_item_that_is_no_head_id_keeps_the_refusal_of_the_id(tmp_path):
+    """Finding 10 of the review of fix F: ``design_head_ids`` with an item that is no head id (``None``, a dict, an
+    upper-case id) keeps the refusal of that id, a ``ValueError``, also while fewer than two heads are installed: only
+    a list of head ids reaches the shortfall (``MissingDataPackage``)."""
+    bank = tmp_path / 'bank-only'
+    (bank / 'results/v2').mkdir(parents=True)
+    (bank / 'results/v2/current_multiregion_bank.json').write_text('{}', encoding='utf-8')
+    search = {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface', 'root': str(bank)}
+    chosen = [[None], ['ixi002', None], [None, None], [{}], ['IXI002']]
+    out = fresh(SHORTFALL, tmp_path, {'calls': [{**search, 'design_head_ids': ids} for ids in chosen]})
+    head_id = ['HeadPackageError', 'head_id must be a short lowercase identifier']
+    assert out['records'] == [
+        head_id, head_id, head_id,
+        ['ValueError', 'design_head_ids names a head by its id, a short lowercase identifier, not {}'],
+        ['ValueError', "design_head_ids names a head by its id, a short lowercase identifier, not 'IXI002'"]]
+    assert out['service'] == []
+
+
 def test_a_request_the_use_case_refuses_is_its_message(tmp_path, control_pools):
     calls = [('evaluate_design', {'xyz_mm': SIXTEEN, 'region_indices': [0] * 16, 'radius_mm': 5}),
              ('search_layout', {'region_count': 5, 'radius_mm': 30, 'mode': 'whole_surface'}),
