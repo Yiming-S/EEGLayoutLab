@@ -129,7 +129,7 @@ try {
       await target.getByRole('link', { name: t('布局', 'zh-CN'), exact: true }).click();
       await target.getByRole('button', { name: t('刷新记录', 'zh-CN'), exact: true }).waitFor();
       await target.getByLabel(regex(t('布局实验协议', 'zh-CN'))).selectOption('cache');
-      assert.equal(await target.getByRole('slider', { name: t('记录接受阈值AR', 'zh-CN'), exact: true }).inputValue(), '39');
+      assert.equal(await target.getByRole('slider', { name: t('场景目标参考线τ', 'zh-CN'), exact: true }).inputValue(), '39');
       await target.screenshot({ path: join(output, '02-chinese-records.png'), fullPage: true });
       const before = submitCount();
       await target.goto(base + '/design?draft=1&r=2&radius=35&mode=preset&masks=AL,AR&ar=39', { waitUntil: 'networkidle' });

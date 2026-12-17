@@ -263,17 +263,50 @@ jobs:
           fi
           "$TABLE_PY" -m venv --system-site-packages "$RUNNER_TEMP/plugin-tests"
           "$RUNNER_TEMP/plugin-tests/bin/python" -m pip install -e '.[dev,service]'
-      - name: Run data_bundle tests and the stored-record checks on the real root
+      - name: Run data_bundle tests on the real root
         env:
           EEG_REQUIRE_SCHEMA_PARITY: '1'
-          EEG_KEY_PARITY_ROOT: ${{ github.workspace }}
         run: |
           TEST_PY="$RUNNER_TEMP/plugin-tests/bin/python"
           PYTHONPATH=src "$TEST_PY" -m eeglayoutlab.workers.build_scalp_node_table --verify
-          # The tests on the real bank (real_bank): a step of their own, below.
+          # The tests on the real bank (real_bank): a step of their own, below. -rs lists why a test skipped.
           "$TEST_PY" -B -m pytest tests -m 'data_bundle and not native_runtime and not real_bank' \
-            --ignore=tests/service -q -p no:cacheprovider
-          python -m pytest tests/service/test_key_parity.py -m 'data_bundle and not native_runtime' -q
+            --ignore=tests/service -q -rs -p no:cacheprovider
+      - name: Compute records through the service, then re-derive their keys
+        # The stored-record checks (tests/service/test_key_parity.py, data_bundle) read the records of 0.x under the
+        # root and those of 1.0 in the data directory EEG_KEY_PARITY_DATA_DIR names. A fresh root holds no record of
+        # either, and a check that finds none fails, so a writable service on the root first computes the browser
+        # tier's fixtures (webapp/scripts/build-browser-fixtures.mjs: a design evaluation, a radius search, an
+        # edited copy, the robustness cases and a v1 signal simulation) into a data directory of their own.
+        env:
+          EEG_REQUIRE_SCHEMA_PARITY: '1'
+          EEG_KEY_PARITY_ROOT: ${{ github.workspace }}
+          EEG_KEY_PARITY_DATA_DIR: ${{ runner.temp }}/record-store
+        run: |
+          if [ "${{ matrix.os }}" = "macos-15" ]; then
+            export EEG_COMPUTE_PYTHON="$RUNNER_TEMP/compute-macos-arm64/bin/python"
+          fi
+          WS_REC="$RUNNER_TEMP/record-workspace"
+          mkdir -p "$WS_REC" "$EEG_KEY_PARITY_DATA_DIR"
+          EEGLAYOUTLAB_DATA_DIR="$EEG_KEY_PARITY_DATA_DIR" \
+            eeglayoutlab serve "$WS_REC" --root "$GITHUB_WORKSPACE" --no-browser &
+          SERVE_PID=$!
+          trap 'kill "$SERVE_PID" 2>/dev/null || true; wait "$SERVE_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            [ -s "$WS_REC/.eeglayoutlab/runtime.json" ] && break
+            sleep 0.5
+          done
+          test -s "$WS_REC/.eeglayoutlab/runtime.json"
+          (
+            cd webapp
+            EEG_REPOSITORY_ROOT="$GITHUB_WORKSPACE" \
+            EEG_SERVICE_RUNTIME="$WS_REC/.eeglayoutlab/runtime.json" \
+              node scripts/build-browser-fixtures.mjs --out-dir "$RUNNER_TEMP/record-fixtures" --skip-v2
+          )
+          kill "$SERVE_PID"
+          wait "$SERVE_PID" || true
+          trap - EXIT
+          python -m pytest tests/service/test_key_parity.py -m 'data_bundle and not native_runtime' -q -rs
       - name: Run reproducible examples 1, 2 and 4 against expected.json
         run: |
           if [ "${{ matrix.os }}" = "macos-15" ]; then

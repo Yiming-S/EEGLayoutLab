@@ -21,7 +21,8 @@ What stays runs no Node:
   Node's rules (the ``node_identity_rules`` fixture of tests/conftest.py):
   ``test_the_node_comparison_lists_name_existing_tests`` keeps those lists.
 - With ``EEG_KEY_PARITY_ROOT=<checkout>``, every stored design and editor cache and every batch ``request.json`` of
-  that real installation must re-derive its key (marked ``data_bundle``). Nothing is written under that root.
+  that real installation, under the root (0.x) and in the data directory ``EEG_KEY_PARITY_DATA_DIR`` names (1.0),
+  must re-derive its key (marked ``data_bundle``). Nothing is written under that root or in that directory.
 - The storage test's injected native context (check-service-storage.mjs:50 of the host's tests), ported:
   ``test_source_identity_uses_its_injected_native_context_without_a_design_service``.
 """
@@ -753,14 +754,31 @@ RECORD_KINDS = ('local_app_jobs', 'design_evaluation_jobs', 'electrode_editor_jo
 KEY = re.compile('[a-f0-9]{64}')
 
 
+def _record_trees() -> list:
+    """The installation's record trees as ``(directory, keyed)``: those of 0.x under the root
+    (``R/results/v2/<kind>_jobs``, read only since 1.0) and, with ``EEG_KEY_PARITY_DATA_DIR``, those of 1.0 in that
+    data directory (``<data dir>/results/<kind>``, as ``jobs.records.RecordLayout.base`` places them; the variable
+    names it because tests/conftest.py gives every test an empty ``EEGLAYOUTLAB_DATA_DIR``), with ``keyed`` true for
+    the design and editor kinds, whose caches re-derive the directory key."""
+    from eeglayoutlab.jobs.records import RECORD_DIRECTORIES
+
+    keyed = {'design_evaluation_jobs', 'electrode_editor_jobs', RECORD_DIRECTORIES['design'],
+             RECORD_DIRECTORIES['editor']}
+    legacy = [Path(REAL_ROOT) / 'results/v2' / kind for kind in RECORD_KINDS]
+    data_dir = os.environ.get('EEG_KEY_PARITY_DATA_DIR')
+    current = [Path(data_dir) / 'results' / name for name in RECORD_DIRECTORIES.values()] if data_dir else []
+    return [(directory, directory.name in keyed) for directory in legacy + current]
+
+
 @pytest.mark.data_bundle
 @real_root
 def test_real_root_stored_records_rederive_their_keys():
     """Every stored cache round-trips byte for byte and re-derives ``result_sha256``; design and editor caches and
-    every batch ``request.json`` with an identity re-derive the directory key."""
+    every batch ``request.json`` with an identity re-derive the directory key. The records are those of 0.x under the
+    root and those of 1.0 in the data directory ``EEG_KEY_PARITY_DATA_DIR`` names (``_record_trees``): the data tier
+    computes the latter through the service on a fresh root, which holds none of the former."""
     checked = {'caches': 0, 'keys': 0}
-    for kind in RECORD_KINDS:
-        directory = Path(REAL_ROOT) / 'results/v2' / kind
+    for directory, keyed in _record_trees():
         if not directory.is_dir():
             continue
         for entry in sorted(directory.iterdir()):
@@ -774,7 +792,7 @@ def test_real_root_stored_records_rederive_their_keys():
                 assert jsjson.sha256_hex(cache['result']) == cache['result_sha256'], cache_path
                 assert cache['key'] == entry.name
                 checked['caches'] += 1
-                if kind in ('design_evaluation_jobs', 'electrode_editor_jobs'):
+                if keyed:
                     assert request_key(cache['result']['request'], cache['identity']) == entry.name, cache_path
                     checked['keys'] += 1
             for batch in sorted(entry.iterdir()):
