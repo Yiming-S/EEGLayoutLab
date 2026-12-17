@@ -32,7 +32,9 @@ export type DataReadinessScope =
   | 'compare'
   | 'electrodes'
   | 'reception'
-  | 'robustness';
+  | 'robustness'
+  /** Pages that list saved records: the library checks every record against the base model data before listing it. */
+  | 'records';
 
 export const DATA_STATUS_REFRESH_EVENT = 'eeg:data-status-refresh';
 
@@ -219,7 +221,9 @@ export function resolveDataNotice(
     return {
       tone: 'warning',
       title: '尚未安装基础模型数据（base）',
-      body: '先安装基础模型数据（base，约 0.41 GB），即可运行区域搜索。',
+      body: scope === 'records'
+        ? '计算记录要先与基础模型数据核对才能列出。先安装基础模型数据（base，约 0.41 GB），安装后无需重启服务。'
+        : '先安装基础模型数据（base，约 0.41 GB），即可运行区域搜索。',
       ...modelDataInstall(status, 'base'),
     };
   }

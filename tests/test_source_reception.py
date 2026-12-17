@@ -222,7 +222,11 @@ class SourceReceptionTests(unittest.TestCase):
             record = {"id": "1" * 64, "dataset_id": "integration_fixture", "label": "existing-bank exact-coordinate check",
                       "layout": {"xyzMm": bank["candidate_xyz_mm"][:64].tolist(), "referenceXyzMm": bank["reference_xyz_mm"].tolist(), "regionIndices": [0] * 64}}
         payload = {"request": request(), "record": record}
-        result = workflow.run_experiment(ROOT, payload)
+        # Under the worker's thread limit (workers/run_source_reception.py), as the CLI run below computes: with
+        # OpenBLAS a different thread count sums in another order (the data tier runs pytest with one thread).
+        from threadpoolctl import threadpool_limits
+        with threadpool_limits(limits=2):
+            result = workflow.run_experiment(ROOT, payload)
         self.assertEqual(result["provenance"]["bank_sha256"], pointer["sha256"])
         self.assertEqual(result["layout"], record["layout"])
         self.assertFalse(result["provenance"]["fem_recomputed"])

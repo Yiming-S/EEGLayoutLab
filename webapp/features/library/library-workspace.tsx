@@ -6,6 +6,7 @@ import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { SiteHeader } from '@/components/site-header';
 import { CatalogExperimentDetails } from '@/components/catalog-experiment-details';
+import { DataNotice } from '@/features/workspace/data-notice';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { OutcomeBadge, RetentionBar, type Outcome } from '@/components/retention-bar';
 import { ThresholdSlider } from '@/components/threshold-slider';
@@ -104,6 +105,7 @@ export default function LibraryWorkspace() {
         </div>
         <Button variant="outline" size="sm" disabled={loading} onClick={() => { setLoading(true); setRetry(value => value + 1); }}><RefreshCcw className="size-3.5" />{tx('刷新记录')}</Button>
       </header>
+      <DataNotice scope="records" className="mb-4" />
       {error && <p role="alert" className="lab-panel mb-4 text-danger"><RuntimeMessage message={error} /> <a href={'/results?ar=' + ar} className="underline">{tx('仍可查看已导出的历史半径结果')}</a></p>}
       <div className="lab-panel mb-4 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1.3fr_1.3fr]">

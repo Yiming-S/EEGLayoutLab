@@ -307,6 +307,18 @@ void test('pages wait for the base model data, call damaged packages damaged, an
     if (locale === 'en') assert.doesNotMatch(visibleText(blocked + none + one + banner), /[㐀-鿿]/);
   }
 
+  // The pages that list saved records say why they cannot list them without base (the library answers its 500 then,
+  // as Node did): the listing checks every record against the base model data.
+  const { resolveDataNotice } = loadUI('components/data-readiness-notice.tsx');
+  const records = resolveDataNotice(status, 'records');
+  assert.equal(records.title, '尚未安装基础模型数据（base）');
+  assert.equal(records.command, '.venv/bin/eeglayoutlab data install base');
+  assert.equal(translateText(records.body, 'en'), 'Saved calculation records are checked against the base model data before they are listed. '
+    + 'Install the base model data (base, about 0.41 GB); the service does not need a restart.');
+  assert.equal(resolveDataNotice({ ...status, base_ready: true, scalp_node_table_ready: false }, 'records'), null);
+  for (const page of ['features/library/library-workspace.tsx', 'features/overview/overview-workspace.tsx', 'features/projects/projects-workspace.tsx'])
+    assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /<DataNotice scope="records"/, page);
+
   // The refusals of the service and the command line (jobs/missing_data.py) read in English through the catalog.
   assert.equal(translateText('尚未安装基础模型数据（数据包 base）；未进行计算', 'en'),
     'Base model data (the data package base) is not installed; nothing was computed');

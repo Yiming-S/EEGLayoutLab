@@ -507,6 +507,54 @@ def test_malformed_or_mismatched_worker_output_fails_without_crashing(tmp_path):
 
 # --- the transport's own rules ----------------------------------------------------------------------------------
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='a process group')
+def test_a_start_cancelled_while_the_pipes_connect_stops_the_whole_group(tmp_path):
+    """Ctrl+C or the service's shutdown cancelling ``start_worker`` while asyncio connects the child's pipes (found by
+    the push gate's ``test_ctrl_c_stops_the_worker_and_exits_130_without_a_traceback``, 1.0.0): asyncio killed the
+    child alone and connected the pipes after, which the child's background process held, so the cancellation waited
+    for that process and the group ran on. The connection is held here until the cancellation."""
+    pids = tmp_path / 'pids'
+    script = tmp_path / 'worker.sh'
+    script.write_text(f'#!/bin/sh\nsleep 60 &\necho "$$ $!" > "{pids}.part" && mv "{pids}.part" "{pids}"\nwait\n',
+                      encoding='utf-8')
+    script.chmod(0o755)
+    started: list[int] = []
+
+    async def scenario() -> tuple[bool, float]:
+        loop = asyncio.get_running_loop()
+        connect = loop.connect_read_pipe
+        cancelled = asyncio.Event()
+
+        async def slow(*args: Any, **kwargs: Any) -> Any:
+            await cancelled.wait()
+            return await connect(*args, **kwargs)
+
+        loop.connect_read_pipe = slow  # type: ignore[method-assign]
+        calls: list = []
+        task = asyncio.ensure_future(start_worker(str(script), [], timeout=60.0, max_output_bytes=1024, kill_after=2.0,
+                                                  on_stop=calls.append, on_close=lambda *a: calls.append(a)))
+        await until(pids.exists)
+        started.extend(int(pid) for pid in pids.read_text(encoding='utf-8').split())
+        task.cancel()
+        await asyncio.sleep(0)  # the cancellation reaches the start, then the pipes are connected
+        cancelled.set()
+        begun = time.monotonic()
+        await asyncio.wait({task}, timeout=SETTLE)
+        assert calls == []
+        return task.done() and task.cancelled(), time.monotonic() - begun
+
+    try:
+        cancelled, took = run(scenario())
+        assert cancelled and took < 5.0, took
+        deadline = time.monotonic() + 5.0
+        while not all(gone(pid) for pid in started) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert all(gone(pid) for pid in started), started
+    finally:
+        for pid in started:
+            kill(pid)
+
+
 def test_spawn_errors_follow_nodes_two_paths(tmp_path):
     async def scenario():
         calls: list = []

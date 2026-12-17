@@ -633,6 +633,30 @@ async def _spawn(worker: Worker, executable: str, args: list[str], options: dict
         raise SpawnError(f'spawn {_code(error.errno)}', _code(error.errno)) from error
 
 
+async def _abandon(starting: asyncio.Future, kill_after: float) -> None:
+    """A start cancelled (Ctrl+C in the command line, the service's shutdown) while asyncio connected the child's
+    pipes: asyncio's own cleanup kills the child alone, and the pipes it connects after that stay open while another
+    process of the child's group holds them, so the cancellation waited for that group, which ran on (1.0.0). The start
+    finishes here, the whole group is killed, the pipes are closed and the child's exit is waited for, at most
+    ``kill_after`` seconds; no callback is called, as the caller never gets the worker."""
+    try:
+        child = await starting
+    except Exception:  # noqa: BLE001 - a start that failed leaves nothing running
+        return
+    transport = getattr(child, '_transport', None)
+    if transport is None:
+        return
+    try:
+        os.killpg(transport.get_pid(), signals.SIGKILL)
+    except OSError:
+        pass
+    transport.close()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + kill_after
+    while transport.get_returncode() is None and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+
+
 async def start_worker(executable: str, args: Sequence[str], *, cwd: Optional[str] = None,
                        env: Optional[dict] = None, stdin: str = 'pipe', input: Any = UNDEFINED, timeout: float,
                        max_output_bytes: int, kill_after: float = KILL_AFTER_SECONDS,
@@ -660,7 +684,12 @@ async def start_worker(executable: str, args: Sequence[str], *, cwd: Optional[st
     options = {'cwd': cwd, 'env': env, 'stdio': [stdin, 'pipe', 'pipe'], 'detached': worker.process_group,
                'shell': False}
     if spawn is None:
-        child = await _spawn(worker, executable, list(args), options)
+        starting = asyncio.ensure_future(_spawn(worker, executable, list(args), options))
+        try:
+            child = await asyncio.shield(starting)
+        except asyncio.CancelledError:
+            await _abandon(starting, kill_after)
+            raise
     else:
         child = spawn(worker, executable, list(args), options)
         if inspect.isawaitable(child):

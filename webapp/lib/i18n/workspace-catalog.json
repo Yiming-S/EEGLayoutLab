@@ -1946,6 +1946,10 @@
     "source": "先安装基础模型数据（base，约 0.41 GB），即可运行区域搜索。",
     "en": "Install the base model data (base, about 0.41 GB) to run regional searches."
   },
+  "data_notice_missing_base_records_body": {
+    "source": "计算记录要先与基础模型数据核对才能列出。先安装基础模型数据（base，约 0.41 GB），安装后无需重启服务。",
+    "en": "Saved calculation records are checked against the base model data before they are listed. Install the base model data (base, about 0.41 GB); the service does not need a restart."
+  },
   "data_notice_damaged_title": {
     "source": "数据包已安装但已损坏：{{0}}",
     "en": "Installed but damaged data packages: {{0}}"

@@ -283,7 +283,7 @@ Three head-related operations exist, in different places:
 | Table missing inside the worker | `design_evaluation.head_space` raises `ValueError('头模 … 的头皮节点表尚未预计算。')` |
 | Head mapping built from another Ernie surface | `design_evaluation.head_space` raises `ValueError('头模 … 的映射基于另一版本的Ernie表面。')` |
 | Head scalp-node table identity mismatch | service message `TABLE_MISMATCH` (`jobs/head_search.py`) |
-| `base` not installed | the identity of every kind reads the bank first; the service answers a submission or lookup that fails then with 400 `BASE_MISSING` (`jobs/missing_data.py`), in the command line a request of `evaluate` or `search` that passes its own checks fails with that message (exit 1, `cli/run.py::_missing_base`) and `study` refuses before it prepares a case (exit 2), `api` raises `MissingDataPackage('base')` |
+| `base` not installed | the identity of every kind reads the bank first; the service answers a submission or lookup that fails then with 400 `BASE_MISSING` (`jobs/missing_data.py`), a library read keeps Node's 500 `计算记录无法读取` (logged once while `base` is missing, `server/routes/library.py::LibraryRoutes.answer`; the record pages show the data notice), in the command line a request of `evaluate` or `search` that passes its own checks fails with that message (exit 1, `cli/run.py::_missing_base`) and `study` refuses before it prepares a case (exit 2), `api` raises `MissingDataPackage('base')` |
 | Head data changes after a key was formed | the key's `data` member changes, so the stored result is not reused (section 7) |
 
 ### 4.4 Per-head fixed re-evaluation and held-out heads (web app only)

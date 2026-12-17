@@ -6,6 +6,7 @@ import { ChevronDown, FolderKanban, RefreshCcw } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
+import { DataNotice } from '@/features/workspace/data-notice';
 import { Button } from '@/components/ui/button';
 import { apiJson } from '@/client/task-client';
 import {
@@ -208,6 +209,7 @@ export default function ProjectsWorkspace() {
         </div>
         <a className="lab-link-pill" href="/deliveries">{tx('打开本地交付包')}</a>
       </header>
+      <DataNotice scope="records" />
       {error && <p role="alert" className="lab-panel border-danger/35 bg-danger-surface/65 text-sm text-danger">{tx(error)}</p>}
       {notice && <output className="lab-panel block border-border bg-secondary/45 text-sm">{tx(notice)}</output>}
       <details key={project ? 'selected-project' : 'no-project'} open={!project} className="group/switcher lab-panel">

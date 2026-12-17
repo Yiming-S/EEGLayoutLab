@@ -25,6 +25,9 @@ server paths that Node's ``redactPaths`` replaces (path redaction is not carried
 Errors follow Node's catch block for these routes, not the generic 500 of the others: an annotation error keeps its
 status and message (Node's ``annotationSafe``: the query, a missing or foreign annotation, storage that needs
 inspection), and any other failure, a library that cannot be read among them, is a 500 with ``计算记录无法读取``.
+While the base model data is not installed, every read of the list fails on the bank the records are checked
+against and answers that 500, as Node does; its traceback is logged once until ``base`` is installed instead of at
+each of the interface's reads, every few seconds (1.0.0). The web app's record pages say what is missing.
 The annotation query is checked only for a record that exists and, for a bundle, after the bundle is built, as in
 Node. An identifier other than 64 lowercase hex digits is an unknown path (Node's 404 for the prefix).
 
@@ -93,6 +96,7 @@ class LibraryRoutes:
         self._runtime: Optional[RuntimeConfig] = config.runtime
         self._library: Optional[Library] = None
         self._inputs: Optional[InputIntegrity] = None
+        self._base_missing_logged = False
 
     # --- What Node builds with the service ------------------------------------------------------------------
 
@@ -137,14 +141,33 @@ class LibraryRoutes:
 
     def answer(self, request: Request, build: Callable[[], Response]) -> Response:
         """Node's catch block: annotation errors (``annotation_safe``, Node's ``annotationSafe``) keep their status
-        and message, anything else is a 500."""
+        and message, anything else is a 500. A file not found while ``base`` is not installed is logged once."""
         try:
-            return build()
+            response = build()
         except Exception as error:  # noqa: BLE001 - Node answers every other failure this way
             if getattr(error, 'annotation_safe', False):
                 return error_response(error.status, error.message)  # type: ignore[attr-defined]
-            LOG.exception('library request failed: %s %s', request.method, raw_path(request.scope))
+            if isinstance(error, FileNotFoundError) and self.base_missing():
+                if not self._base_missing_logged:
+                    self._base_missing_logged = True
+                    LOG.error('library request failed while the base model data is not installed: %s %s',
+                              request.method, raw_path(request.scope), exc_info=error)
+            else:
+                LOG.exception('library request failed: %s %s', request.method, raw_path(request.scope))
             return error_response(500, UNREADABLE)
+        if self._base_missing_logged and not self.base_missing():
+            self._base_missing_logged = False
+        return response
+
+    def base_missing(self) -> bool:
+        """Whether ``base`` is not installed for the service's root (``jobs.missing_data.base_installed``). A root
+        that cannot be looked at counts as installed, so its failure is logged each time."""
+        from ...jobs.missing_data import base_installed
+
+        try:
+            return not base_installed(self.config.root)
+        except Exception:  # noqa: BLE001 - the original failure is answered when the data cannot be looked at
+            return False
 
     def annotation(self, request: Request, record_id: Any) -> Optional[dict]:
         """``readAnnotation(req, ..., recordId)``: the annotation the query names, or ``None`` without one."""

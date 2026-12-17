@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { useOverviewController } from './use-overview-controller';
 import { LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ReferenceLine, ResponsiveContainer, Dot } from 'recharts';
 import { SiteHeader } from '@/components/site-header';
+import { DataNotice } from '@/features/workspace/data-notice';
 import { FirstLayoutExampleLink } from '@/components/first-layout-example-link';
 import { SavedLayoutDetails } from '@/components/saved-layout-details';
 import { OutcomeBadge, RetentionBar } from '@/components/retention-bar';
@@ -105,6 +106,7 @@ export default function OverviewWorkspace() {
       </div>
       <p className="text-xs leading-5 text-muted-foreground">{tx('切换以上条件只读取已有结果。单Ernie头模 · 标准64导名义SNR 20 dB。')}</p>
       </HomePlacementOptions>
+      <DataNotice scope="records" className="mb-4" />
       {tx(error && <div role="alert" className="lab-panel mb-4"><p><RuntimeMessage message={error} /></p><Button variant="outline" className="mt-3" onClick={() => setRetry((n) => n + 1)}>{tx("重新读取")}</Button></div>)}
       {tx(data?.warnings.length ? <details className="mb-4 text-sm text-warning"><summary>{tx("部分数据未载入")}</summary>{tx(data.warnings.map((w) => <p key={w}>{tx(w)}</p>))}</details> : null)}
       {tx(!data && !error ? <p className="lab-panel">{tx("正在读取已有比较，不运行仿真…")}</p> : data && <>

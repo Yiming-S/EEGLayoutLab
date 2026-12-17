@@ -6,6 +6,10 @@ schema's refusal, and no recording of its answers holds such a root or such a re
 - **The base model data.** A radius search or a coordinate evaluation submitted (or looked up) while the package
   ``base`` is not installed is a 400 ``BASE_MISSING``, which the web app turns into the command that installs it;
   before, the identity's missing bank was a 500 ``internal_error``.
+- **A library read.** The record listing, the editor's parents and the simulation's layouts read the bank's identity
+  too: while ``base`` is not installed they keep Node's 500 ``计算记录无法读取`` (the recordings of
+  ``test_library_parity`` hold a root without the bank), and the web app's record pages show the data notice; the
+  fault is logged once until ``base`` is installed, not at each of the interface's reads as before.
 - **The heads of a shared layout.** A shared layout whose chosen heads are not installed, or that has fewer than two
   installed heads to choose from, is a 400 that names every head package to install and the command; while two or
   more heads are installed, choosing fewer than two keeps the schema's refusal. (A chosen head missing beside
@@ -26,6 +30,7 @@ require('httpx')
 require('pydantic')
 
 from eeglayoutlab.jobs.missing_data import BASE_MISSING  # noqa: E402
+from eeglayoutlab.server.routes.library import UNREADABLE  # noqa: E402
 from eeglayoutlab.schemas.radius_search import DESIGN_HEAD_IDS_VALUE  # noqa: E402
 
 from .compute_support import (  # noqa: E402
@@ -65,6 +70,36 @@ def test_a_submission_without_the_base_model_data_is_a_refusal_that_names_the_pa
                 assert len(logged) == 1 and logged[0].exc_info is not None, (kind, endpoint)
                 assert BANK.rsplit('/', 1)[1] in ''.join(traceback.format_exception(*logged[0].exc_info)), \
                     (kind, endpoint)
+
+
+LIBRARY_READS = ('/api/local-compute/library', '/api/electrode-editor/parents', '/api/source-reception/layouts')
+
+
+def test_a_library_read_without_the_base_model_data_logs_its_fault_once(
+        tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    root = tmp_path / 'root'
+    compute_root(root)
+    bank = (root / BANK).read_bytes()
+    (root / BANK).unlink()
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    with serving(root, workspace) as (_, client):
+        with caplog.at_level(logging.ERROR, logger='eeglayoutlab.server'):
+            for _ in range(2):
+                for path in LIBRARY_READS:
+                    response = client.get(path)
+                    assert (response.status_code, json_body(response)['error']) == (500, UNREADABLE), path
+                # A library read that needs no bank answers between them, and the fault is still logged once.
+                assert client.get('/api/electrode-editor/records').status_code == 200
+        logged = [record for record in caplog.records if record.getMessage().startswith('library request failed')]
+        assert len(logged) == 1 and logged[0].exc_info is not None, [record.getMessage() for record in logged]
+        assert logged[0].getMessage().startswith('library request failed while the base model data is not installed')
+        assert BANK.rsplit('/', 1)[1] in ''.join(traceback.format_exception(*logged[0].exc_info))
+
+        # Installed again: the records are read without a restart.
+        (root / BANK).write_bytes(bank)
+        for path in LIBRARY_READS:
+            assert client.get(path).status_code == 200, path
 
 
 def test_a_shared_layout_without_its_heads_names_every_head_package_to_install(tmp_path: Path) -> None:

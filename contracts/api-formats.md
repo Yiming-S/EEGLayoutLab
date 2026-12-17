@@ -47,7 +47,7 @@ For `local-compute`, `source-reception`, `design-evaluation`, and `electrode-edi
 
 **`POST /api/local-compute/capacity`** returns `{spacing_mm, radius_mm, available, verdict, message, regions, total}` from `configs/radius_capacity.json` (`verdict`: `regions_fit`, `uncertain`, or `refused`). Submissions with `refused` return `400` before queuing; lookups and `4 mm` requests are never refused.
 
-**Missing base data.** A submission or lookup of any kind that fails while the package `base` is not installed is a `400` `尚未安装基础模型数据（数据包 base）；未进行计算` (which the web app turns into the command that installs it), not a `500`.
+**Missing base data.** A submission or lookup of any kind that fails while the package `base` is not installed is a `400` `尚未安装基础模型数据（数据包 base）；未进行计算` (which the web app turns into the command that installs it), not a `500`. A read of the library then (`GET /api/local-compute/library`, `/api/electrode-editor/parents`, `/api/source-reception/layouts`: the records are checked against the bank) keeps the `500` `计算记录无法读取` of the Node host, logged once until `base` is installed; the web app's record pages (layout list, findings, research projects) show the data notice with the install command.
 
 **Optional `noise_model`** (radius & design evaluation; `"iid"` default omitted):
 - `{"kind": "spatial", "rho": 0.5, "length_mm": 10 | 20 | 40}` (radius + evaluation).
