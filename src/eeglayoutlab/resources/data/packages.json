@@ -12,7 +12,9 @@
       "archive_size": 406261760,
       "content_sha256": "01083d8e504feee233b8a4142ce3a0204ad48b28550c3ee06c59b4206ef9c694",
       "manifest_sha256": "803d7ac1034279c61bb05fc0e83d647c60f77061478d8202550bec473f28435c",
-      "urls": []
+      "urls": [
+        "https://github.com/Yiming-S/EEGLayoutLab/releases/download/data-1.0.0/base-1.0.0.json"
+      ]
     },
     {
       "name": "scalp-node-table",
@@ -26,7 +28,9 @@
       "archive_size": 1395752960,
       "content_sha256": "9a99d6420362fe060a9c30862a89a288e325c836f494071f799804daca652bd6",
       "manifest_sha256": "74834349ff97433b57a8c827bed257e7ca9e3412cf97511312a027b8716e39f6",
-      "urls": []
+      "urls": [
+        "https://github.com/Yiming-S/EEGLayoutLab/releases/download/data-1.0.0/scalp-node-table-1.0.0.json"
+      ]
     },
     {
       "name": "scalp-node-table-skull_x0.5",
@@ -70,7 +74,9 @@
       "archive_size": 1399316480,
       "content_sha256": "7733154c872c217a0223d976a66dad68d574fd5f381f7a16f673e5be4f97bcc5",
       "manifest_sha256": "257099e51789e933bb40fb219bb77bbfbfd7c1750d1585bd32556094c52d7996",
-      "urls": []
+      "urls": [
+        "https://github.com/Yiming-S/EEGLayoutLab/releases/download/data-1.0.0/head-ernie_xh-1.0.0.json"
+      ]
     },
     {
       "name": "head-ixi002",
