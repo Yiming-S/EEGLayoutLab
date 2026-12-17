@@ -13,13 +13,13 @@ name: Data tier
 #   6. the example plugins installed into the table environment and run on real data against their records
 #      (tests/plugins/test_examples_real_data.py; plan 0006, slice 12)
 #
-# Until the Zenodo data release is published (U18, U28), run workflow_dispatch with seed_cache=true and
-# release_tag=<private-prerelease-tag> once to populate the repository's Actions cache from private release
-# assets (.json manifests and .tar archives).
-#
-# The probe job looks the cache up first. Until it is seeded, pushes and nightly runs skip the data tier with a
-# notice instead of failing; a manual run (workflow_dispatch without seed_cache) still fails. The store lives at
-# ~/eeglayoutlab-data-store on every runner: actions/cache versions an entry by its path text, so one path is
+# The default set is published on the GitHub Release data-1.0.0, and data/packages.json holds its URLs (plan 0007,
+# Q9). The probe job looks the cache up first. When it misses, the data tier installs the default set from those
+# URLs (`eeglayoutlab data install`, which checks every SHA-256) and saves the cache for the next run; seed_cache=true
+# does only that, from the URLs or from the assets of release_tag. Only an index without URLs for the default set
+# leaves the data unavailable: pushes and nightly runs then report NOT READY in the job summary (the run did not test
+# anything and is not a pass), and a manual run fails. Each data job ends with PASS or FAIL in the summary. The store
+# lives at ~/eeglayoutlab-data-store on every runner: actions/cache versions an entry by its path text, so one path is
 # what lets the store seeded on Linux restore on macOS (browser.yml and package.yml use the same path).
 
 on:
@@ -30,12 +30,12 @@ on:
   workflow_dispatch:
     inputs:
       seed_cache:
-        description: 'Seed the Actions cache from a release tag holding package manifests and .tar archives'
+        description: 'Only seed the Actions cache: from the published URLs, or from the assets of release_tag'
         required: false
         type: boolean
         default: false
       release_tag:
-        description: 'Release tag holding base-1.0.0.{json,tar} and scalp-node-table-1.0.0.{json,tar} (for seed_cache)'
+        description: 'Optional release tag holding base-1.0.0.{json,tar} and scalp-node-table-1.0.0.{json,tar}'
         required: false
         type: string
         default: ''
@@ -80,16 +80,19 @@ jobs:
           PY
           )
           echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
-      - name: Download manifests and archives from release tag
+      - name: Install the default set from the published URLs or from release_tag
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [ -z "$RELEASE_TAG" ]; then
-            echo "Pass release_tag when running seed_cache=true." >&2
-            exit 2
-          fi
           mkdir -p "$RUNNER_TEMP/mirror" "$HOME/eeglayoutlab-data-store"
+          if [ -z "$RELEASE_TAG" ]; then
+            EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" \
+              eeglayoutlab data install base scalp-node-table --no-compose
+            EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" \
+              eeglayoutlab data verify base scalp-node-table
+            exit 0
+          fi
           gh release download "$RELEASE_TAG" \
             --pattern 'base-*.json' \
             --pattern 'base-*.tar' \
@@ -113,6 +116,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       seeded: ${{ steps.data-cache.outputs.cache-hit == 'true' }}
+      ready: ${{ steps.data-cache.outputs.cache-hit == 'true' || steps.key.outputs.published == 'true' }}
       cache_key: ${{ steps.key.outputs.cache_key }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -131,6 +135,14 @@ jobs:
           PY
           )
           echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
+          PUBLISHED=$(python3 - <<'PY'
+          import json, pathlib
+          index = json.loads(pathlib.Path('data/packages.json').read_text('utf-8'))
+          by_name = {item['name']: item for item in index['packages']}
+          print(str(all(by_name[name]['urls'] for name in ('base', 'scalp-node-table'))).lower())
+          PY
+          )
+          echo "published=${PUBLISHED}" >> "$GITHUB_OUTPUT"
       - name: Look up the verified default data store
         id: data-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -138,24 +150,24 @@ jobs:
           path: ~/eeglayoutlab-data-store
           key: ${{ steps.key.outputs.cache_key }}
           lookup-only: true
-      - name: Skip the data tier until the cache is seeded
-        if: steps.data-cache.outputs.cache-hit != 'true'
+      - name: Report NOT READY when the default set is neither cached nor published
+        if: steps.data-cache.outputs.cache-hit != 'true' && steps.key.outputs.published != 'true'
         env:
           CACHE_KEY: ${{ steps.key.outputs.cache_key }}
           EVENT: ${{ github.event_name }}
         run: |
-          message="Default data cache ($CACHE_KEY) was not found, so the data tier did not run. Seed it once: workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag>."
+          message="NOT READY: the default data cache ($CACHE_KEY) was not found and data/packages.json has no URLs for base and scalp-node-table, so the data tier did not run. This run tested nothing and is not a pass. Seed the cache: workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag>."
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "::error::$message"
             exit 1
           fi
-          echo "::notice::$message"
-          printf '## Data tier skipped\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::$message"
+          printf '## Data tier: NOT READY\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
   data:
     name: Data tier (${{ matrix.os }})
     needs: probe
-    if: needs.probe.outputs.seeded == 'true'
+    if: needs.probe.outputs.ready == 'true'
     runs-on: ${{ matrix.os }}
     # The plugin tests on the real bank (plan 0006, slice 12, the review's H1) took 40 minutes alone on an M3 Ultra,
     # about three cores busy: the runners take longer.
@@ -187,15 +199,12 @@ jobs:
         with:
           path: ~/eeglayoutlab-data-store
           key: ${{ needs.probe.outputs.cache_key }}
-      - name: Require the data cache the probe found
-        if: steps.data-cache.outputs.cache-hit != 'true'
-        run: |
-          echo "Default data cache (${{ needs.probe.outputs.cache_key }}) was found by the probe but not restored." >&2
-          exit 1
       - name: Set up micromamba
         uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         with:
-          micromamba-version: '2.0.5-0'
+          # 2.0.5 read the lock's SHA-256 hashes as MD5 and refused every package (the tier's first real run,
+          # 2026-12-17); 2.10.0 is the version docs/source-installation.md tested the Linux route with.
+          micromamba-version: '2.10.0-0'
           init-shell: bash
           cache-downloads: true
       - name: Bootstrap Linux table runtime (ubuntu-24.04)
@@ -223,23 +232,45 @@ jobs:
         run: |
           (cd webapp && npm ci && npm run build)
           python -m pip install -e '.[dev,service]'
+      - name: Install the default set from the published URLs when the cache missed
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/eeglayoutlab-data-store"
+          EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" eeglayoutlab data install base scalp-node-table --no-compose
+          echo "DATA_SOURCE=the published URLs" >> "$GITHUB_ENV"
+      - name: Save the installed default set to the Actions cache
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        # Both runners may save the same key: the second save is refused, which is no failure of the data tier.
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/eeglayoutlab-data-store
+          key: ${{ needs.probe.outputs.cache_key }}
       - name: Verify installed packages and compose into checkout
         run: |
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           eeglayoutlab data verify base scalp-node-table
           eeglayoutlab data compose base scalp-node-table --root "$GITHUB_WORKSPACE"
+      - name: Make the test interpreter over the table environment
+        # A virtual environment over the table environment with the dev and service extras: the workers see the
+        # table environment's packages, the tests pytest, the service, pydantic and httpx, which many test modules
+        # import (the table environment alone has none of them, so pytest could not even collect the tests).
+        run: |
+          if [ "${{ matrix.os }}" = "ubuntu-24.04" ]; then
+            TABLE_PY="$GITHUB_WORKSPACE/.runtime/compute-linux-64/bin/python"
+          else
+            TABLE_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"
+          fi
+          "$TABLE_PY" -m venv --system-site-packages "$RUNNER_TEMP/plugin-tests"
+          "$RUNNER_TEMP/plugin-tests/bin/python" -m pip install -e '.[dev,service]'
       - name: Run data_bundle tests and the stored-record checks on the real root
         env:
           EEG_REQUIRE_SCHEMA_PARITY: '1'
           EEG_KEY_PARITY_ROOT: ${{ github.workspace }}
         run: |
-          if [ "${{ matrix.os }}" = "ubuntu-24.04" ]; then
-            TEST_PY="$GITHUB_WORKSPACE/.runtime/compute-linux-64/bin/python"
-          else
-            TEST_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"
-          fi
+          TEST_PY="$RUNNER_TEMP/plugin-tests/bin/python"
           PYTHONPATH=src "$TEST_PY" -m eeglayoutlab.workers.build_scalp_node_table --verify
-          # The tests on the real bank (real_bank) need the dev and service extras: a step of their own, below.
+          # The tests on the real bank (real_bank): a step of their own, below.
           "$TEST_PY" -B -m pytest tests -m 'data_bundle and not native_runtime and not real_bank' \
             --ignore=tests/service -q -p no:cacheprovider
           python -m pytest tests/service/test_key_parity.py -m 'data_bundle and not native_runtime' -q
@@ -262,13 +293,6 @@ jobs:
           EEG_REQUIRE_REAL_BANK: '1'
           EEG_REQUIRE_SCHEMA_PARITY: '1'
         run: |
-          if [ "${{ matrix.os }}" = "ubuntu-24.04" ]; then
-            TABLE_PY="$GITHUB_WORKSPACE/.runtime/compute-linux-64/bin/python"
-          else
-            TABLE_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"
-          fi
-          "$TABLE_PY" -m venv --system-site-packages "$RUNNER_TEMP/plugin-tests"
-          "$RUNNER_TEMP/plugin-tests/bin/python" -m pip install -e '.[dev,service]'
           "$RUNNER_TEMP/plugin-tests/bin/python" -B -m pytest tests \
             -m 'data_bundle and real_bank and not native_runtime' -q -p no:cacheprovider
       - name: Run the example plugins on real data against their records
@@ -286,3 +310,12 @@ jobs:
           python scripts/plugin_examples.py install --python "$COMPUTE" --wheels "$RUNNER_TEMP/plugin-example-wheels"
           EEG_PLUGIN_EXAMPLES_PYTHON="$COMPUTE" EEG_REPOSITORY_ROOT="$GITHUB_WORKSPACE" \
             python -m pytest tests/plugins/test_examples_real_data.py -m data_bundle -q -p no:cacheprovider
+      - name: Report the data tier's result
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          OS: ${{ matrix.os }}
+        run: |
+          case "$JOB_STATUS" in success) status=PASS ;; cancelled) status=CANCELLED ;; *) status=FAIL ;; esac
+          printf '## Data tier (%s): %s\n\nData: base and scalp-node-table from %s.\n' \
+            "$OS" "$status" "${DATA_SOURCE:-the Actions cache}" >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 # 0001 — Local-first application with a Python service
 
-- **Status:** proposed; phase 0 complete ([results](#phase-0-results)); phases 1 and 2: the interface runs on the Python service (slices 1 to 10 of the [phase 2 plan](0001-phase-2-plan.md)), and the phase 2 exit is still open ([phase 2 results](0001-phase-2-plan.md#phase-2-results))
+- **Status:** implemented. Phase 0 complete ([results](#phase-0-results)); phases 1 and 2: the interface runs on the Python service ([phase 2 plan](0001-phase-2-plan.md)); phase 3: Conda packages, data packages and CI tiers ([phase 3 plan](0001-phase-3-plan.md)); phase 4: the Node host left the repository and 0.4.0 ([phase 4 plan](0001-phase-4-plan.md)); then the plugin API (0.5.0, [0006](0006-plugin-api.md)) and 1.0.0 ([0007](0007-one-zero-plan.md)). Each plan's status line records how it ended
 - **Date:** 2026-11-22
 - **Applies after:** 0.2.0
 - **Current architecture:** [architecture.md](../architecture.md)

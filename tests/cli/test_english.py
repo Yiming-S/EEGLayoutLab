@@ -101,3 +101,43 @@ def test_a_refusal_of_the_command_line_is_printed_in_english(tmp_path, monkeypat
     assert not CJK.search(err), err
     assert json.loads((tmp_path / 'search.error.json').read_text(encoding='utf-8'))['error'] == \
         schema_options.SEED_INDEX_VALUE
+
+
+def _summary(label: str, file: str, recording_sha256: str) -> dict:
+    names = ['Fp1', 'Fp2', 'F3', 'F4', 'C3', 'Cz', 'C4', 'P3', 'Pz', 'O1']
+    covariance = [[(1.5 if i == j else 0.3 / (abs(i - j) + 1.0)) for j in range(len(names))] for i in range(len(names))]
+    return {'schema': 'eeg-covariance-summary/1', 'label': label, 'channels': names, 'covariance': covariance,
+            'processing': {'band_hz': [1, 40]},
+            'source': {'file': file, 'sha256': label.encode().hex().ljust(64, '0'),
+                       'recording_sha256': recording_sha256}}
+
+
+def test_a_prior_fitted_on_a_test_recording_is_refused_in_english(tmp_path, monkeypatch, capsys):
+    """``channels --test --prior``: a data prior whose ``inputs`` list a test recording (renamed: the hashes decide)
+    is refused before anything is written (exit 2), its message printed as the app shows it in English; a prior fitted
+    on the training summaries only is accepted and says so (``prior.independent_of_test``)."""
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
+    message = '数据先验的拟合摘要包含检验录制：held.edf'
+    assert english(message) == 'The data prior was fitted on a test recording: held.edf.'
+    train = _summary('train', 'train.edf', 'a' * 64)
+    held = _summary('held', 'held.edf', 'b' * 64)
+    fitted = [{'label': s['label'], 'file': s['source']['file'], 'sha256': s['source']['sha256'], 'channels': 10,
+               'epochs_used': 100, 'recording_sha256': s['source']['recording_sha256']} for s in (train, held)]
+    model = train['covariance']
+    prior = {'schema': 'eeg-data-prior/1', 'id': '0123456789abcdef', 'channels': train['channels'], 'band_hz': [1, 40],
+             'channel_model': {'data_prior': model, 'area_prior': model}, 'inputs': fitted}
+    for name, value in (('train.json', train), ('held.json', {**held, 'source': {**held['source'], 'file': 'x.edf'}}),
+                        ('prior.json', prior), ('training-prior.json', {**prior, 'inputs': fitted[:1]})):
+        (tmp_path / name).write_text(json.dumps(value), encoding='utf-8')
+    out, figure = tmp_path / 'out/subset.json', tmp_path / 'out/subset.svg'
+    argv = ['channels', str(tmp_path / 'train.json'), '--test', str(tmp_path / 'held.json'), '--counts', '3',
+            '--draws', '10', '--figure', str(figure), '--out', str(out)]
+    status = science.run_science([*argv, '--prior', str(tmp_path / 'prior.json')])
+    captured = capsys.readouterr()
+    assert (status, captured.out, captured.err) == (
+        2, '', 'error: The data prior was fitted on a test recording: x.edf.\n')
+    assert not out.exists() and not figure.exists() and not (tmp_path / 'out').exists()
+    status = science.run_science([*argv, '--prior', str(tmp_path / 'training-prior.json')])
+    assert status == 0, capsys.readouterr().err
+    assert json.loads(out.read_text(encoding='utf-8'))['prior'] == {'id': '0123456789abcdef',
+                                                                     'independent_of_test': True}

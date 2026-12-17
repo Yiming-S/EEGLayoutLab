@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TEN_TWENTY, channelSubsets, covarianceMatrix, generator, greedyOrder, parseSubsetCounts, reconstructionError } from '../lib/channel-subset.ts';
+import { translateText } from '../lib/i18n/core.ts';
 
 const NAMES = ['Fp1', 'Fp2', 'F3', 'F4', 'FC1', 'FC2', 'C3', 'Cz', 'C4', 'CP1', 'P3', 'Pz'];
 
@@ -77,6 +78,45 @@ void test('training and held-out inputs cannot share a recording, including lega
   const report = channelSubsets({ training: [recorded], test: [differentSamples], counts: [2], draws: 10 });
   assert.equal(report.training[0].recording_sha256, recorded.source.recording_sha256);
   assert.equal(report.test[0].recording_sha256, differentSamples.source.recording_sha256);
+});
+
+void test('a data prior fitted on a held-out recording is refused, and one that lists no summaries is flagged', () => {
+  const train = summary('a', covariance(5)), held = summary('b', covariance(6));
+  const prior = { schema: 'eeg-data-prior/1', id: 'p'.repeat(16), channels: NAMES, band_hz: [1, 40],
+    channel_model: { data_prior: covariance(9), area_prior: covariance(10) } };
+  // An entry of the prior's inputs, as `eeglayoutlab prior` writes it.
+  const input = (s) => ({ label: s.label, file: s.source.file, sha256: s.source.sha256, channels: s.channels.length, epochs_used: 100,
+    ...(s.source.recording_sha256 === undefined ? {} : { recording_sha256: s.source.recording_sha256 }) });
+  const options = { training: [train], test: [held], counts: [2], draws: 10 };
+  const fittedOn = (...inputs) => ({ ...prior, inputs });
+  // The hashes decide, never the file name: a renamed test recording is refused by its own name.
+  const renamed = { ...held, label: 'renamed', source: { ...held.source, file: 'renamed.edf' } };
+  assert.throws(() => channelSubsets({ ...options, test: [renamed], prior: fittedOn(input(train), input(held)) }),
+    { message: '数据先验的拟合摘要包含检验录制：renamed.edf' });
+  const sameName = { ...summary('c', covariance(7)), source: { file: 'b.edf', sha256: 'c'.repeat(64) } };
+  assert.equal(channelSubsets({ ...options, test: [sameName], prior: fittedOn(input(held)) }).prior.independent_of_test, true);
+  // A prior of v0.2.0 lists no recording hash: the entry-file hash decides.
+  const recorded = { ...held, source: { ...held.source, recording_sha256: 'e'.repeat(64) } };
+  assert.throws(() => channelSubsets({ ...options, test: [recorded], prior: fittedOn(input(held)) }), /数据先验的拟合摘要包含检验录制：b\.edf/);
+  // Multi-file recordings with one entry file and other sample files are other recordings.
+  assert.equal(channelSubsets({ ...options, test: [recorded], prior: fittedOn({ ...input(recorded), recording_sha256: 'f'.repeat(64) }) })
+    .prior.independent_of_test, true);
+  // A prior fitted on the training summaries is allowed; one without inputs cannot be checked; without a test set nothing is checked.
+  assert.deepEqual(channelSubsets({ ...options, prior: fittedOn(input(train)) }).prior, { id: prior.id, independent_of_test: true });
+  assert.deepEqual(channelSubsets({ ...options, prior }).prior, { id: prior.id, independent_of_test: null });
+  assert.deepEqual(channelSubsets({ ...options, test: [], prior: fittedOn(input(train), 'x') }).prior, { id: prior.id });
+  for (const inputs of [null, {}, [], ['x'], [{ file: 'b.edf' }], [{ sha256: 'x', recording_sha256: 'e' }]]) {
+    assert.throws(() => channelSubsets({ ...options, prior: { ...prior, inputs } }), { message: '不是eeg-data-prior/1数据先验文件' });
+  }
+  // The refusal reads in English, and the panel says when independence cannot be checked, in both languages.
+  assert.equal(translateText('数据先验的拟合摘要包含检验录制：b.edf', 'en'), 'The data prior was fitted on a test recording: b.edf.');
+  const notice = '数据先验未列出拟合所用的摘要，无法核对它与留出检验摘要是否独立。';
+  const panelSrc = readFileSync(new URL('../features/data/channel-subset-panel.tsx', import.meta.url), 'utf8');
+  assert.ok(panelSrc.includes(`'${notice}'`));
+  assert.match(panelSrc, /report\.prior\?\.independent_of_test === null && \(\s*<output data-prior-independence-unknown/);
+  assert.match(panelSrc, /\{tx\(PRIOR_INDEPENDENCE_UNKNOWN\)\}/);
+  assert.equal(translateText(notice, 'en'), 'The data prior does not list the summaries it was fitted on, so its independence from the held-out summaries cannot be checked.');
+  assert.equal(translateText(notice, 'zh-CN'), notice);
 });
 
 void test('the report compares data, model, 10-20 and random subsets on training and held-out summaries', () => {

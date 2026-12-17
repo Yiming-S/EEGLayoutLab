@@ -166,15 +166,33 @@ def test_github_workflows_and_release_readiness_parse_cleanly() -> None:
     assert {'build-packages', 'example-wheels', 'verify-installed'} == set(pkg_wf['jobs'])
     browser_wf = yaml.safe_load((workflows_dir / 'browser.yml').read_text(encoding='utf-8'))
     assert {'probe', 'browser'} == set(browser_wf['jobs'])
-    # The data and browser tiers wait for a probe of the default data cache and are skipped, not failed, until it
-    # is seeded. Every step that saves or restores it names one path: actions/cache versions an entry by its path
+    # The data and browser tiers wait for a probe of the default data cache. They run when it is seeded or when
+    # data/packages.json has URLs for the default set (the GitHub Release data-1.0.0), installing it from those URLs
+    # on a cache miss; only without either is the tier not run, and the probe then reports NOT READY in the job
+    # summary, never a pass. Each tier job ends with its PASS or FAIL in the summary, whatever happened before.
+    # Every step that saves or restores the cache names one path: actions/cache versions an entry by its path
     # text, so a store seeded on Linux restores on macOS only if both name the same path.
     for workflow, job in ((data_wf, 'data'), (browser_wf, 'browser')):
-        assert workflow['jobs'][job]['needs'] == 'probe'
-        assert workflow['jobs'][job]['if'] == "needs.probe.outputs.seeded == 'true'"
+        spec = workflow['jobs'][job]
+        assert spec['needs'] == 'probe'
+        assert spec['if'] == "needs.probe.outputs.ready == 'true'"
         probe = workflow['jobs']['probe']
-        assert set(probe['outputs']) == {'seeded', 'cache_key'}
+        assert set(probe['outputs']) == {'seeded', 'ready', 'cache_key'}
         assert any(step.get('with', {}).get('lookup-only') is True for step in probe['steps'])
+        not_ready = [step for step in probe['steps'] if 'NOT READY' in step.get('run', '')]
+        assert len(not_ready) == 1 and 'published' in not_ready[0]['if'] and 'not a pass' in not_ready[0]['run']
+        install = [step for step in spec['steps'] if 'data install base scalp-node-table' in step.get('run', '')]
+        assert len(install) == 1 and install[0]['if'] == "steps.data-cache.outputs.cache-hit != 'true'"
+        assert '--from' not in install[0]['run']
+        last = spec['steps'][-1]
+        assert last['if'] == 'always()' and 'PASS' in last['run'] and 'FAIL' in last['run']
+    # The installed package is checked with examples 1, 2 and 4 on every tag (example 3 needs the unpublished IXI
+    # heads), and its summary says which examples passed, failed or did not run.
+    verify = pkg_wf['jobs']['verify-installed']['steps']
+    examples = next(step for step in verify if step.get('id') == 'examples')
+    assert "inputs.data_release_tag != '' && inputs.skip_cross_head != true" in examples['env']['FULL']
+    assert 'examples run --skip-cross-head' in examples['run']
+    assert verify[-1]['if'] == 'always()' and 'NOT RUN' in verify[-1]['run']
     cache_paths = {
         step['with']['path']
         for workflow in (data_wf, pkg_wf, browser_wf)

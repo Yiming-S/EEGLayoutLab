@@ -84,6 +84,10 @@ disposition = "N"
 [sites."check-channel-subset.mjs::training and held-out inputs cannot share a recording, including legacy summaries"]
 disposition = "N"
 
+[sites."check-channel-subset.mjs::a data prior fitted on a held-out recording is refused, and one that lists no summaries is flagged"]
+disposition = "N"
+note = "the Python twin's cases are the subset parity cases of tests/cli/test_pareto_eeg_channels.py"
+
 [sites."check-channel-subset.mjs::the report compares data, model, 10-20 and random subsets on training and held-out summaries"]
 disposition = "N"
 

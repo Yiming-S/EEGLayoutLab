@@ -196,7 +196,7 @@ def _evaluation(name: str, field: float, localization: float) -> dict:
 def test_rank_results_gives_the_pareto_report_with_its_members():
     report = api.rank_results([_evaluation('a', 0.9, 0.5), _evaluation('b', 0.8, 0.7), _evaluation('c', 0.7, 0.4)],
                               labels=['a', 'b', 'c'])
-    has(report, ('schema', 'objectives', 'rows', 'excluded'))
+    has(report, ('schema', 'objectives', 'condition', 'rows', 'excluded'))
     assert report['schema'] == 'eeglayoutlab-cli-pareto/1' and len(report['rows']) == 3
     for row in report['rows']:
         has(row, PARETO_ROW)

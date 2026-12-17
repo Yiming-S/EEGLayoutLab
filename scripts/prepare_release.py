@@ -36,8 +36,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Plan 0007, Q9: the packages built from Ernie are published, with a DOI, before the 1.0.0 tag; the two skull tables
-# join them once their archives are written, and the IXI heads once their licence is settled (U20).
+# Plan 0007, Q9: the packages built from Ernie are published (the GitHub Release data-1.0.0) before the 1.0.0 tag;
+# the two skull tables join them once their archives are written, and the IXI heads once their licence is settled
+# (U20).
 PUBLISHED_FOR_RELEASE = ('base', 'scalp-node-table', 'head-ernie_xh')
 
 EXPECTED_WORKFLOWS = {

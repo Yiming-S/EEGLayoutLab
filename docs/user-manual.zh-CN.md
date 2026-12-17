@@ -344,11 +344,17 @@ EEGLayoutLab 用三维有限元头模（默认是 SimNIBS 标准头模 **Ernie**
 
 ```sh
 eeglayoutlab eeg-summary /path/to/recordings/*.edf \
-  --band 1,40 --epoch 2 --label "task-eeg" \
+  --band 1,40 --epoch 2 \
   --out-dir ./summaries
 ```
 
-生成轻量的 `<文件名>.summary.json`（`eeg-covariance-summary/1`），只存频带协方差与输入文件的 SHA-256。
+每份录制生成一个轻量的 `<文件名>.summary.json`（`eeg-covariance-summary/1`），只存频带协方差与输入文件的 SHA-256。`--label TEXT` 只用于单份录制，给多份录制时会被拒绝：
+
+```sh
+eeglayoutlab eeg-summary /path/to/recordings/sub-01.edf \
+  --band 1,40 --epoch 2 --label "task-eeg" \
+  --out-dir ./summaries
+```
 
 ### 第二步 A：拟合七脑区经验源先验（`prior`）用于布局搜索或评价
 
@@ -360,12 +366,13 @@ eeglayoutlab prior ./summaries --out ./empirical-prior.json
 
 ### 第二步 B：筛选 `K` 导通道子集（`分析 → 通道子集` 或 `channels`）
 
-把 `.summary.json` 拖进 `/channels` 网页，或在命令行指定独立测试集并导出 SVG 曲线：
+把 `.summary.json` 拖进 `/channels` 网页，或在命令行指定独立测试集并导出 SVG 曲线。先验只能用训练摘要拟合，不能包含检验录制：先验的拟合摘要里有检验录制时，`channels` 会拒绝（按 SHA-256 比对，不看文件名），与训练集、检验集含同一份录制时一样：
 
 ```sh
+eeglayoutlab prior ./train-summaries --out ./train-prior.json
 eeglayoutlab channels ./train-summaries \
   --test ./test-summaries \
-  --prior ./empirical-prior.json \
+  --prior ./train-prior.json \
   --counts 8,16,24,32 \
   --draws 200 --seed 1 \
   --out ./subset-report.json \

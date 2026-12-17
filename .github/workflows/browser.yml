@@ -12,8 +12,11 @@ name: Browser tier
 #    and runs the key real-Chrome Playwright workflows (including SwiftShader WebGL head viewer)
 #    with EEG_SERVICE_RUNTIME and EEG_BROWSER_EXECUTABLE, uploading EEG_QA_OUTPUT artifacts.
 #
-# The probe job looks the cache (seeded by data.yml, at ~/eeglayoutlab-data-store) up first: until it is seeded,
-# nightly runs skip the browser tier with a notice instead of failing; a manual run still fails.
+# The probe job looks the cache (seeded by data.yml, at ~/eeglayoutlab-data-store) up first. When it misses, the
+# browser job installs the default set from the URLs data/packages.json holds for it (the GitHub Release data-1.0.0;
+# `eeglayoutlab data install` checks every SHA-256). Only an index without those URLs leaves the data unavailable:
+# nightly runs then report NOT READY in the job summary (the run tested nothing and is not a pass), and a manual run
+# fails. Each browser job ends with PASS or FAIL in the summary.
 
 on:
   schedule:
@@ -46,6 +49,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       seeded: ${{ steps.data-cache.outputs.cache-hit == 'true' }}
+      ready: ${{ steps.data-cache.outputs.cache-hit == 'true' || steps.key.outputs.published == 'true' }}
       cache_key: ${{ steps.key.outputs.cache_key }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -64,6 +68,14 @@ jobs:
           PY
           )
           echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
+          PUBLISHED=$(python3 - <<'PY'
+          import json, pathlib
+          index = json.loads(pathlib.Path('data/packages.json').read_text('utf-8'))
+          by_name = {item['name']: item for item in index['packages']}
+          print(str(all(by_name[name]['urls'] for name in ('base', 'scalp-node-table'))).lower())
+          PY
+          )
+          echo "published=${PUBLISHED}" >> "$GITHUB_OUTPUT"
       - name: Look up the verified default data store
         id: data-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -71,24 +83,24 @@ jobs:
           path: ~/eeglayoutlab-data-store
           key: ${{ steps.key.outputs.cache_key }}
           lookup-only: true
-      - name: Skip the browser tier until the cache is seeded
-        if: steps.data-cache.outputs.cache-hit != 'true'
+      - name: Report NOT READY when the default set is neither cached nor published
+        if: steps.data-cache.outputs.cache-hit != 'true' && steps.key.outputs.published != 'true'
         env:
           CACHE_KEY: ${{ steps.key.outputs.cache_key }}
           EVENT: ${{ github.event_name }}
         run: |
-          message="Default data cache ($CACHE_KEY) was not found, so the browser tier did not run. Seed it once: workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag>."
+          message="NOT READY: the default data cache ($CACHE_KEY) was not found and data/packages.json has no URLs for base and scalp-node-table, so the browser tier did not run. This run tested nothing and is not a pass. Seed the cache: workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag>."
           if [ "$EVENT" = "workflow_dispatch" ]; then
             echo "::error::$message"
             exit 1
           fi
-          echo "::notice::$message"
-          printf '## Browser tier skipped\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::$message"
+          printf '## Browser tier: NOT READY\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
   browser:
     name: Browser tier (${{ matrix.os }})
     needs: probe
-    if: needs.probe.outputs.seeded == 'true'
+    if: needs.probe.outputs.ready == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -118,15 +130,12 @@ jobs:
         with:
           path: ~/eeglayoutlab-data-store
           key: ${{ needs.probe.outputs.cache_key }}
-      - name: Require the data cache the probe found
-        if: steps.data-cache.outputs.cache-hit != 'true'
-        run: |
-          echo "Default data cache (${{ needs.probe.outputs.cache_key }}) was found by the probe but not restored." >&2
-          exit 1
       - name: Set up micromamba
         uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         with:
-          micromamba-version: '2.0.5-0'
+          # 2.0.5 read the lock's SHA-256 hashes as MD5 and refused every package (the tier's first real run,
+          # 2026-12-17); 2.10.0 is the version docs/source-installation.md tested the Linux route with.
+          micromamba-version: '2.10.0-0'
           init-shell: bash
           cache-downloads: true
       - name: Bootstrap Linux table runtime (ubuntu-24.04)
@@ -153,6 +162,12 @@ jobs:
         run: |
           (cd webapp && npm ci && npm run build)
           python -m pip install -e '.[dev,service]'
+      - name: Install the default set from the published URLs when the cache missed
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/eeglayoutlab-data-store"
+          EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" eeglayoutlab data install base scalp-node-table --no-compose
+          echo "DATA_SOURCE=the published URLs" >> "$GITHUB_ENV"
       - name: Verify and compose default data packages into checkout
         run: |
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
@@ -260,3 +275,12 @@ jobs:
             artifacts/web-refactor/
           if-no-files-found: warn
           retention-days: 14
+      - name: Report the browser tier's result
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          OS: ${{ matrix.os }}
+        run: |
+          case "$JOB_STATUS" in success) status=PASS ;; cancelled) status=CANCELLED ;; *) status=FAIL ;; esac
+          printf '## Browser tier (%s): %s\n\nData: base and scalp-node-table from %s.\n' \
+            "$OS" "$status" "${DATA_SOURCE:-the Actions cache}" >> "$GITHUB_STEP_SUMMARY"

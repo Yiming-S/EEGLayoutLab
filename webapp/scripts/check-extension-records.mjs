@@ -48,7 +48,8 @@ const NAMES = ['noise', 'metrics', 'both'];
 const LISTS_NONE = { schema: 'eeglayoutlab-extensions/1', api_version: PLUGIN_API_VERSION, plugins: true,
   builtins: [], environments: [{ roles: ['evaluation', 'search'], plugins: [] }] };
 const NOISE = 'noise_models:example.exponential';
-const cache = name => JSON.parse(fs.readFileSync(path.join(root, '../contracts/fixtures/plugin-records', `${name}.json`), 'utf8'));
+/** A fixture: 0.5's (`release` ''), or 1.0's (`'1.0'`), whose plugins' declarations and so identities differ (plan 0007, Q13). */
+const cache = (name, release = '') => JSON.parse(fs.readFileSync(path.join(root, '../contracts/fixtures/plugin-records', release, `${name}.json`), 'utf8'));
 const HAN = /[㐀-鿿]/;
 
 /** The library's record of a fixture, as jobs/reception_records.py builds it (its listing row has no layout). */
@@ -276,6 +277,16 @@ void test('comparison groups add the identity of the noise plugin; metric plugin
   const other = structuredClone(records.noise);
   other.extensions[NOISE].identity_sha256 = '0'.repeat(64);
   assert.notEqual(comparisonGroup(other), comparisonGroup(records.noise));
+  // The records of 1.0 differ from 0.5's by their plugins' identities alone: a noise plugin's groups apart, as
+  // Python's comparison_group and the command line's Pareto condition do (core/decision/eligibility.py,
+  // noise_identity); metric plugins leave both in the default group.
+  const later = Object.fromEntries(NAMES.map(name => [name, libraryRecord(cache(name, '1.0'))]));
+  for (const name of ['noise', 'both']) {
+    assert.deepEqual(later[name].evaluation_condition, records[name].evaluation_condition);
+    assert.notEqual(later[name].extensions[NOISE].identity_sha256, records[name].extensions[NOISE].identity_sha256);
+    assert.notEqual(comparisonGroup(later[name]), comparisonGroup(records[name]));
+  }
+  assert.equal(comparisonGroup(later.metrics), comparisonGroup(records.metrics));
   const code = `${identity.slice(0, 12)}`;
   for (const locale of ['zh-CN', 'en']) {
     // A group's records label its plugin by their declaration, its options, and a declared change of noise power.

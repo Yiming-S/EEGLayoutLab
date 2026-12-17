@@ -15,6 +15,8 @@ type MethodRow = { count: number; channels: string[]; train_error: number; test_
 const FILE_BYTES = 20 * 1024 * 1024, MAX_FILES = 2000;
 const CLI_SUMMARY_COMMAND = 'eeglayoutlab eeg-summary recording.edf --out-dir ./summaries';
 const METHOD_LABELS: Record<string, string> = { data: '按数据贪心选择', data_prior: '按数据先验模型选择', area_prior: '按面积先验模型选择' };
+/** A prior without `inputs` (hand-made) beside held-out summaries: the report's `prior.independent_of_test` is null. */
+const PRIOR_INDEPENDENCE_UNKNOWN = '数据先验未列出拟合所用的摘要，无法核对它与留出检验摘要是否独立。';
 const pct = (value: number) => `${(100 * value).toFixed(1)}%`;
 
 async function readFiles(files: File[]) {
@@ -264,6 +266,11 @@ export function ChannelSubsetPanel() {
             {report.test_skipped.length > 0 && tx(`；${report.test_skipped.length}份留出摘要缺少共同通道，未计入`)}
             {report.channels_outside_prior.length > 0 && tx(`；${report.channels_outside_prior.length}个通道不在数据先验中，已排除`)}
           </p>
+          {report.prior?.independent_of_test === null && (
+            <output data-prior-independence-unknown className="block rounded-lg border border-warning/30 bg-warning-surface/70 px-3 py-2 text-xs leading-5 text-warning">
+              {tx(PRIOR_INDEPENDENCE_UNKNOWN)}
+            </output>
+          )}
           <ChannelSubsetChart report={report} />
           <ChannelSubsetMap report={report} />
           <div className="lab-table-frame">

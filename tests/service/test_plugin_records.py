@@ -26,7 +26,9 @@ from .key_parity_support import require
 
 require('pydantic')
 
+from eeglayoutlab import api  # noqa: E402
 from eeglayoutlab.core.decision.eligibility import comparison_group  # noqa: E402
+from eeglayoutlab.core.pareto import RUN_SCHEMAS, run_objectives  # noqa: E402
 from eeglayoutlab.jobs import design_result  # noqa: E402
 from eeglayoutlab.jobs.bundle import experiment_bundle  # noqa: E402
 from eeglayoutlab.jobs.design import DesignJobs  # noqa: E402
@@ -224,6 +226,53 @@ def test_comparison_groups_add_the_noise_plugins_identity(site, no_process):
     other = copy.deepcopy(noise)
     other['extensions'][NOISE_KEY]['identity_sha256'] = '0' * 64
     assert comparison_group(other) != comparison_group(noise)  # other plugin code never shares a group
+
+
+def test_the_records_of_0_5_and_1_0_are_ranked_as_the_library_groups_them(tmp_path, no_process):
+    """Plan 0006, P13, one rule for the library, the command line's report and the Python interface
+    (``eligibility.noise_identity``): the noise records of 0.5 and 1.0, under plugin code of other identities, are in
+    different comparison groups and ``api.rank_results`` refuses them together; the metric records, under the default
+    noise, share a group and are ranked together. The report's condition names the identity the record's group names,
+    read from the result's ``provenance.extensions`` where the group reads the row's ``extensions``, and ``None`` for
+    both when the record keeps none."""
+    root = tmp_path / 'root'
+    library_root(root, runtime_config(str(tmp_path)).python)
+    saved = {(name, release): jsjson.parse(fixtures.read(name, release))
+             for name in fixtures.NAMES for release in fixtures.RELEASES}
+    for cache in saved.values():
+        write_record(root, cache)
+    rows = {row['id']: row for row in library(root).list()['records']}
+
+    def run_of(cache: dict) -> dict:
+        return {'schema': RUN_SCHEMAS[-1], 'service': 'design-evaluation', 'request': cache['result']['request'],
+                'key': cache['key'], 'identity': cache['identity'], 'result': cache['result']}
+
+    def condition(cache: dict) -> dict:
+        return run_objectives(f"{cache['key']}.json", run_of(cache))['condition']
+
+    for name in fixtures.NAMES:
+        pair = [saved[name, release] for release in fixtures.RELEASES]
+        groups = [comparison_group(rows[cache['key']]) for cache in pair]
+        if name == 'metrics':
+            assert groups[0] == groups[1] == '{"noise":null,"scenario":null,"head":null}'
+            report = api.rank_results([cache['result'] for cache in pair])
+            assert [row['rank'] for row in report['rows']] == [1, 1]
+        else:
+            assert groups[0] != groups[1]
+            with pytest.raises(ValueError, match='compare one condition at a time'):
+                api.rank_results([cache['result'] for cache in pair])
+        for cache, group in zip(pair, groups):
+            grouped, ranked = jsjson.parse(group), condition(cache)
+            assert ('noise_identity_sha256' in ranked) == ('noise_identity_sha256' in grouped) == (name != 'metrics')
+            assert (ranked['noise'], ranked.get('noise_identity_sha256')) == \
+                (grouped['noise'], grouped.get('noise_identity_sha256'))
+    # A record that keeps no identity for its noise plugin: None in its group and in the report's condition alike.
+    cache = copy.deepcopy(saved['noise', '1.0'])
+    row = copy.deepcopy(rows[cache['key']])
+    del cache['result']['provenance']['extensions'][NOISE_KEY], row['extensions'][NOISE_KEY]
+    assert jsjson.parse(comparison_group(row))['noise_identity_sha256'] is None
+    assert condition(cache)['noise_identity_sha256'] is None
+    assert comparison_group(row) != comparison_group(rows[cache['key']])
 
 
 # --- Exported, cited, carried ------------------------------------------------------------------------------------

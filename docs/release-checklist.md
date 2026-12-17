@@ -56,7 +56,7 @@
 
 完整指纹见 `scripts/prepare_release.py` 的 `EXPECTED_PACKAGES` 与上述目录的 `README.md`。
 
-> 10 个 IXI 头模包（`head-ixi*`）组合了 CC BY-SA 3.0 与 CC BY-NC 4.0 条款，待许可决定（U20）后再公开上传，作为同一 Zenodo 记录的新版本。在此之前只用于本地镜像或私有 CI 缓存，索引中不写它们的地址（`data build --unpublished`）。
+> 10 个 IXI 头模包（`head-ixi*`）组合了 CC BY-SA 3.0 与 CC BY-NC 4.0 条款，待许可决定（U20）后再公开上传，作为新的 GitHub 数据发布。在此之前只用于本地镜像，索引中不写它们的地址（`data build --unpublished`），所以示例 3 只能在维护者的机器上核验（第 4 节）。
 
 ## 3. 版本号、发行名与发行元数据
 
@@ -82,19 +82,38 @@ PYTHONPATH=src .venv/bin/python -m pytest -m 'not data_bundle and not native_run
 
 本地核验只在 macOS arm64 上做过（计划 0007 各切片的 Result）。打 `v1.0.0` 标签前还须：
 
-- **CI 各层**：在发布提交上全部通过且无跳过：Fast checks（ubuntu 与 macOS）；安装形态（`package.yml`）；数据层（`data.yml`）；浏览器层（`browser.yml`，手动运行一次）。数据层与浏览器层需要先播种数据缓存（第 5 节第 3 步）。Linux 由这些 CI 层核验（Q10），不再单独比较两棵代码树。
-- **数据包**：由 Ernie 构建的包带 DOI 公开，其地址写入索引（第 5 节第 5、6 步）。
+- **CI 各层**：在发布提交上全部通过：Fast checks（ubuntu 与 macOS）；安装形态（`package.yml`，基础安装核验：默认数据集与示例 1、2、4）；数据层（`data.yml`）；浏览器层（`browser.yml`，手动运行一次）。看每个作业的 job summary：只有 `PASS` 算通过；`NOT READY`（缓存缺失且索引没有地址，什么都没测）、`NOT RUN`、`FAIL` 都不算。缓存缺失时，各层从已发布的地址安装默认数据集，不再跳过。Linux 由这些 CI 层核验（Q10），不再单独比较两棵代码树。
+- **完整数据核验**（维护者的 Mac）：四个示例全部运行，含示例 3 的 11 个头模，与 `examples/expected.json` 相差不超过 `1e-6`。IXI 头模未公开，CI 跑不了示例 3。做法：建一个新的空目录，把 `reproduction/release-0.4.0/packages/` 的 15 个清单与 `reproduction/softwarex-release-candidate/packages/` 的 13 个 `.tar` 链接进去（`0.3.0` 镜像自己的清单指纹与索引不同，不能直接作 `--from`），然后在临时数据目录中安装并运行：
+
+  ```bash
+  export EEGLAYOUTLAB_DATA_DIR="$(mktemp -d)"
+  .venv/bin/eeglayoutlab data install --examples --from <上面的新目录>
+  .venv/bin/eeglayoutlab data verify
+  .venv/bin/eeglayoutlab examples run --out-dir "$(mktemp -d)"
+  ```
+
+  把结果（通过的分数个数、最大偏差、提交号）记入计划 0007 的发布记录。
+- **数据包**：`base`、`scalp-node-table`、`head-ernie_xh` 已作为 GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) 公开（2026-12-16，CC BY-NC 4.0），地址已写入索引（第 5 节第 5、6 步）。
 - **不是门槛**：conda-forge（U22，等 cortech 上游）、IXI 头模包（U20）、Safari、PyPI。
 
 ## 5. 维护者手动执行的步骤
 
 1. **推送 `main`**：由维护者决定时机，触发 `checks.yml`。
    - **推送前刷新 Action 的固定版本**（计划 0007，Q11；不用 dependabot）。各工作流按提交固定 action，写作 `uses: owner/repo@<40 位 sha> # vX.Y.Z`。逐行核对 `grep -n 'uses:' .github/workflows/*.yml` 列出的每一行：用 `gh api repos/<owner>/<repo>/git/matching-refs/tags/vN.`（`vN` 为该行的主版本；`actions/cache/restore` 与 `actions/cache/save` 查的是仓库 `actions/cache`）列出同一主版本的标签，按版本号（而非文本顺序，如 `sort -V`）取最新的 `vX.Y.Z`，取它指向的提交（对象类型为 `tag` 时，再用 `gh api repos/<owner>/<repo>/git/tags/<sha>` 解引用）；与该行不同时，sha 和注释里的标签一起更新。主版本不变，换主版本另行决定。这样的改动单独提交，CI 各层在其上运行。
-2. **先打 `v0.4.0` 与 `v0.5.0`**（Q9）：若仍未打，在 `907fb55` 上 `git tag -a v0.4.0`，在 `7f50817` 上 `git tag -a v0.5.0`，依次推送。
-3. **播种 CI 数据缓存并跑完第 4 节的 CI 各层**：手动触发 `data.yml`（`seed_cache=true`，`release_tag` 指向含 `base` 与 `scalp-node-table` 清单和归档的标签；私有预发布标签即可）；`package.yml` 的 `data_release_tag` 同理。
+2. **先打 `v0.4.0` 与 `v0.5.0`**（Q9）：若仍未打，在 `907fb55` 上 `git tag -a v0.4.0`，在 `7f50817` 上 `git tag -a v0.5.0`。推送版本标签会运行**标签所在提交上的**工作流：这两个旧提交的 `release.yml` 会用 `mike` 把 `0.4`、`0.5` 文档作为 `latest` 推送到 `docs-versions`，并创建 Release 草稿；旧 `package.yml` 会安装 IXI 头模而失败。所以推送前先停用这两个工作流，推送后确认没有新运行，再启用：
+
+   ```bash
+   gh workflow disable release.yml && gh workflow disable package.yml
+   git push origin v0.4.0 v0.5.0
+   gh run list --limit 10   # 只应出现 Fast checks 与 Documentation
+   gh workflow enable release.yml && gh workflow enable package.yml
+   ```
+
+   其余由标签触发的工作流只做检查（`checks.yml`、`docs.yml`）；`pages.yml` 只部署 `main`，不受影响。
+3. **跑完第 4 节的 CI 各层**：数据层与浏览器层在缓存缺失时从已发布的地址安装默认数据集并保存缓存，不必先播种；需要时仍可手动触发 `data.yml`（`seed_cache=true`，可选 `release_tag`）只播种缓存。浏览器层与安装形态手动触发一次。
 4. **写出两个颅骨表的归档**（若要随 `1.0.0` 一起发布）：按第 2 节用 `data build --only <名> --archive <名>` 写到新的空目录，大小与 SHA-256 须与表中一致。
-5. **发布由 Ernie 构建的数据包**（Q9）：`base`、`scalp-node-table`、`head-ernie_xh`，以及已写出归档的颅骨表，放进一个 Zenodo 记录并取得 DOI。每个 `<名>-1.0.0.json` 旁边是 `<名>-1.0.0.tar`，即 `eeglayoutlab data install --from` 期望的布局。13 个归档取自 `0.3.0` 镜像。上传前用第 1 节的 `--verify-archives` 核对。
+5. **发布由 Ernie 构建的数据包**（Q9）：已完成（2026-12-16）。`base`、`scalp-node-table`、`head-ernie_xh` 的 `0.4.0` 清单与 `0.3.0` 镜像的归档作为 GitHub Release `data-1.0.0` 的 6 个资产上传（不标为 Latest），上传后按 API 返回的 SHA-256 逐个核对。每个 `<名>-1.0.0.json` 旁边是 `<名>-1.0.0.tar`，即 `eeglayoutlab data install --from` 期望的布局。颅骨表若要发布，先按第 2 节写出归档，作为新资产加入。
 6. **把地址写入索引**（单独提交）：在 `data/packages.json` 中给已发布的包写上清单的 https 地址（逐项填写 `urls`；或用 `data build --url-base <记录的文件地址> --unpublished <未发布的包> ...` 重写索引，再核对清单指纹未变），然后运行 `python -m eeglayoutlab.adapters.resources --write` 更新资源副本，`prepare_release.py --check` 不再为数据包输出 `[NEXT]`。索引中的地址不进入任何缓存键。
 7. **打标签**：`prepare_release.py --check` 输出 `[READY]` 后，`git tag -a v1.0.0` 并推送。`release.yml` 会构建 Conda 包、客户端/展示站归档与校验文件，用 `mike` 发布 `1.0`（`latest`）文档，并创建 **Draft GitHub Release**。
-8. **Zenodo**：`.zenodo.json` 已为 `1.0.0`；若已启用 GitHub 与 Zenodo 的集成，Release 发布时会按它归档代码。
+8. **Zenodo**：不使用（维护者 2026-12-16 决定）。代码与数据只经 GitHub Release 发布；`.zenodo.json` 只作为版本字段之一保留，不启用 Zenodo 集成。
 9. **最终人工核验**：在干净的 Mac 或 Linux 环境中，按[安装手册](installation.zh-CN.md)安装构建产物，跑通 `eeglayoutlab quickstart` 与 `eeglayoutlab doctor --smoke`（数据包已发布后无需 `--from`），并装一个[示例插件](../examples/plugins/README.md)跑通 `eeglayoutlab plugins enable` 与 `plugins check` 后，再发布 Release。

@@ -106,7 +106,9 @@ def test_the_data_tier_runs_the_examples_on_real_data_after_its_other_steps():
     steps = _runs(job)
     examples = _index(job, 'eeglayoutlab examples run --skip-cross-head')
     plugins = _index(job, 'tests/plugins/test_examples_real_data.py')
-    assert plugins == len(steps) - 1 > examples
+    # The last step only reports the job's result (PASS or FAIL) in its summary.
+    assert plugins == len(steps) - 2 > examples
+    assert job['steps'][-1]['if'] == 'always()' and 'GITHUB_STEP_SUMMARY' in steps[-1]
     run = steps[plugins]
     assert 'scripts/plugin_examples.py wheels' in run and '--offline' in run
     assert 'scripts/plugin_examples.py install --python "$COMPUTE"' in run
@@ -448,7 +450,9 @@ def test_every_test_on_the_real_bank_runs_in_the_data_tier(tmp_path):
     command of the data tier selects each of them, where a missing bank fails them (``EEG_REQUIRE_REAL_BANK``) and a
     missing tool too (``EEG_REQUIRE_SCHEMA_PARITY``), in a virtual environment over the table environment with the dev
     and service extras, before the example plugins are installed into that environment; the general ``data_bundle``
-    command, in the table environment itself, selects none of them (the review of slice 12, H1)."""
+    command, in the same interpreter, selects none of them (the review of slice 12, H1). That interpreter is made in a
+    step of its own before both: the table environment alone has no pydantic, so pytest could not collect the tests
+    there (the tier's first real run, 2026-12-17)."""
     files = _bank_files()
     items = _collected(files, tmp_path)
     gated = [item for item in items if _on_the_bank(item)]
@@ -469,16 +473,19 @@ def test_every_test_on_the_real_bank_runs_in_the_data_tier(tmp_path):
     assert step.get('env', {}).get('EEG_REQUIRE_REAL_BANK') == '1'
     assert step.get('env', {}).get('EEG_REQUIRE_SCHEMA_PARITY') == '1'
     assert command['paths'] == ['tests'] and command['ignore'] == []
-    run = step['run']
     assert command['interpreter'] == '$RUNNER_TEMP/plugin-tests/bin/python'
+    made = _index(job, '-m venv --system-site-packages')
+    run = steps[made]['run']
     assert '"$TABLE_PY" -m venv --system-site-packages "$RUNNER_TEMP/plugin-tests"' in run
     assert '"$RUNNER_TEMP/plugin-tests/bin/python" -m pip install -e \'.[dev,service]\'' in run
     assert '.runtime/compute-linux-64/bin/python' in run and 'compute-macos-arm64/bin/python' in run
     examples = _index(job, 'scripts/plugin_examples.py install')
-    assert _index(job, 'eeglayoutlab examples run --skip-cross-head') < index < examples
-    general = [command for command in _pytest_commands(steps[_index(job, '--ignore=tests/service')]['run'])
-               if command['ignore'] == ['tests/service']]
+    general_index = _index(job, '--ignore=tests/service')
+    assert made < general_index < _index(job, 'eeglayoutlab examples run --skip-cross-head') < index < examples
+    general_run = steps[general_index]['run']
+    general = [command for command in _pytest_commands(general_run) if command['ignore'] == ['tests/service']]
     assert len(general) == 1 and general[0]['interpreter'] == '$TEST_PY'
+    assert 'TEST_PY="$RUNNER_TEMP/plugin-tests/bin/python"' in general_run
     assert not any(_selects(general[0]['expression'], item['marks']) for item in gated)
 
 
@@ -525,15 +532,16 @@ def test_a_missing_bank_skips_its_tests_and_fails_them_where_it_is_required(tmp_
 
 
 def test_the_data_tier_s_macos_table_environment_has_the_pinned_pytest():
-    """The general ``data_bundle`` step runs ``pytest`` in the table environment: ubuntu's lock holds it, and the
-    macOS environment is given the same version, the dev extra's (the review of slice 12, M1)."""
+    """The table environments hold the dev extra's ``pytest``: ubuntu's lock, and the macOS environment is given the
+    same version (the review of slice 12, M1). The general ``data_bundle`` step runs it in the virtual environment over
+    the table environment, whose dev extra pins the same version."""
     version = _dev_pin('pytest')
     assert f'/pytest-{version}-' in (ROOT / 'configs/runtime/conda-linux-64.explicit.txt').read_text(encoding='utf-8')
     job = _workflow('data.yml')['jobs']['data']
     created = _runs(job)[_index(job, 'micromamba create -y -p "$RUNNER_TEMP/compute-macos-arm64"')]
     assert f'pytest={version}' in created.split()
     general = _runs(job)[_index(job, '--ignore=tests/service')]
-    assert 'TEST_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"' in general and '"$TEST_PY" -B -m pytest' in general
+    assert 'TEST_PY="$RUNNER_TEMP/plugin-tests/bin/python"' in general and '"$TEST_PY" -B -m pytest' in general
 
 
 def test_install_enables_only_in_the_data_directory_it_is_given(wheels, tmp_path, monkeypatch, capsys):

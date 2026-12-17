@@ -334,11 +334,17 @@ Raw recordings stay on your disk without uploading anywhere:
 
 ```sh
 eeglayoutlab eeg-summary /path/to/recordings/*.edf \
-  --band 1,40 --epoch 2 --label "resting-alpha" \
+  --band 1,40 --epoch 2 \
   --out-dir ./summaries
 ```
 
-Writes a compact `<stem>.summary.json` (`eeg-covariance-summary/1`) with channel covariance and input file SHA-256 hashes.
+Writes a compact `<stem>.summary.json` (`eeg-covariance-summary/1`) per recording, with channel covariance and input file SHA-256 hashes. `--label TEXT` names the summary of a single recording and is refused with several:
+
+```sh
+eeglayoutlab eeg-summary /path/to/recordings/sub-01.edf \
+  --band 1,40 --epoch 2 --label "resting-alpha" \
+  --out-dir ./summaries
+```
 
 ### Step 2A — Fit a regional cortical prior (`prior`) for layout design
 
@@ -350,12 +356,13 @@ Fits 7-region cortical gains and sensor noise with leave-one-out cross-validatio
 
 ### Step 2B — Select optimal `K`-channel subsets (`Analysis → Channel Subsets` or `channels`)
 
-Drop `.summary.json` files into `/channels`, or run on the CLI with held-out test summaries and an SVG plot:
+Drop `.summary.json` files into `/channels`, or run on the CLI with held-out test summaries and an SVG plot. Keep the test recordings out of the prior: fit it on the training summaries only. `channels` refuses a prior whose fit used a test recording (matched by SHA-256, not by file name), as it refuses a recording in both sets:
 
 ```sh
+eeglayoutlab prior ./train-summaries --out ./train-prior.json
 eeglayoutlab channels ./train-summaries \
   --test ./test-summaries \
-  --prior ./empirical-prior.json \
+  --prior ./train-prior.json \
   --counts 8,16,24,32 \
   --draws 200 --seed 1 \
   --out ./subset-report.json \

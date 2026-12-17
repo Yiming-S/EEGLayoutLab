@@ -4,9 +4,13 @@ name: Conda package
 # 1. Builds cortech (compiled, platform-specific) and eeglayoutlab (noarch: python) into a local conda channel
 #    with rattler-build, running each recipe's package tests (run_test.py + fast checks).
 # 2. Installs both packages into a brand-new micromamba environment outside any repository checkout.
-# 3. Installs the data packages (default set, or --examples including all 11 heads when release_tag is supplied
-#    or the repository release tag holds the archives), verifies SHA-256 digests, and runs
-#    `eeglayoutlab examples run` with zero --root and zero EEG_COMPUTE_PYTHON against expected.json.
+# 3. Basic installation check (every tag push, and dispatch by default): the default set (base + scalp-node-table)
+#    from the Actions cache or from its published URLs in data/packages.json (the GitHub Release data-1.0.0),
+#    `data verify`, and `eeglayoutlab examples run --skip-cross-head` (examples 1, 2 and 4) with zero --root and
+#    zero EEG_COMPUTE_PYTHON against expected.json. Example 3 needs the ten IXI heads, which are not published (U20):
+#    the full check of all four examples runs on the maintainer's machine from the local mirror
+#    (docs/release-checklist.md), or here by dispatch with data_release_tag holding all 13 example packages. The job
+#    summary says which examples passed, failed or did not run.
 # 4. Installs the three example plugins' wheels (built by example-wheels) into that environment with its own pip,
 #    enables and checks them, and runs a noise model, a metric and a coordinate format through its command line,
 #    Python interface and service (plan 0006, slice 12; scripts/plugin_examples.py installed).
@@ -18,12 +22,12 @@ on:
   workflow_dispatch:
     inputs:
       data_release_tag:
-        description: 'Optional release tag holding the 13 example package manifests and .tar archives'
+        description: 'Optional release tag holding all 13 example package manifests and .tar archives: runs example 3 too'
         required: false
         type: string
         default: ''
       skip_cross_head:
-        description: 'Run examples 1, 2 and 4 from the cached default set instead of downloading the 11 heads'
+        description: 'With data_release_tag: still run examples 1, 2 and 4 only'
         required: false
         type: boolean
         default: false
@@ -192,7 +196,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DATA_TAG: ${{ inputs.data_release_tag }}
-          SKIP_XH: ${{ inputs.skip_cross_head || false }}
+          FULL: ${{ inputs.data_release_tag != '' && inputs.skip_cross_head != true }}
         run: |
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           EEG_BIN="$RUNNER_TEMP/eeg-installed/bin/eeglayoutlab"
@@ -204,33 +208,36 @@ jobs:
               --pattern '*.json' \
               --pattern '*.tar' \
               --dir "$RUNNER_TEMP/mirror"
-            if [ "$SKIP_XH" = "true" ]; then
-              "$EEG_BIN" data install --from "$RUNNER_TEMP/mirror"
-            else
+            if [ "$FULL" = "true" ]; then
               "$EEG_BIN" data install --examples --from "$RUNNER_TEMP/mirror"
+            else
+              "$EEG_BIN" data install --from "$RUNNER_TEMP/mirror"
             fi
-          elif [ "${{ steps.default-cache.outputs.cache-hit }}" = "true" ] && [ "$SKIP_XH" = "true" ]; then
+            echo "DATA_SOURCE=the assets of release $DATA_TAG" >> "$GITHUB_ENV"
+          elif [ "${{ steps.default-cache.outputs.cache-hit }}" = "true" ]; then
             # The cached store is read where it is; the installed form has no root to compose into (phase 4,
             # slice 13, step 4), so only the verification below runs.
-            true
-          elif [ -z "$DATA_TAG" ] && [ "$SKIP_XH" != "true" ]; then
-            # Once published to Zenodo (data/packages.json URLs), install directly without --from.
-            "$EEG_BIN" data install --examples
+            echo "DATA_SOURCE=the Actions cache" >> "$GITHUB_ENV"
           else
+            # The default set from its published URLs (data/packages.json); every SHA-256 is checked.
             "$EEG_BIN" data install
+            echo "DATA_SOURCE=the published URLs" >> "$GITHUB_ENV"
           fi
           "$EEG_BIN" data verify
       - name: Run examples in the installed environment without --root or EEG_COMPUTE_PYTHON
+        id: examples
         env:
-          SKIP_XH: ${{ inputs.skip_cross_head || false }}
+          FULL: ${{ inputs.data_release_tag != '' && inputs.skip_cross_head != true }}
         run: |
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           EEG_BIN="$RUNNER_TEMP/eeg-installed/bin/eeglayoutlab"
           cd "$RUNNER_TEMP/work"
-          if [ "$SKIP_XH" = "true" ]; then
-            "$EEG_BIN" examples run --skip-cross-head
-          else
+          if [ "$FULL" = "true" ]; then
+            echo "EXAMPLES=1, 2, 3 and 4" >> "$GITHUB_ENV"
             "$EEG_BIN" examples run
+          else
+            echo "EXAMPLES=1, 2 and 4" >> "$GITHUB_ENV"
+            "$EEG_BIN" examples run --skip-cross-head
           fi
           test -d "$RUNNER_TEMP/work/eeglayoutlab-examples"
           # 1.0 installs no scientific root (phase 4, slice 13, step 4).
@@ -242,3 +249,19 @@ jobs:
             --prefix "$RUNNER_TEMP/eeg-installed" \
             --wheels "$RUNNER_TEMP/artifacts/plugin-example-wheels" \
             --work "$RUNNER_TEMP/plugin-examples"
+      - name: Report which examples passed, failed or did not run
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          EXAMPLES_OUTCOME: ${{ steps.examples.outcome }}
+          OS: ${{ matrix.os }}
+        run: |
+          case "$JOB_STATUS" in success) status=PASS ;; cancelled) status=CANCELLED ;; *) status=FAIL ;; esac
+          case "$EXAMPLES_OUTCOME" in success) examples=PASS ;; failure) examples=FAIL ;; *) examples='NOT RUN' ;; esac
+          {
+            printf '## Installed package (%s): %s\n\n' "$OS" "$status"
+            printf -- '- Examples %s: %s (data from %s)\n' "${EXAMPLES:-1, 2 and 4}" "$examples" "${DATA_SOURCE:-nowhere}"
+            if [ "${EXAMPLES:-}" != "1, 2, 3 and 4" ]; then
+              printf -- '- Example 3 (11 heads): NOT RUN here. The ten IXI heads are not published; the full check runs on the maintainer'"'"'s machine (docs/release-checklist.md).\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 done, and the fixes of the adversarial round on 0.5.0; the maintainer's steps left: Safari (G4; the browser check passed in Chromium), Linux (G6), the run on GitHub (G11), the push, the tags and the release
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 done, and the fixes of the adversarial round on 0.5.0; pushed to main on 2026-12-16 with plan 0007 (0.5.0 = 7f50817); the maintainer's steps left: Safari (G4; the browser check passed in Chromium), Linux (G6) and the run on GitHub (G11), which the CI tiers cover, and the tag v0.5.0
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -728,7 +728,7 @@ Slices 5, 7, 8 and 10 build and test this.
   - `EvaluatedLayout` and `compute()` once, with exactly the declared outputs, each finite or `None`.
   - The result is `/3` as slice 6 defined it.
   - Flags, and `evaluate_design(extension_metrics=[…])`.
-  - Pareto is unchanged: `PARETO_OBJECTIVES` (`eligibility.py:30–41`) and `api.rank_results` (P13).
+  - Pareto is unchanged: `PARETO_OBJECTIVES` (`eligibility.py:30–41`) and `api.rank_results` (P13). (1.0.0 corrected `api.rank_results` and `eeglayoutlab pareto`, which ranked runs under different plugin code together: their condition now names the plugin's identity, as the comparison group does.)
 - **Settles:** the metric's seed derivation and the metric flags.
 - **Tests.**
   - `tests/plugins/test_selection.py` runs for group `metric`.

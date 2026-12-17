@@ -6,7 +6,8 @@ The rules of a comparison, apart from its mathematics (``decision.ranking``):
   (``PARETO_REFERENCE``, ``is_standard64_reference``): the reference is drawn but never ranked;
 - the group a record is compared in (``comparison_group``): only current, completed results scored under one noise
   model, conductivity scenario, head and data prior are the same quantity; a plugin noise model also by the
-  ``identity_sha256`` of its code (plan 0006, P13), so records under different plugin code never share a group;
+  ``identity_sha256`` of its code (plan 0006, P13; ``noise_identity``, which the command line's report adds to its
+  condition too), so records under different plugin code never share a group;
 - the searches that differ only in their seed index, which are one alternative (``seed_group``, ``seed_index_of``,
   ``aggregate_seeds``);
 - the objectives a comparison may name and the items that have a finite value for each of them
@@ -24,8 +25,8 @@ from ...schemas import jsjson
 
 __all__ = [
     'PARETO_OBJECTIVES', 'DEFAULT_OBJECTIVES', 'OBJECTIVE_IDS', 'PARETO_REFERENCE', 'is_finite_number', 'score_head',
-    'comparison_group', 'plugin_identity_sha256', 'is_standard64_reference', 'seed_group', 'seed_index_of',
-    'aggregate_seeds', 'chosen_objectives', 'complete_items',
+    'comparison_group', 'plugin_identity_sha256', 'noise_identity', 'is_standard64_reference', 'seed_group',
+    'seed_index_of', 'aggregate_seeds', 'chosen_objectives', 'complete_items',
 ]
 
 PARETO_OBJECTIVES: tuple[dict[str, str], ...] = (
@@ -69,6 +70,20 @@ def plugin_identity_sha256(record: dict[str, Any], noise: dict[str, Any]) -> Any
     return value if isinstance(value, str) else None
 
 
+def noise_identity(noise: Any, extensions: Any) -> dict[str, Any]:
+    """The member a noise model adds to the condition a result is compared in (plan 0006, P13), after ``noise``:
+    ``{'noise_identity_sha256': <the identity_sha256 of its code, or None>}`` for a noise model of the kind ``plugin``,
+    else ``{}``, so a built-in model's condition keeps its text. ``extensions`` is where the result keeps its plugins'
+    identities, ``"noise_models:<id>"`` each with its ``identity_sha256``: a library row's ``extensions``
+    (``comparison_group``) or a result's ``provenance.extensions`` (``core.pareto``, the command line's report and
+    ``api.rank_results``), read by ``plugin_identity_sha256``. One rule for the library, the report and the interface:
+    results under different plugin code are never compared, and one whose identity is ``None`` only with others
+    whose identity is ``None``."""
+    if not (isinstance(noise, dict) and noise.get('kind') == 'plugin'):
+        return {}
+    return {'noise_identity_sha256': plugin_identity_sha256({'extensions': extensions}, noise)}
+
+
 def comparison_group(record: dict[str, Any]) -> Any:
     """``comparisonGroup(record)`` from ``webapp/lib/pareto.ts``."""
     ds = record.get('dataset_id')
@@ -82,8 +97,7 @@ def comparison_group(record: dict[str, Any]) -> Any:
     group: dict[str, Any] = {'noise': noise if noise is not None else None}
     # Plan 0006 (P13): a plugin noise model groups by the identity of its code too, so records computed under
     # different plugin code never share a group. Other groups keep their text.
-    if isinstance(noise, dict) and noise.get('kind') == 'plugin':
-        group['noise_identity_sha256'] = plugin_identity_sha256(record, noise)
+    group.update(noise_identity(noise, record.get('extensions')))
     group.update({
         'scenario': cond.get('conductivity_scenario') if cond.get('conductivity_scenario') is not None else None,
         # Plan 0005 slice 15: a search on another head groups with the evaluations on that head.

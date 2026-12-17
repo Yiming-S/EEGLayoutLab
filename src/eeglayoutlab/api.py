@@ -1420,9 +1420,11 @@ def rank_results(results: Sequence[Any], *, labels: Optional[Sequence[str]] = No
 
     ``results``: at least two results of ``evaluate_design`` (action ``evaluate``) or ``search_layout``
     (completed), runs of the command line, or paths of run files, all of one noise model, data prior, conductivity
-    scenario and head. ``labels`` name them in the report (``file``; ``None``: ``result 1``, ``result 2``, ...,
-    a file its path). ``objectives``: the objective ids, a sequence or a comma-separated text (``None``: the
-    default set). Refuses results of several conditions, unknown objectives, a result or run of a version not read
+    scenario and head; under a plugin noise model, also of one plugin code (the ``identity_sha256`` the result keeps
+    in ``provenance.extensions``, which the report's ``condition`` names as ``noise_identity_sha256``; plan 0006,
+    P13). ``labels`` name them in the report (``file``; ``None``: ``result 1``, ``result 2``, ..., a file its path).
+    ``objectives``: the objective ids, a sequence or a comma-separated text (``None``: the default set). Refuses
+    results of several conditions (plugin code included), unknown objectives, a result or run of a version not read
     and a run of another shape than a result's (``ValueError``, as the command line refuses its file)."""
     from .core.pareto import pareto_cli_report
     from .schemas import jsjson

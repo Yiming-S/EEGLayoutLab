@@ -1072,3 +1072,47 @@ def test_rank_results_and_select_channels_are_the_command_line_s(tmp_path, contr
     assert mixed_record['error']['type'] == 'ValueError' and 'one condition at a time' in mixed_record['error']['message']
     left_alone(mixed_record, tmp_path, control_pools)
     assert data_files(tmp_path) == []
+
+
+def channel_summary(label: str, file: str, recording_sha256: str) -> dict:
+    """A covariance summary of ten channels whose entry-file and recording hashes ``label`` and ``recording_sha256``
+    give."""
+    names = ['Fp1', 'Fp2', 'F3', 'F4', 'C3', 'Cz', 'C4', 'P3', 'Pz', 'O1']
+    covariance = [[(1.5 if i == j else 0.3 / (abs(i - j) + 1.0)) for j in range(len(names))] for i in range(len(names))]
+    return {'schema': 'eeg-covariance-summary/1', 'label': label, 'channels': names, 'covariance': covariance,
+            'processing': {'band_hz': [1, 40]},
+            'source': {'file': file, 'sha256': label.encode().hex().ljust(64, '0'), 'recording_sha256': recording_sha256}}
+
+
+SELECT_WITH_PRIOR = r'''
+import eeglayoutlab.api as api
+records = [call(lambda prior=prior: api.select_channels(ARGS['training'], test=ARGS['test'], prior=prior, counts=[3],
+                                                        draws=10)) for prior in ARGS['priors']]
+finish(records=records)
+'''
+
+
+def test_select_channels_refuses_a_prior_fitted_on_a_test_recording(tmp_path, control_pools):
+    """A data prior (a path) whose ``inputs`` list a test recording, renamed since, is refused as the command line
+    refuses it (``ValueError``); one fitted on the training summaries only is accepted, and the report says so."""
+    train = channel_summary('train', 'train.edf', 'a' * 64)
+    held = channel_summary('held', 'held.edf', 'b' * 64)
+    fitted = [{'label': s['label'], 'file': s['source']['file'], 'sha256': s['source']['sha256'], 'channels': 10,
+               'epochs_used': 100, 'recording_sha256': s['source']['recording_sha256']} for s in (train, held)]
+    prior = {'schema': 'eeg-data-prior/1', 'id': '0123456789abcdef', 'channels': train['channels'], 'band_hz': [1, 40],
+             'channel_model': {'data_prior': train['covariance'], 'area_prior': train['covariance']}, 'inputs': fitted}
+    files = {}
+    for name, value in (('train', train), ('held', {**held, 'source': {**held['source'], 'file': 'renamed.edf'}}),
+                        ('prior', prior), ('training-prior', {**prior, 'inputs': fitted[:1]})):
+        files[name] = tmp_path / f'{name}.json'
+        files[name].write_text(json.dumps(value), encoding='utf-8')
+    out = fresh(SELECT_WITH_PRIOR, tmp_path, {'training': str(files['train']), 'test': str(files['held']),
+                                              'priors': [str(files['prior']), str(files['training-prior'])]})
+    refused, accepted = out['records']
+    assert refused['error']['type'] == 'ValueError' and refused['value'] is None
+    assert refused['error']['message'] == '数据先验的拟合摘要包含检验录制：renamed.edf'
+    assert accepted['error'] is None, accepted['error']
+    assert accepted['value']['prior'] == {'id': '0123456789abcdef', 'independent_of_test': True}
+    for record in (refused, accepted):
+        left_alone(record, tmp_path, control_pools)
+    assert data_files(tmp_path) == []

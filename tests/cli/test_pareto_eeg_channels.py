@@ -183,7 +183,71 @@ def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path
         {'options': {'training': [train_a], 'test': [_summary('bad', _spd_covariance(9), NAMES_16, [8, 30])]}},
         # Invalid count out of range
         {'options': {'training': [train_a], 'counts': [16]}},
+        # A recording hash with a trailing newline is no hash, on both sides (Python's `$` matched before a newline)
+        {'options': {'training': [train_a], 'test': [{**held_a, 'source': {**held_a['source'], 'recording_sha256': 'c3' * 32 + '\n'}}],
+                     'counts': [3], 'draws': 10}},
     ]
+
+    # The prior and the test set: the summaries a prior was fitted on (its ``inputs``) are compared with the test
+    # recordings by recording hash when both have one, by entry-file hash otherwise, never by file name. ``expect``:
+    # ``[file]`` refused as fitted on that test recording, ``'malformed'`` refused as no prior, ``'absent'`` no
+    # ``independent_of_test``, otherwise its value.
+    def fitted(s: dict[str, Any]) -> dict[str, Any]:
+        """An entry of a prior's ``inputs``, as ``eeglayoutlab prior`` writes it."""
+        src = s['source']
+        return {'label': s['label'], 'file': src['file'], 'sha256': src['sha256'], 'channels': len(s['channels']),
+                'epochs_used': 100, **({'recording_sha256': src['recording_sha256']} if 'recording_sha256' in src else {})}
+
+    def fitted_on(inputs: Any) -> dict[str, Any]:
+        return {**prior_doc, 'inputs': inputs}
+
+    rec_a = _summary('r1', _spd_covariance(111), rec_sha='a1' * 32)
+    rec_b = _summary('r2', _spd_covariance(112), rec_sha='b2' * 32)
+    rec_held = _summary('r3', _spd_covariance(113), rec_sha='c3' * 32)
+    renamed = {**rec_held, 'label': 'renamed', 'source': {**rec_held['source'], 'file': 'renamed.edf'}}
+    same_name = _summary('r4', _spd_covariance(114), rec_sha='d4' * 32)
+    same_name['source']['file'] = 'r3.edf'
+    legacy_held = _summary('r5', _spd_covariance(115))  # v0.2.0: no recording_sha256
+    multi_held = _summary('r6', _spd_covariance(116), rec_sha='e5' * 32)
+    training_inputs = [fitted(rec_a), fitted(rec_b)]
+    pair = {'training': [rec_a, rec_b], 'counts': [3], 'draws': 10}
+    without = {k: v for k, v in fitted(rec_held).items() if k != 'recording_sha256'}
+    subset_cases += [{'options': options, 'expect': expect} for options, expect in (
+        # Fitted on a test recording (its hash in capitals): refused.
+        ({**pair, 'test': [rec_held], 'prior': fitted_on([*training_inputs, {**fitted(rec_held), 'recording_sha256': 'C3' * 32}])},
+         ['r3.edf']),
+        # Fitted on the training summaries: allowed, and checked.
+        ({**pair, 'test': [rec_held], 'prior': fitted_on(training_inputs)}, True),
+        # Fitted on other recordings.
+        ({**pair, 'test': [rec_held], 'prior': fitted_on([fitted(same_name), fitted(legacy_held)])}, True),
+        # No inputs (a hand-made prior): independence cannot be checked.
+        ({**pair, 'test': [rec_held], 'prior': prior_doc}, None),
+        # A prior of v0.2.0 lists no recording hash: the entry-file hash decides.
+        ({**pair, 'test': [rec_held], 'prior': fitted_on([*training_inputs, without])}, ['r3.edf']),
+        # A test summary of v0.2.0, a prior input with a recording hash: the entry-file hash decides.
+        ({**pair, 'test': [legacy_held], 'prior': fitted_on([{**fitted(legacy_held), 'recording_sha256': '0f' * 32}])},
+         ['r5.edf']),
+        # A renamed test recording is still the recording the prior was fitted on.
+        ({**pair, 'test': [rec_held, renamed], 'prior': fitted_on([*training_inputs, fitted(rec_held)])}, ['r3.edf']),
+        ({**pair, 'test': [renamed], 'prior': fitted_on([*training_inputs, fitted(rec_held)])}, ['renamed.edf']),
+        # The file name of a fitted summary, another content: another recording.
+        ({**pair, 'test': [same_name], 'prior': fitted_on([*training_inputs, fitted(rec_held)])}, True),
+        # Multi-file recordings: the same entry file, other sample files.
+        ({**pair, 'test': [multi_held], 'prior': fitted_on([{**fitted(multi_held), 'recording_sha256': 'f6' * 32}])}, True),
+        # A held-out summary left out for a missing channel is still a test recording.
+        ({**pair, 'test': [held_skip], 'prior': fitted_on([fitted(held_skip)])}, ['h3.edf']),
+        # The prior is checked after the training/test split and before the band.
+        ({**pair, 'test': [rec_a], 'prior': fitted_on([fitted(rec_a)])}, 'split'),
+        ({**pair, 'test': [_summary('r3', _spd_covariance(113), band=[8, 30], rec_sha='c3' * 32)],
+          'prior': fitted_on([fitted(rec_held)])}, ['r3.edf']),
+        # Without a test set nothing is checked: the report is the one of before.
+        ({**pair, 'prior': fitted_on([*training_inputs, 'not an input'])}, 'absent'),
+        # Inputs that are no list of summaries with an entry-file sha256: no prior.
+        *(({**pair, 'test': [rec_held], 'prior': fitted_on(bad)}, 'malformed') for bad in (
+            None, {}, [], 'r1.edf', ['a1' * 32], [[fitted(rec_a)]], [{'file': 'r3.edf'}], [{'sha256': 5}],
+            [fitted(rec_a), {'sha256': 'x', 'recording_sha256': None}], [{'sha256': 'x', 'recording_sha256': 'c3'}],
+            [{'sha256': 'x', 'recording_sha256': 'c3' * 32 + '\n'}])),
+    )]
 
     pareto_items = [
         {'item': 'a', 'values': {'field': 0.9, 'sensitivity': 0.8, 'localization': 0.7, 'p90': 10.0}},
@@ -387,6 +451,21 @@ def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path
                     seed=opts.get('seed'),
                 )
             assert str(exc_info.value) == expected['error']
+        if 'expect' in tc:
+            want = tc['expect']
+            if isinstance(want, list):
+                assert expected.get('error') == f'数据先验的拟合摘要包含检验录制：{want[0]}', idx
+            elif want in ('malformed', 'split'):
+                assert expected.get('error') == ('不是eeg-data-prior/1数据先验文件' if want == 'malformed'
+                                                 else '训练和检验摘要包含同一份录制：r1.edf'), idx
+            else:
+                assert expected['ok'], (idx, expected.get('error'))
+                member = {} if want == 'absent' else {'independent_of_test': want}
+                assert json.loads(expected['json'])['prior'] == {'id': prior_doc['id'], **member}, idx
+    # Without a prior or without a test set a report has no ``independent_of_test``; a prior with no inputs beside a
+    # test set has it null.
+    assert '"independent_of_test"' not in node_out['subsetResults'][1]['json']
+    assert '"independent_of_test": null' in node_out['subsetResults'][0]['json']
 
 
 @needs_node

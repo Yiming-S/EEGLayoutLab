@@ -91,7 +91,7 @@ Because IXI head packages combine CC BY-SA 3.0 and CC BY-NC 4.0 files, splitting
 
 ## Sizes and publication
 
-Zenodo allows 50 GB and 100 files per record by default ([policies](https://about.zenodo.org/policies/)). All 15 packages fit comfortably in one record (`36%` of quota):
+`base`, `scalp-node-table` and `head-ernie_xh` are published as assets of the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) (CC BY-NC 4.0), and `data/packages.json` holds their URLs, so `eeglayoutlab data install` fetches them by name. The two skull tables and the ten IXI heads are not published yet (the IXI heads wait for the licence decision above). `data build` also reports the archives against Zenodo's per-record limits (50 GB, 100 files), which all 15 packages meet:
 
 | Packages | Archive size |
 | --- | ---: |
@@ -106,5 +106,5 @@ All 11 published heads were rebuilt with root-relative input paths (zero home-di
 
 ## Continuous integration
 
-- **`.github/workflows/data.yml`:** Restores `base` + `scalp-node-table` (`1.80 GB`) from `actions/cache` keyed by `manifest_sha256`, runs `data verify`, `data compose`, `pytest -m 'data_bundle and not native_runtime and not real_bank'`, key parity, Examples 1, 2, 4, the plugin tests on the real bank (`-m 'data_bundle and real_bank and not native_runtime'`, in a virtual environment over the table environment) and the example plugins on real data. Until public Zenodo URLs are live, a maintainer seeds the cache once via `workflow_dispatch` (`seed_cache=true`, `release_tag=<tag>`). The key changes with the manifests, so the 0.4.0 manifests need a tag that holds them beside the archives and one more seeding.
-- **`.github/workflows/package.yml`:** Builds `cortech` and `eeglayoutlab` with `rattler-build`, installs them into a clean micromamba environment outside any checkout, installs/verifies data packages, and runs `eeglayoutlab examples run` with no `--root` or `EEG_COMPUTE_PYTHON`.
+- **`.github/workflows/data.yml`:** Restores `base` + `scalp-node-table` (`1.80 GB`) from `actions/cache` keyed by `manifest_sha256`, runs `data verify`, `data compose`, `pytest -m 'data_bundle and not native_runtime and not real_bank'`, key parity, Examples 1, 2, 4, the plugin tests on the real bank (`-m 'data_bundle and real_bank and not native_runtime'`, in a virtual environment over the table environment) and the example plugins on real data. On a cache miss it installs the default set from its published URLs (the GitHub Release `data-1.0.0`) and saves the cache; only an index without those URLs leaves the tier unrun, and the job summary then says NOT READY, not a pass. The key changes with the manifests, so the 0.4.0 manifests need a tag that holds them beside the archives and one more seeding.
+- **`.github/workflows/package.yml`:** Builds `cortech` and `eeglayoutlab` with `rattler-build`, installs them into a clean micromamba environment outside any checkout, installs and verifies the default set, and runs examples 1, 2 and 4 with no `--root` or `EEG_COMPUTE_PYTHON`. Example 3 needs the ten unpublished IXI heads and is checked on the maintainer's machine ([release checklist](release-checklist.md)); the job summary says which examples passed, failed or did not run.

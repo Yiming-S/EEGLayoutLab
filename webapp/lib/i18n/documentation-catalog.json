@@ -684,6 +684,10 @@
     "source": "；{{0}}个通道不在数据先验中，已排除",
     "en": "; {{0}} channels are not in the data prior and were excluded"
   },
+  "roadmap.96169cc0ddaf": {
+    "source": "数据先验未列出拟合所用的摘要，无法核对它与留出检验摘要是否独立。",
+    "en": "The data prior does not list the summaries it was fitted on, so its independence from the held-out summaries cannot be checked."
+  },
   "roadmap.ef7b4d517792": {
     "source": "10-20系统（{{0}}个）",
     "en": "10-20 system ({{0}})"
@@ -727,6 +731,10 @@
   "roadmap.7372d5c1d371": {
     "source": "训练和检验摘要包含同一份录制：{{0}}",
     "en": "The same recording appears in training and test summaries: {{0}}."
+  },
+  "roadmap.7eaf2023e46f": {
+    "source": "数据先验的拟合摘要包含检验录制：{{0}}",
+    "en": "The data prior was fitted on a test recording: {{0}}."
   },
   "roadmap.48c5da55cb73": {
     "source": "数据先验与摘要的频带不同",

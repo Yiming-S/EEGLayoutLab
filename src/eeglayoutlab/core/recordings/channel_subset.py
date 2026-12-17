@@ -323,7 +323,7 @@ def _check_summary(value: Any, role: str) -> dict[str, Any]:
         or (
             isinstance(src, dict)
             and 'recording_sha256' in src
-            and (not isinstance(rec_sha, str) or not _SHA256_HEX_RE.match(rec_sha))
+            and (not isinstance(rec_sha, str) or not _SHA256_HEX_RE.fullmatch(rec_sha))
         )
     ):
         raise ValueError(f'{role}不是eeg-covariance-summary/1协方差摘要')
@@ -373,12 +373,16 @@ def _describe(s: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _check_recording_split(training: Sequence[dict[str, Any]], test: Sequence[dict[str, Any]]) -> None:
+def _shared_recording(
+    fitted: Sequence[dict[str, Any]], test: Sequence[dict[str, Any]]
+) -> Optional[dict[str, Any]]:
+    """The source of the first test summary that is a recording of ``fitted`` (sources, or a prior's ``inputs``: an
+    entry-file ``sha256`` and, but in v0.2.0, a ``recording_sha256``): the recording hashes are compared when both
+    sides have one, the entry-file hashes otherwise; never the file names."""
     recording_hashes: set[str] = set()
     entry_hashes: set[str] = set()
     legacy_entry_hashes: set[str] = set()
-    for s in training:
-        src = s['source']
+    for src in fitted:
         entry_hash = str(src['sha256']).lower()
         entry_hashes.add(entry_hash)
         rec_sha = src.get('recording_sha256')
@@ -396,7 +400,39 @@ def _check_recording_split(training: Sequence[dict[str, Any]], test: Sequence[di
             else (entry_hash in entry_hashes)
         )
         if repeated:
-            raise ValueError(f"训练和检验摘要包含同一份录制：{src.get('file')}")
+            return src
+    return None
+
+
+def _check_recording_split(training: Sequence[dict[str, Any]], test: Sequence[dict[str, Any]]) -> None:
+    shared = _shared_recording([s['source'] for s in training], test)
+    if shared is not None:
+        raise ValueError(f"训练和检验摘要包含同一份录制：{shared.get('file')}")
+
+
+def _is_prior_input(item: Any) -> bool:
+    rec_sha = item.get('recording_sha256') if isinstance(item, dict) else None
+    return (
+        isinstance(item, dict)
+        and isinstance(item.get('sha256'), str)
+        and ('recording_sha256' not in item or (isinstance(rec_sha, str) and _SHA256_HEX_RE.fullmatch(rec_sha) is not None))
+    )
+
+
+def _prior_independence(prior: dict[str, Any], test: Sequence[dict[str, Any]]) -> Optional[bool]:
+    """With test summaries: ``True`` when no summary the prior was fitted on (its ``inputs``) is a test recording,
+    ``None`` when the prior lists none (a hand-made prior: independence cannot be checked). A prior fitted on a test
+    recording is refused, and so are ``inputs`` that are no list of summaries with an entry-file ``sha256``. A prior
+    fitted on the training summaries is allowed."""
+    if 'inputs' not in prior:
+        return None
+    inputs = prior['inputs']
+    if not isinstance(inputs, list) or not inputs or not all(_is_prior_input(item) for item in inputs):
+        raise ValueError('不是eeg-data-prior/1数据先验文件')
+    shared = _shared_recording(inputs, test)
+    if shared is not None:
+        raise ValueError(f"数据先验的拟合摘要包含检验录制：{shared.get('file')}")
+    return True
 
 
 def _round6(v: float) -> float:
@@ -442,6 +478,11 @@ def channel_subsets(
     checked_test = [_check_summary(s, f'检验摘要{i + 1}') for i, s in enumerate(test or ())]
     _check_recording_split(checked_training, checked_test)
     checked_prior = None if prior is None else _check_prior(prior)
+    prior_block: Optional[dict[str, Any]] = None
+    if checked_prior is not None:
+        prior_block = {'id': checked_prior['id']}
+        if checked_test:
+            prior_block['independent_of_test'] = _prior_independence(checked_prior, checked_test)
     band = checked_training[0]['processing']['band_hz']
     if not all(_same_band(s['processing']['band_hz'], band) for s in (*checked_training, *checked_test)):
         raise ValueError('训练与检验摘要须使用同一频带')
@@ -591,7 +632,7 @@ def channel_subsets(
         'training_skipped': training_skipped,
         'test': [_describe(s) for s in used_test],
         'test_skipped': test_skipped,
-        'prior': {'id': checked_prior['id']} if checked_prior is not None else None,
+        'prior': prior_block,
         'methods': methods,
         'standard_10_20': standard_block,
         'random': {

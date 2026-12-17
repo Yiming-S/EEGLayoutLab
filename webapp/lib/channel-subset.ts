@@ -32,11 +32,16 @@ export type Summary = {
 export type PriorFile = {
   schema: string; id: string; channels: string[]; band_hz: number[];
   channel_model: { data_prior: number[][]; area_prior: number[][] };
+  /** The summaries the prior was fitted on (`eeglayoutlab prior`); a hand-made prior may have none. */
+  inputs?: unknown;
 };
+/** A recording's hashes: its entry file's and, but in v0.2.0, the whole recording's. */
+type RecordingHashes = { sha256: string; recording_sha256?: string };
 export type Stats = { mean: number; median: number; p10: number; p90: number };
 export type Matrix = { n: number; a: Float64Array };
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const SHA256_HEX = /^[a-f0-9]{64}$/i;
 
 function quantile(sorted: number[], q: number) {
   const position = (sorted.length - 1) * q, low = Math.floor(position), high = Math.ceil(position);
@@ -184,7 +189,7 @@ function checkSummary(value: unknown, role: string): Summary {
   if (!s || s.schema !== SUMMARY_SCHEMA || !n || !s.channels.every((c) => typeof c === 'string') || new Set(s.channels).size !== n ||
       !Array.isArray(s.covariance) || s.covariance.length !== n || !s.covariance.every((row) => Array.isArray(row) && row.length === n && row.every(finite)) ||
       !Array.isArray(s.processing?.band_hz) || s.processing.band_hz.length !== 2 || typeof s.source?.sha256 !== 'string' ||
-      (s.source.recording_sha256 !== undefined && (typeof s.source.recording_sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(s.source.recording_sha256))))
+      (s.source.recording_sha256 !== undefined && (typeof s.source.recording_sha256 !== 'string' || !SHA256_HEX.test(s.source.recording_sha256))))
     throw new Error(`${role}不是eeg-covariance-summary/1协方差摘要`);
   return s;
 }
@@ -201,11 +206,12 @@ const sameBand = (a: number[], b: number[]) => a[0] === b[0] && a[1] === b[1];
 const describe = (s: Summary) => ({ label: s.label ?? null, file: s.source.file, sha256: s.source.sha256,
   ...(s.source.recording_sha256 === undefined ? {} : { recording_sha256: s.source.recording_sha256 }) });
 
-function checkRecordingSplit(training: Summary[], test: Summary[]) {
+/** The source of the first test summary that is a recording of `fitted` (sources, or a prior's `inputs`); never the file names. */
+function sharedRecording(fitted: RecordingHashes[], test: Summary[]): Summary['source'] | undefined {
   const recordingHashes = new Set<string>();
   const entryHashes = new Set<string>();
   const legacyEntryHashes = new Set<string>();
-  for (const { source } of training) {
+  for (const source of fitted) {
     const entryHash = source.sha256.toLowerCase();
     entryHashes.add(entryHash);
     if (source.recording_sha256) recordingHashes.add(source.recording_sha256.toLowerCase());
@@ -217,8 +223,34 @@ function checkRecordingSplit(training: Summary[], test: Summary[]) {
     const repeated = source.recording_sha256
       ? recordingHashes.has(source.recording_sha256.toLowerCase()) || legacyEntryHashes.has(entryHash)
       : entryHashes.has(entryHash);
-    if (repeated) throw new Error(`训练和检验摘要包含同一份录制：${source.file}`);
+    if (repeated) return source;
   }
+  return undefined;
+}
+
+function checkRecordingSplit(training: Summary[], test: Summary[]) {
+  const shared = sharedRecording(training.map((s) => s.source), test);
+  if (shared) throw new Error(`训练和检验摘要包含同一份录制：${shared.file}`);
+}
+
+const isPriorInput = (item: unknown): item is RecordingHashes => {
+  const input = item as RecordingHashes | null;
+  return typeof input === 'object' && input !== null && !Array.isArray(input) && typeof input.sha256 === 'string' &&
+    (input.recording_sha256 === undefined || (typeof input.recording_sha256 === 'string' && SHA256_HEX.test(input.recording_sha256)));
+};
+
+/**
+ * With test summaries: true when no summary the prior was fitted on (its `inputs`) is a test recording, null when the
+ * prior lists none (a hand-made prior: independence cannot be checked). A prior fitted on a test recording is refused,
+ * and so are `inputs` that are no list of summaries with an entry-file `sha256`. A prior fitted on the training summaries is allowed.
+ */
+function priorIndependence(prior: PriorFile, test: Summary[]): true | null {
+  if (prior.inputs === undefined) return null;
+  const inputs = prior.inputs;
+  if (!Array.isArray(inputs) || !inputs.length || !inputs.every(isPriorInput)) throw new Error('不是eeg-data-prior/1数据先验文件');
+  const shared = sharedRecording(inputs, test);
+  if (shared) throw new Error(`数据先验的拟合摘要包含检验录制：${shared.file}`);
+  return true;
 }
 
 export type SubsetOptions = { training: unknown[]; test?: unknown[]; prior?: unknown; counts?: number[]; draws?: number; seed?: number };
@@ -230,6 +262,8 @@ export function channelSubsets(options: SubsetOptions) {
   const testInput = (options.test ?? []).map((s, i) => checkSummary(s, `检验摘要${i + 1}`));
   checkRecordingSplit(training, testInput);
   const prior = options.prior === undefined || options.prior === null ? null : checkPrior(options.prior);
+  // Only against a test set; the member is left out without one, so such reports are unchanged.
+  const priorBlock = prior ? { id: prior.id, ...(testInput.length ? { independent_of_test: priorIndependence(prior, testInput) } : {}) } : null;
   const band = training[0].processing.band_hz;
   if (![...training, ...testInput].every((s) => sameBand(s.processing.band_hz, band))) throw new Error('训练与检验摘要须使用同一频带');
   if (prior && !sameBand(prior.band_hz, band)) throw new Error('数据先验与摘要的频带不同');
@@ -303,7 +337,7 @@ export function channelSubsets(options: SubsetOptions) {
     training_skipped: trainingSkipped,
     test: test.map(describe),
     test_skipped: testSkipped,
-    prior: prior ? { id: prior.id } : null,
+    prior: priorBlock,
     methods,
     standard_10_20: standard.length >= 2 ? { channels: standard, missing: TEN_TWENTY.filter((name) => !universe.includes(name)), count: standard.length,
       ...evaluate(standard.map((name) => universe.indexOf(name))),

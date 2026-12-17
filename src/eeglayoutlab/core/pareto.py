@@ -15,7 +15,8 @@ Plan 0005 slice 12 mirrors the objectives ``electrode_count`` and ``dropout_eigh
 ``is_standard64_reference``, ``seed_group``, ``seed_index_of`` and ``aggregate_seeds`` of ``lib/pareto.ts``. The CLI
 report departs from the frozen Node CLI only with new inputs (K2): a run's electrode count is known (Node's is
 ``null``), and search runs that differ only in their seed index are merged into one row. Without seed runs and
-without the ``electrode_count`` objective it is Node's report byte for byte.
+without the ``electrode_count`` objective it is Node's report byte for byte. A plugin noise model, which Node never
+had, adds the identity of its code to the condition (``noise_identity``, plan 0006, P13).
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from typing import Any, Sequence
 
 from ..schemas import jsjson
 from .decision import (DEFAULT_OBJECTIVES, OBJECTIVE_IDS, PARETO_OBJECTIVES, PARETO_REFERENCE, aggregate_seeds,
-                       comparison_group, dominates, is_finite_number as _finite, is_standard64_reference,
+                       comparison_group, dominates, eligibility, is_finite_number as _finite, is_standard64_reference,
                        pareto_analysis, pareto_ranks, score_head as _score_head, seed_group, seed_index_of)
 
 __all__ = [
@@ -155,12 +156,33 @@ def summary_objectives(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _plugin_identities(result: dict[str, Any]) -> Any:
+    """Where a result keeps the identities of its plugins: ``provenance.extensions`` (``None`` without it)."""
+    provenance = result.get('provenance')
+    return provenance.get('extensions') if isinstance(provenance, dict) else None
+
+
+def _condition(request: dict[str, Any], result: dict[str, Any], scenario: Any) -> dict[str, Any]:
+    """The condition a run is ranked in: its noise model, for a plugin noise model the ``identity_sha256`` of its code
+    (``noise_identity``: the rule of ``comparison_group``, plan 0006, P13), the conductivity scenario, the head and
+    the data prior. A built-in noise model's condition is Node's."""
+    noise = request.get('noise_model') if request.get('noise_model') is not None else None
+    return {
+        'noise': noise,
+        **eligibility.noise_identity(noise, _plugin_identities(result)),
+        'scenario': scenario,
+        'head': _score_head(request, {}),
+        'prior': request.get('data_prior') if request.get('data_prior') is not None else None,
+    }
+
+
 def run_objectives(path: str, run: Any) -> dict[str, Any]:
     """``runObjectives(path)`` from ``webapp/scripts/eeglayoutlab.mjs``, with two Python-only members (plan 0005 slice
     12): the values carry the run's ``electrode_count`` (Node's is ``null``), and the item its ``group``
     (``seed_group`` of a search run, else ``None``) and ``seed`` (a search run's seed index, else 0). A search run's
     condition names its ``head_id`` (slice 15), so a search on another head ranks with evaluations on that head and
-    never with Ernie's runs."""
+    never with Ernie's runs. The condition of a run under a plugin noise model names the identity of the plugin's
+    code after ``noise`` (``_condition``), so runs under different plugin code are never ranked together."""
     if not isinstance(run, dict) or run.get('schema') not in RUN_SCHEMAS or not run.get('result'):
         raise ValueError(f'{path} is not an evaluate or search result of this tool')
     request = run.get('request') if isinstance(run.get('request'), dict) else {}
@@ -174,12 +196,8 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
         points = design.get('xyz_mm')
         return {
             'name': design.get('name'),
-            'condition': {
-                'noise': request.get('noise_model') if request.get('noise_model') is not None else None,
-                'scenario': request.get('conductivity_scenario') if request.get('conductivity_scenario') is not None else None,
-                'head': _score_head(request, {}),
-                'prior': request.get('data_prior') if request.get('data_prior') is not None else None,
-            },
+            'condition': _condition(request, result, request.get('conductivity_scenario')
+                                    if request.get('conductivity_scenario') is not None else None),
             'values': summary_objectives({
                 'metrics': result.get('nominal'),
                 'geometry': None,
@@ -196,12 +214,7 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
         rad_s = jsjson.number_to_string(request['radius_mm'])
         return {
             'name': f"search {reg_s} regions, {rad_s} mm, {request.get('mode')}",
-            'condition': {
-                'noise': request.get('noise_model') if request.get('noise_model') is not None else None,
-                'scenario': None,
-                'head': _score_head(request, {}),
-                'prior': request.get('data_prior') if request.get('data_prior') is not None else None,
-            },
+            'condition': _condition(request, result, None),
             'values': summary_objectives({
                 'metrics': result.get('metrics'),
                 'geometry': result.get('geometry'),
@@ -233,7 +246,8 @@ def pareto_cli_report(file_runs: Sequence[tuple[str, Any]], objectives_list: str
     """``pareto(files, list)`` from ``webapp/scripts/eeglayoutlab.mjs``. Plan 0005 slice 12: the items are merged by
     ``aggregate_seeds`` after the condition check; a merged row is named with its seeds and lists ``seeds``,
     ``files`` and the ``ranges`` of the chosen objectives after its values (an excluded one ``seeds`` and ``files``).
-    Without seed runs every row is Node's."""
+    Without seed runs every row is Node's. Runs under one plugin noise model with different code (another
+    ``identity_sha256``, or none beside one) are runs of different conditions, refused with the same message."""
     objectives = (
         [jsjson.js_trim(v) for v in objectives_list.split(',')]
         if objectives_list
