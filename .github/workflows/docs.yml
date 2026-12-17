@@ -50,7 +50,7 @@ jobs:
           chinese, chinese_pages = pages(site / "zh-CN")
           assert english == ["en"] and {"", "user-manual/", "command-line/"} <= english_pages
           assert all(".zh-CN" not in page for page in english_pages)
-          expected_chinese = {"", "installation.zh-CN/", "source-installation.zh-CN/", "user-manual.zh-CN/"}
+          expected_chinese = {"", "installation.zh-CN/", "source-installation.zh-CN/", "stability.zh-CN/", "user-manual.zh-CN/"}
           assert chinese == ["zh"] and chinese_pages == expected_chinese
           assert "../zh-CN/user-manual.zh-CN/" in (site / "user-manual.zh-CN/index.html").read_text()
           PY
