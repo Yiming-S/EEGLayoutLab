@@ -1242,7 +1242,7 @@ Decisions (the maintainer's answers of 2026-12-13):
 3. **The data packages get their new manifests now (decision F8).**
    - *Manifests.* The 15 packages keep their contents, content digests, archives and label `1.0.0`. Their manifests say `accepts_code` `>=0.2.0,<2.0.0`.
    - *Index.* The repository's index (`data/packages.json` and its copy among the resources) names the new manifests by digest.
-   - *Where.* The manifests and the index go into `WORK/Research/EEGLayoutLab/reproduction/release-0.4.0/packages/`, beside the script that makes them. The archives are not copied: they are the 0.3.0 mirror's bytes.
+   - *Where.* The manifests and the index go into the maintainer's research folder (not in the repository), beside the script that makes them. The archives are not copied: they are the 0.3.0 mirror's bytes.
    - *Defaults.* The `accepts_code` that `data build` writes, and the one `prepare_release.py` checks, move to the same range.
 4. **Wording.** The documents a user reads say 0.4.0 where they said 1.0 for the identity change, and "0.3 and earlier" where they said 0.x. This plan and 0003 keep their text, with a note that the change shipped as 0.4.0.
 
@@ -1264,7 +1264,7 @@ Order:
 - *The 13 staged manifests.* The 0.3.0 mirror holds 13 manifests. Each, read and written by the repository's own code, gives the digest the 0.3.0 index names; with `accepts_code` changed it is the new manifest.
 - *The two skull tables.* Their manifests were never staged. They were rebuilt from the QA root, and their archives' digests computed by streaming the deterministic archive without writing it. Rebuilt with the old range, both give the digests the 0.3.0 index names.
 - *A cross-check.* `data build --digest-archives` of all 15 packages at code 0.4.0 gave the same 15 manifests and the same index, byte for byte.
-- *Where they are.* The manifests, the index and `make_packages.py`, which makes them and `--check`s them, are in `WORK/Research/EEGLayoutLab/reproduction/release-0.4.0/packages/`, with a README that lists the digests. The 0.3.0 mirror is unchanged.
+- *Where they are.* The manifests, the index and `make_packages.py`, which makes them and `--check`s them, are in the maintainer's research folder (not in the repository), with a README that lists the digests. The 0.3.0 mirror is unchanged.
 - *The repository.*
   - `data/packages.json` and its resource copy name the new manifests.
   - `data build` writes the new range.
