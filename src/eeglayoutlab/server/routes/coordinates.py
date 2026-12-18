@@ -186,15 +186,17 @@ async def _admitted(compute: 'ComputeHost', prepare: Any, finish: Any) -> Respon
     if not slots or 'evaluate' not in slots:
         return error_response(503, NOT_STARTED)
     slot = slots['evaluate']
-    if not slot.available():
-        return error_response(409, _refusal(slot, ('paused', 'busy', 'contended', 'squeezed')))
+    with slot.probe('coordinate-format'):
+        if not slot.available():
+            return error_response(409, _refusal(slot, ('paused', 'busy', 'contended', 'squeezed')))
     try:
         prepared = await asyncio.to_thread(prepare)
     except _REFUSED as error:
         return error_response(400, str(error))
     except asyncio.CancelledError:
         return error_response(503, STOPPING)  # the selection's thread ends on its own; nothing was acquired
-    release = slot.acquire(('coordinate-format', object()))
+    with slot.probe('coordinate-format'):
+        release = slot.acquire(('coordinate-format', object()))
     if release is None:
         return error_response(409, _refusal(slot, ('paused', 'busy', 'squeezed', 'contended')))
     run: Optional[asyncio.Future] = None

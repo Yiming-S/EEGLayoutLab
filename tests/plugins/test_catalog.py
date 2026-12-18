@@ -669,3 +669,40 @@ def test_the_stamp_of_conda_meta_follows_where_it_really_is(tmp_path):
     link.unlink()
     link.symlink_to(tmp_path / 'b' / 'conda-meta')
     assert stamps.witness(witness) != stamp
+
+
+def test_concurrent_cold_catalog_readings_coalesce_list_and_load_probes(tmp_path, monkeypatch):
+    import concurrent.futures
+    import threading
+    import time
+
+    env, _ = _kept_env(tmp_path)
+    assert not Path(extensions.catalog_path()).exists()
+    real_run = extensions._run
+    guard = threading.Lock()
+    calls: list[str] = []
+
+    def tracked_run(root, executable, arguments, seconds):
+        with guard:
+            calls.append(arguments[0])
+        if arguments[0] == 'list':
+            time.sleep(0.05)
+        return real_run(root, executable, arguments, seconds)
+
+    monkeypatch.setattr(extensions, '_run', tracked_run)
+    barrier = threading.Barrier(4)
+    role_sets = [('search',), ('evaluation',), ('search', 'evaluation'), ('format',)]
+
+    def worker(roles):
+        barrier.wait(timeout=5.0)
+        return extensions.environment_catalog(str(ROOT), python(env), roles)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        results = [future.result() for future in [pool.submit(worker, r) for r in role_sets]]
+
+    for roles, doc in zip(role_sets, results):
+        assert doc['roles'] == list(roles)
+        [entry] = [item for item in doc['entries'] if (item['group'], item['name'], item['distribution']) == KEY]
+        assert entry['status'] == 'ready'
+    assert calls.count('list') == 1, calls
+    assert calls.count('load') == 1, calls

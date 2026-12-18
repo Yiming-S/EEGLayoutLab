@@ -465,3 +465,57 @@ def test_scalp_node_table_lowers_evaluate_peak_and_unlocks_16gib_concurrency_whi
             rel_e()
         finally:
             app.compute.reception.active = None
+
+
+def test_coordinate_format_uses_lightweight_memory_budget_alongside_search(tmp_path: Path):
+    from eeglayoutlab.jobs.slot import (
+        FORMAT_CONCURRENT_MEMORY_BYTES, FORMAT_PEAK_BYTES, RAMP_SECONDS, SCALP_TABLE_POINTER, SEARCH_PEAK_BYTES,
+    )
+    from .compute_support import compute_root, serving
+
+    root = tmp_path / 'fmt_root'
+    compute_root(root)
+    (root / SCALP_TABLE_POINTER).parent.mkdir(parents=True, exist_ok=True)
+    (root / SCALP_TABLE_POINTER).write_text('{"schema":"scalp-node-superposition/1"}', encoding='utf-8')
+    workspace = tmp_path / 'fmt_ws'
+    workspace.mkdir()
+    now = [100.0]
+    avail = [5 << 30]
+    slots = lane_slots(str(root), lambda: avail[0], clock=lambda: now[0])
+    with serving(root, workspace, memory=lambda: avail[0]) as (app, _):
+        # Wire the service's evaluate peak_fn onto deterministic clock-controlled lane_slots.
+        slots['evaluate'].peak_fn = app.compute.slots['evaluate'].peak_fn
+        search, evaluate = slots['search'], slots['evaluate']
+
+        rel_s = search.acquire('search-job')
+        assert rel_s is not None
+        assert search.reserved_bytes() == SEARCH_PEAK_BYTES
+        # Standard evaluation requires 8 GiB + 3 GiB = 11 GiB, so 5 GiB is squeezed.
+        assert not evaluate.available() and evaluate.squeezed
+
+        # Format conversion requires only 1.5 GiB + 3 GiB = 4.5 GiB during search ramp.
+        with evaluate.probe('coordinate-format'):
+            assert evaluate.effective_peak_bytes() == FORMAT_PEAK_BYTES
+            assert evaluate.required_memory_bytes() == FORMAT_CONCURRENT_MEMORY_BYTES + SEARCH_PEAK_BYTES
+            assert evaluate.available() and not evaluate.squeezed
+        rel_fmt = evaluate.acquire(('coordinate-format', object()))
+        assert rel_fmt is not None
+        assert evaluate.effective_peak_bytes() == FORMAT_PEAK_BYTES
+        assert evaluate.reserved_bytes() == FORMAT_PEAK_BYTES
+        rel_fmt()
+
+        # Below 4.5 GiB during search ramp is still squeezed.
+        avail[0] = 4 << 30
+        with evaluate.probe('coordinate-format'):
+            assert not evaluate.available() and evaluate.squeezed
+
+        # Once search finishes ramping, 2 GiB (>= 1.5 GiB) admits format conversion while 1 GiB refuses it.
+        now[0] += RAMP_SECONDS + 1.0
+        assert search.reserved_bytes() == 0
+        avail[0] = 2 << 30
+        with evaluate.probe('coordinate-format'):
+            assert evaluate.available() and not evaluate.squeezed
+        avail[0] = 1 << 30
+        with evaluate.probe('coordinate-format'):
+            assert not evaluate.available() and evaluate.squeezed
+        rel_s()

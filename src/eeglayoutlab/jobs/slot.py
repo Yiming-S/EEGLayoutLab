@@ -53,9 +53,10 @@ from . import nodepath
 from .records import RecordError, realpath
 
 __all__ = ['LOCK_DIRECTORY', 'LOCK_NAME', 'EVALUATE_LOCK_NAME', 'SCALP_TABLE_POINTER', 'LANES', 'KIND_LANES',
-           'CONCURRENT_MEMORY_BYTES', 'SEARCH_PEAK_BYTES', 'EVALUATE_PEAK_BYTES', 'EVALUATE_TABLE_PEAK_BYTES',
-           'LANE_PEAK_BYTES', 'RAMP_SECONDS', 'LockError', 'execution_lock_path', 'has_scalp_node_table',
-           'evaluate_peak_bytes', 'process_rss', 'InstallationLock', 'ExecutionSlot', 'lane_slots']
+           'CONCURRENT_MEMORY_BYTES', 'FORMAT_CONCURRENT_MEMORY_BYTES', 'SEARCH_PEAK_BYTES', 'EVALUATE_PEAK_BYTES',
+           'EVALUATE_TABLE_PEAK_BYTES', 'FORMAT_PEAK_BYTES', 'LANE_PEAK_BYTES', 'RAMP_SECONDS', 'LockError',
+           'execution_lock_path', 'has_scalp_node_table', 'evaluate_peak_bytes', 'process_rss', 'InstallationLock',
+           'ExecutionSlot', 'lane_slots']
 
 LOCK_DIRECTORY = 'results/v2'
 LOCK_NAME = '.eeglayoutlab-execution.lock'
@@ -75,9 +76,11 @@ KIND_LANES = {'local-compute': 'search', 'design-evaluation': 'evaluate', 'elect
 # ``max(CONCURRENT_MEMORY_BYTES, self.effective_peak_bytes())`` so two jobs submitted moments apart do not race
 # ``available_memory()`` before inputs and MUMPS factors are allocated.
 CONCURRENT_MEMORY_BYTES = 8 << 30
+FORMAT_CONCURRENT_MEMORY_BYTES = 1536 << 20
 SEARCH_PEAK_BYTES = 3 << 30
 EVALUATE_PEAK_BYTES = 19 << 29
 EVALUATE_TABLE_PEAK_BYTES = 2 << 30
+FORMAT_PEAK_BYTES = 256 << 20
 LANE_PEAK_BYTES = {'search': SEARCH_PEAK_BYTES, 'evaluate': EVALUATE_PEAK_BYTES}
 RAMP_SECONDS = 45.0
 _FLAGS = os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, 'O_CLOEXEC', 0)
@@ -294,6 +297,8 @@ def evaluate_peak_bytes(root: str, *, design: Any = None, editor: Any = None, re
         kind, payload = probing
         req = payload.get('request') if isinstance(payload, Mapping) and 'request' in payload else payload
         ctx = payload.get('ctx') if isinstance(payload, Mapping) else None
+        if kind == 'coordinate-format':
+            return FORMAT_PEAK_BYTES
         if kind == 'electrode-editor':
             return EVALUATE_TABLE_PEAK_BYTES
         if kind == 'design-evaluation':
@@ -381,8 +386,10 @@ class ExecutionSlot:
             raise TypeError('Execution permit requires an owner.')
         if self.busy or self.paused:
             return None
-        if self._squeezed():
-            return None
+        probe_kind = owner[0] if isinstance(owner, tuple) and len(owner) >= 1 and owner[0] == 'coordinate-format' else None
+        with (self.probe(probe_kind) if probe_kind is not None and self.probing is None else contextlib.nullcontext()):
+            if self._squeezed():
+                return None
         if self.lock is not None:
             if not self.lock.try_acquire():
                 self.contended = True
@@ -415,8 +422,16 @@ class ExecutionSlot:
         self.lock.release()
         return False
 
+    def _is_format_conversion(self) -> bool:
+        if self.probing is not None and self.probing[0] == 'coordinate-format':
+            return True
+        owner = self._owner[0] if self._owner is not None else None
+        return isinstance(owner, tuple) and len(owner) >= 1 and owner[0] == 'coordinate-format'
+
     def effective_peak_bytes(self) -> int:
         """Current peak budget of this lane: ``peak_fn()`` when wired, else ``peak_bytes``."""
+        if self._is_format_conversion():
+            return FORMAT_PEAK_BYTES
         if self.peak_fn is not None:
             value = self.peak_fn()
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
@@ -437,7 +452,8 @@ class ExecutionSlot:
 
     def required_memory_bytes(self) -> int:
         """Available bytes required to run alongside a computing partner."""
-        base = max(CONCURRENT_MEMORY_BYTES, self.effective_peak_bytes())
+        floor = FORMAT_CONCURRENT_MEMORY_BYTES if self._is_format_conversion() else CONCURRENT_MEMORY_BYTES
+        base = max(floor, self.effective_peak_bytes())
         reserved = self.partner.reserved_bytes() if self.partner is not None else 0
         return base + reserved
 

@@ -449,3 +449,38 @@ def test_the_openapi_document_holds_both_routes():
     schemas = document['components']['schemas']
     assert 'CoordinateSourceV4' in schemas and 'FormatExtension' in schemas
     assert TOKENS.csrf not in jsjson.stringify(document)
+
+
+@REAL_BANK
+def test_format_routes_run_alongside_search_under_lightweight_memory_budget(served, points):
+    from eeglayoutlab.jobs.slot import EVALUATE_PEAK_BYTES, SEARCH_PEAK_BYTES
+
+    app, client = served
+    avail = [5 << 30]
+    search = ExecutionSlot(memory=lambda: avail[0], peak_bytes=SEARCH_PEAK_BYTES)
+    evaluate = ExecutionSlot(memory=lambda: avail[0], peak_bytes=EVALUATE_PEAK_BYTES)
+    search.partner, evaluate.partner = evaluate, search
+    app.compute.slots = {'search': search, 'evaluate': evaluate}
+
+    rel_search = search.acquire('active-search')
+    assert rel_search is not None
+    try:
+        # 5 GiB available during search's 3 GiB ramp is < 8 GiB + 3 GiB for evaluate,
+        # yet >= 1.5 GiB + 3 GiB (4.5 GiB) for coordinate format conversion.
+        assert not evaluate.available() and evaluate.squeezed
+        data = fs.table_text(points).encode('utf-8')
+        read_res = post(client, READ, {'reader': 's10.table',
+                                       'files': [{'name': 'scalp.s10', 'bytes_base64': encoded(data)}]})
+        assert read_res.status_code == 200, read_res.text
+        design = answer(read_res)['design']
+
+        export_res = post(client, EXPORT, {'writer': 's10.split', 'options': {'unit': 'cm'}, 'design': design})
+        assert export_res.status_code == 200, export_res.text
+
+        # Dropping below 4.5 GiB while search still reserves 3 GiB returns 409 (squeezed).
+        avail[0] = 4 << 30
+        squeezed_res = post(client, READ, {'reader': 's10.table',
+                                           'files': [{'name': 'scalp.s10', 'bytes_base64': encoded(data)}]})
+        assert squeezed_res.status_code == 409, squeezed_res.text
+    finally:
+        rel_search()

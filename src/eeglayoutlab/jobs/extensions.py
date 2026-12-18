@@ -187,6 +187,7 @@ import time
 import types
 from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
 import unicodedata
+import weakref
 
 from ..adapters.extensions import options
 from ..schemas import jsjson
@@ -443,6 +444,27 @@ _LISTED = ('group', 'name', 'distribution', 'version', 'target', 'location', 'so
 _PRELIMINARY = b'{"preliminary": true'
 _HEX = re.compile(r'[0-9a-f]{64}')
 _WRITING = threading.Lock()
+
+
+class _EnvironmentProbeLock:
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+
+
+_ENV_PROBES_GUARD = threading.Lock()
+_ENV_PROBES: weakref.WeakValueDictionary[tuple[str, str, str], _EnvironmentProbeLock] = (
+    weakref.WeakValueDictionary()
+)
+
+
+def _environment_probe_lock(root: str, executable: str) -> _EnvironmentProbeLock:
+    key = (os.path.abspath(catalog_path()), os.path.abspath(root), executable)
+    with _ENV_PROBES_GUARD:
+        guard = _ENV_PROBES.get(key)
+        if guard is None:
+            guard = _EnvironmentProbeLock()
+            _ENV_PROBES[key] = guard
+        return guard
 
 
 class ProbeError(Exception):
@@ -1201,6 +1223,16 @@ def environment_catalog(root: str, python: str, roles: Sequence[str] = ROLES, *,
     (``ENVIRONMENT_ERRORS``) and ``message`` when it cannot be listed. ``refresh``: ``True`` reads
     everything again, a set of distributions' names loads their entries again. ``write``: keep what was read."""
     executable = executable_path(python)
+    guard = _environment_probe_lock(root, executable) if refresh is False and write else None
+    with (guard.lock if guard is not None else contextlib.nullcontext()):
+        return _environment_catalog_unlocked(
+            root, executable, roles, refresh=refresh, write=write, seconds=seconds
+        )
+
+
+def _environment_catalog_unlocked(root: str, executable: str, roles: Sequence[str], *,
+                                  refresh: Any = False, write: bool = True,
+                                  seconds: Optional[float] = None) -> dict:
     state, enabled = _load_enabled()
     head: dict[str, Any] = {'executable': executable, 'roles': list(roles), 'enablement': state}
     empty = {'entries': [], 'installed': [], 'unreadable': [], 'startup': [], 'elsewhere': []}
