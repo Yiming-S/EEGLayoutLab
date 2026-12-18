@@ -2,6 +2,12 @@
 
 All notable user-visible, packaging and scientific-identity changes to EEGLayoutLab are recorded in this file. Changes that alter request or cache keys are marked explicitly ([design 0001](docs/design/0001-local-first-architecture.md), decision 8; [0003](docs/design/0003-identity-at-1.0.md)).
 
+## Unreleased
+
+### Fixed
+
+- **The browser tier on macOS (CI only; no key changes).** On GitHub's macOS runners, Spotlight indexed every file the job writes with hundreds of `mdworker` processes, which kept the runner's three cores busy (load 30–50 on the images of 2026-12-15) and timed the head viewer's screenshots out at random. 1.0.0 put this down to the Chromium snapshot and moved to setup-chrome's released Chrome, which on macOS never loads a page: it copies the app's contents into a folder without the `.app` suffix, where Chrome restarts its helper processes without end. The macOS job now turns Spotlight indexing off first and runs the Google Chrome the runner image installs (Linux keeps setup-chrome's released Chrome), and the browser step stops after 20 minutes instead of at the job's 60. The head viewer's two drag checks wait for a frame drawn after the drag before they compare, not for a fixed time alone, which a slow software renderer can outlast with no new frame; the comparison is the same. The browser checks take their WebGL backend from one helper (`EEG_BROWSER_ANGLE`, SwiftShader by default, as before), and the head viewer's report names the renderer it got.
+
 ## 1.0.0 — 2026-12
 
 From 1.0.0 the public surface is frozen ([Stability and versions](docs/stability.md), [plan 0007](docs/design/0007-one-zero-plan.md)): `contracts/public-surface.json` records it, and a test fails when the code differs. A 1.x version may add to it; only 2.0 changes or removes what it holds. What is public: the Python API (`eeglayoutlab.api`), the plugin API (`eeglayoutlab.plugins`, `API_VERSION` 1.0.0) and its kit (`eeglayoutlab.plugins.testing`), the command line with its exit codes, the documented environment variables, and the file formats named in the lock, each version of which stays readable. The HTTP interface between the page and the local service is not public (Q2). Nothing is removed (Q3).

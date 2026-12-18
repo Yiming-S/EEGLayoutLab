@@ -21,6 +21,7 @@ import { coordinateSourceFiles } from '../contracts/coordinate-source.mjs';
 import { assertCacheOnly, playwrightCookies, scriptServer } from './helpers/service-session.mjs';
 import { CAP_FILES, PLUGIN_FORMAT, PLUGIN_METRIC, PLUGIN_NOISE, examplesOffered, pluginSubmissions } from './helpers/plugin-fixtures.mjs';
 import { PLUGIN_NOISE_PREFIX } from '../lib/plugin-conditions.ts';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 const args = process.argv.slice(2);
 assert.deepEqual(args, ['--cache-only'], 'Usage: check-plugins-browser.mjs --cache-only (against eeglayoutlab serve --cache-only)');
@@ -82,7 +83,7 @@ async function evaluate(body, key) {
 }
 
 try {
-  browser = await chromium.launch({ executablePath, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ executablePath, headless: true, args: chromeArgs() });
   context = await browser.newContext({ viewport: { width: 1512, height: 1100 }, serviceWorkers: 'block' });
   await context.addCookies([{ name: 'eeg-layout-language', value: 'en', url: base.origin }, ...playwrightCookies(service)]);
   await context.route('**/api/**', async route => {

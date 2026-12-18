@@ -111,6 +111,12 @@ jobs:
           # While private, scheduled runs execute on Linux only unless run_macos is requested (U25).
           - os: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_macos != true)) && 'macos-15' || 'none' }}
     steps:
+      - name: Turn Spotlight indexing off (macos-15)
+        # Spotlight indexed every file the job writes (environments, node_modules, the data store) with hundreds of
+        # mdworker processes, which kept the three cores busy throughout (load 30-50) and timed the head viewer's
+        # screenshots out (2026-12-18). Without it the head viewer takes about 2 minutes.
+        if: matrix.os == 'macos-15'
+        run: sudo mdutil -a -i off
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Confirm checkout starts clean
         run: test ! -e results && test ! -e data/external && test ! -e .runtime
@@ -186,13 +192,23 @@ jobs:
           python scripts/plugin_examples.py wheels "$RUNNER_TEMP/plugin-example-wheels" --offline
           python scripts/plugin_examples.py install --python "$COMPUTE" --wheels "$RUNNER_TEMP/plugin-example-wheels" \
             --enable --root "$GITHUB_WORKSPACE" --default-data-dir
-      - name: Resolve runner Chrome executable
+      - name: Resolve runner Chrome executable (ubuntu-24.04)
         id: chrome
+        if: matrix.os == 'ubuntu-24.04'
         uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1.7.3
-        # The released Chrome users run, not the newest Chromium snapshot (the action's default): on macos-15 the
-        # snapshots of 2026-12-17 failed the head viewer's screenshots at random points (1.0.0 review).
+        # The released Chrome users run, not the newest Chromium snapshot (the action's default).
         with:
           chrome-version: stable
+      - name: Use the runner's Google Chrome (macos-15)
+        # The released Chrome the image installs. setup-chrome's stable Chrome is not used here: it copies the app's
+        # contents into a folder without the .app suffix, where Chrome restarts its helper processes without end and
+        # the first page never loads (2026-12-18).
+        id: system-chrome
+        if: matrix.os == 'macos-15'
+        run: |
+          app='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+          "$app" --version
+          echo "chrome-path=$app" >> "$GITHUB_OUTPUT"
       - name: Precompute browser fixtures on writable service
         run: |
           if [ "${{ matrix.os }}" = "macos-15" ]; then
@@ -219,8 +235,10 @@ jobs:
           wait "$SERVE_PID" || true
           trap - EXIT
       - name: Run Chrome workflows against eeglayoutlab serve --cache-only
+        # About 7 minutes on macos-15 and 6 on ubuntu-24.04; a browser that hangs fails here, not at the job's limit.
+        timeout-minutes: 20
         env:
-          EEG_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path }}
+          EEG_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path || steps.system-chrome.outputs.chrome-path }}
           EEG_REPOSITORY_ROOT: ${{ github.workspace }}
         run: |
           if [ "${{ matrix.os }}" = "macos-15" ]; then

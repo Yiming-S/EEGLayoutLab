@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import { translateText } from '../lib/i18n/core.ts';
 import { parseDesign } from '../lib/design-decision.ts';
 import { assertCacheOnly, playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // EEG_REPOSITORY_ROOT is the root the server serves (default this checkout). The server is the Python service
 // (eeglayoutlab serve --cache-only): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -102,7 +103,7 @@ async function download(source, filename) {
 async function shot(filename) { await page.screenshot({ path: join(output, filename), fullPage: true }); artifacts.push(filename); }
 
 try {
-  browser = await chromium.launch({ executablePath, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ executablePath, headless: true, args: chromeArgs() });
   context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, serviceWorkers: 'block', acceptDownloads: true });
   await context.addCookies([{ name: 'eeg-layout-language', value: 'en', url: base.origin },
     ...(service ? playwrightCookies(service) : [])]);

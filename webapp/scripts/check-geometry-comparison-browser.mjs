@@ -9,6 +9,7 @@ import { join, relative, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import mapping from '../public/data/ernie-mni-mapping.json' with { type: 'json' };
 import { translateText } from '../lib/i18n/core.ts';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 assert.ok(process.env.EEG_TEST_URL, 'Set EEG_TEST_URL to a built loopback preview.');
@@ -71,7 +72,7 @@ try {
   const browserExecutable = process.env.EEG_BROWSER_EXECUTABLE;
   browser = await chromium.launch({ headless: true,
     ...(browserExecutable ? { executablePath: browserExecutable } : { channel: 'chrome' }),
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    args: chromeArgs() });
   for (const locale of ['en', 'zh-CN']) for (const viewport of [{ width: 1440, height: 1100 }, { width: 390, height: 844 }]) {
     const name = `${locale}-${viewport.width}`, t = source => translateText(source, locale);
     const context = await browser.newContext({ viewport, acceptDownloads: true, serviceWorkers: 'block' });

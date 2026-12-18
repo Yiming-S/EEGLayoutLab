@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { translateText } from '../lib/i18n/core.ts';
 import { playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // EEG_REPOSITORY_ROOT is the root the server serves (default this checkout); the evidence goes below its artifacts and
 // EEG_SIGNAL_FIXTURE defaults to its cached signal result. The server is the Python service (eeglayoutlab serve
@@ -125,7 +126,7 @@ async function downloadDelivery(page, target, locale = 'en', readme = false) {
 try {
   browser = await chromium.launch({ headless: true,
     ...(process.env.EEG_BROWSER_EXECUTABLE ? { executablePath: process.env.EEG_BROWSER_EXECUTABLE } : {}),
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    args: chromeArgs() });
   ownerContext = await context('en'); ownerPage = await ownerContext.newPage();
   await check('Create a project through the visible form and retain its active context', async () => {
     await ownerPage.goto(`${base}/projects`, { waitUntil: 'domcontentloaded' });

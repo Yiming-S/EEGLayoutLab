@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { translateText } from '../lib/i18n/core.ts';
 import { playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // The Python service (eeglayoutlab serve, on a copy of the installation: this check computes): with
 // EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or EEG_SERVICE_TOKEN and EEG_TEST_URL, the browser
@@ -77,7 +78,7 @@ async function layoutId(id) {
 
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.EEG_BROWSER_EXECUTABLE || undefined,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    args: chromeArgs() });
   context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, acceptDownloads: true });
   await context.addCookies([{ name: 'eeg-layout-language', value: 'en', url: origin.origin }, ...sessionCookies]);
   page = await context.newPage(); observe(page);

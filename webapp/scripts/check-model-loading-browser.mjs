@@ -7,6 +7,7 @@ import { performance } from 'node:perf_hooks';
 import { chromium } from 'playwright';
 import { translateText } from '../lib/i18n/core.ts';
 import { playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { angleBackend, chromeArgs } from './helpers/chrome.mjs';
 
 // The Python service (eeglayoutlab serve, which serves identity encoding): with EEG_SERVICE_RUNTIME (its
 // <workspace>/.eeglayoutlab/runtime.json), or EEG_SERVICE_TOKEN and EEG_TEST_URL, the browser holds its session cookie.
@@ -117,7 +118,7 @@ async function navigation(name, reload = false) {
 
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.EEG_BROWSER_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    args: chromeArgs() });
   context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 1 });
   await context.addCookies([{ name: 'eeg-layout-language', value: 'en', url: origin.origin }, ...(service ? playwrightCookies(service) : [])]);
   page = await context.newPage(); page.setDefaultTimeout(60000); page.setDefaultNavigationTimeout(60000);
@@ -179,7 +180,7 @@ try {
 } finally {
   await writeFile(join(output, 'report.json'), JSON.stringify({ pass: !failure, label, expectShared, expectDeferred, url, fixturePath,
     fixtureSha256: createHash('sha256').update(JSON.stringify(fixture)).digest('hex'), browserVersion: browser?.version(),
-    conditions: { viewport: { width: 1440, height: 1100 }, headless: true, renderer: 'SwiftShader', networkProfile, coldCache: 'Fresh browser/context plus Network.clearBrowserCache; normal HTTP cache stays enabled.',
+    conditions: { viewport: { width: 1440, height: 1100 }, headless: true, renderer: angleBackend() === 'swiftshader' ? 'SwiftShader' : angleBackend(), networkProfile, coldCache: 'Fresh browser/context plus Network.clearBrowserCache; normal HTTP cache stays enabled.',
       note: 'Synthetic fixed network profile on a local verification server; timings are measurements of this run, not an estimate of production server or user-device performance.' },
     phases, requests, noNewJobs: !requests.some(request => request.method === 'POST' && /\/api\/[^/]+\/jobs$/.test(request.path)), diagnostics, failure }, null, 2) + '\n');
   await browser?.close();

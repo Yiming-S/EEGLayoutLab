@@ -114,7 +114,7 @@ Key scripts:
 - `check-local-compute-live.mjs`, `check-local-library-live.mjs`, `check-design-evaluation-live.mjs`, `check-electrode-editor-live.mjs`, `check-source-reception-live.mjs`: targeted live compute checks (`check-radius-recovery-live.mjs` awaits a refreshed fixture).
 - `check-compression-live.mjs`: read-only HTTP and compression checks.
 - `build-browser-fixtures.mjs`: populates the cached records needed by all `--cache-only` Playwright scripts and writes `fixtures.env`.
-- `npm run test:viewer` (`check-head-viewer.mjs`), `check-model-loading-browser.mjs`, `check-workflows-browser.mjs --cache-only`, `check-coordinate-names-browser.mjs`, `check-coordinate-review-browser.mjs`, `check-project-workflow-browser.mjs`, `check-research-workflow-browser.mjs`, `check-robustness-browser.mjs`, `check-workspace-projects-browser.mjs`: Playwright browser workflows (`npm exec playwright install chromium` first; set `EEG_BROWSER_EXECUTABLE` / `EEG_QA_OUTPUT` as needed).
+- `npm run test:viewer` (`check-head-viewer.mjs`), `check-model-loading-browser.mjs`, `check-workflows-browser.mjs --cache-only`, `check-coordinate-names-browser.mjs`, `check-coordinate-review-browser.mjs`, `check-project-workflow-browser.mjs`, `check-research-workflow-browser.mjs`, `check-robustness-browser.mjs`, `check-workspace-projects-browser.mjs`: Playwright browser workflows (`npm exec playwright install chromium` first; set `EEG_BROWSER_EXECUTABLE` / `EEG_QA_OUTPUT` as needed; `EEG_BROWSER_ANGLE` names Chrome's WebGL backend, `swiftshader` by default, or `metal` to use a Mac's GPU).
 
 ### Interface development
 

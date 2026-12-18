@@ -14,6 +14,7 @@ import { layoutCoordinatesCsvFile } from '../lib/layout-exports.ts';
 import { runProjectAssociationChecks } from './helpers/project-association-browser.mjs';
 import { runLocalDeliveryChecks } from './helpers/local-delivery-browser.mjs';
 import { playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // EEG_REPOSITORY_ROOT is the root the server serves (default this checkout); the evidence and the fixtures the stages
 // read are below its artifacts. The server is the Python service (eeglayoutlab serve --cache-only): with
@@ -157,7 +158,7 @@ function assertCachedResult(value, record) {
 }
 
 try {
-  browser = await chromium.launch({ executablePath, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ executablePath, headless: true, args: chromeArgs() });
   browserVersion = browser.version();
   if (stage === 3) {
     fixtures = await runLocalDeliveryChecks({ root: projectRoot, output, base: origin.origin, check, newContext, read, button, screenshot, requests, keepSecret: value => secrets.push(value), setPage: value => { page = value; } });

@@ -5,6 +5,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { translateText } from '../lib/i18n/core.ts';
 import { playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // The Python service (eeglayoutlab serve, --cache-only is enough): with EEG_SERVICE_RUNTIME (its
 // <workspace>/.eeglayoutlab/runtime.json), or EEG_SERVICE_TOKEN and EEG_TEST_URL, every browser holds its session
@@ -104,7 +105,7 @@ async function assertNoCredentials(target) {
 }
 
 try {
-  browser = await chromium.launch({ headless: true, executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ headless: true, executablePath, args: chromeArgs() });
   const first = await newContext(); page = await first.newPage();
 
   await check('Create a named workspace project through the English interface', async () => {

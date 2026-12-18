@@ -9,6 +9,7 @@ import { translateText } from '../lib/i18n/core.ts';
 import { parseBIDSElectrodes } from '../lib/bids-electrodes.ts';
 import { designSubmission } from '../lib/design-decision.ts';
 import { assertCacheOnly, playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // EEG_REPOSITORY_ROOT is the root the server serves (default this checkout). The server is the Python service
 // (eeglayoutlab serve --cache-only): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -134,7 +135,7 @@ async function evaluate(design) {
 const filePayloads = files => files.map(file => ({ name: file.name, mimeType: file.name.endsWith('.tsv') ? 'text/tab-separated-values' : 'application/json', buffer: Buffer.from(file.text) }));
 
 try {
-  browser = await chromium.launch({ executablePath, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ executablePath, headless: true, args: chromeArgs() });
   context = await browser.newContext({ viewport: { width: 1512, height: 1100 }, serviceWorkers: 'block', acceptDownloads: true });
   await context.addCookies([{ name: 'eeg-layout-language', value: 'en', url: base.origin },
     ...(service ? playwrightCookies(service) : [])]);

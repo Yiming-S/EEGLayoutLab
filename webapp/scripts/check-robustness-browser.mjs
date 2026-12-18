@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { translateText } from '../lib/i18n/core.ts';
 import { assertCacheOnly, playwrightCookies, scriptServer } from './helpers/service-session.mjs';
+import { chromeArgs } from './helpers/chrome.mjs';
 
 // EEG_REPOSITORY_ROOT is the root the server serves (default this checkout); the report goes below its artifacts. The
 // server is the Python service (eeglayoutlab serve --cache-only): with EEG_SERVICE_RUNTIME (its
@@ -116,7 +117,7 @@ async function exportStudy(study, filename, locale = 'en') {
   return value;
 }
 try {
-  browser = await chromium.launch({ executablePath, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ executablePath, headless: true, args: chromeArgs() });
   context = await setup('en'); page = await context.newPage();
   await check('Require maintenance and exact cached results for all two noise and six grid cases', async () => {
     const health = await paused();
