@@ -492,6 +492,9 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         from ..data.store import code_version
         print(f'{PROGRAM} {code_version()}', flush=True)
         return 0
+    if actual in (['--help'], ['-h']):
+        from . import science as science_cli
+        return science_cli.run_science(['help'])
     if not actual or actual[0] in ('design', 'export', 'evaluate', 'search', 'study', 'help'):
         from . import science as science_cli
         return science_cli.run_science(actual)

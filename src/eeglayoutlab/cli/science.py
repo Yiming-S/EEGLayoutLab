@@ -66,23 +66,43 @@ _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
 
 HELP = """EEGLayoutLab command line
 
-  eeglayoutlab --version
+  eeglayoutlab help | --help | -h
+      Print this command-line usage summary.
+
+  eeglayoutlab version | --version | -V
       Print the installed version.
 
-  eeglayoutlab quickstart [WORKSPACE] [--from URL|DIR] [--base-only] [--examples] [--verify] [--no-browser]
+  eeglayoutlab quickstart [WORKSPACE] [--root DIR] [--data-dir DIR] [--from URL|DIR] [--from-root DIR]
+      [--base-only] [--examples] [--verify] [--port N] [--no-browser] [--cache-only]
+      [--clear-interrupted] [--static DIR] [--docs DIR]
       First-run and daily launch: install/link missing model data, create ~/eeglayoutlab-workspace
       if needed, and open the local web application on 127.0.0.1.
 
-  eeglayoutlab doctor [--root DIR] [--smoke]
+  eeglayoutlab doctor [--root DIR] [--workspace DIR] [--data-dir DIR] [--python PATH]
+      [--static DIR] [--docs DIR] [--smoke] [--json]
       Check scientific root, Python worker packages, model data and web UI (--smoke runs a quick calculation).
 
   eeglayoutlab serve [WORKSPACE] [--root DIR] [--port N] [--no-browser] [--cache-only]
+      [--clear-interrupted] [--no-plugins] [--static DIR] [--docs DIR]
       Start the local web application on 127.0.0.1 for a workspace.
 
-  eeglayoutlab data list | verify [NAME ...] | install [NAME ...] | compose [NAME ...] | remove NAME
-      Manage verified scientific data packages in the user data directory.
+  eeglayoutlab data [--data-dir DIR] list | verify [NAME ...] | remove NAME
+  eeglayoutlab data [--data-dir DIR] install [NAME ...] [--from URL|DIR] [--from-root DIR] [--index FILE|URL]
+      [--root DIR] [--compose | --no-compose] [--copy] [--examples] [--any-code-version]
+  eeglayoutlab data [--data-dir DIR] compose [NAME ...] [--root DIR] [--copy] [--dry-run]
+      Manage verified scientific data packages in the user data directory
+      (data list, data verify, data install, data compose, data remove).
 
-  eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--skip-cross-head] [--update-expected]
+  eeglayoutlab plugins [--root DIR] [--data-dir DIR] [--python PATH] [--refresh]
+  eeglayoutlab plugins enable DISTRIBUTION... [--root DIR] [--data-dir DIR] [--python PATH]
+  eeglayoutlab plugins disable DISTRIBUTION... [--root DIR] [--data-dir DIR] [--python PATH]
+  eeglayoutlab plugins check DISTRIBUTION [GROUP [NAME]] [--root DIR] [--data-dir DIR] [--python PATH]
+      List, enable, disable or check installed scientific extension plugins.
+
+  eeglayoutlab workspace import-legacy [WORKSPACE] [--root DIR] [--queue-directory DIR] [--dry-run]
+      Import legacy repository records into a workspace directory.
+
+  eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--python PATH] [--skip-cross-head]
       Run the reproducible command-line examples and compare scores against examples/expected.json.
 
   eeglayoutlab design FILE... [--name NAME] [--regions 1|2|3|4|6] [--unit mm|cm|m] --out DESIGN.json

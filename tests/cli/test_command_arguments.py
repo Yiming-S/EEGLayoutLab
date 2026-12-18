@@ -188,3 +188,38 @@ def test_examples_end_with_130_when_a_step_is_interrupted(monkeypatch: pytest.Mo
     assert cli_main.main(['examples', 'run', '--out-dir', str(tmp_path / 'out')]) == 130
     assert len(steps) == 1
     assert 'command failed' not in capsys.readouterr().err
+
+
+def test_top_level_help_forms_emit_identical_complete_public_usage(capsys):
+    import json
+    from pathlib import Path
+    import re
+    from eeglayoutlab.cli.main import main
+
+    outputs = []
+    for argv in ([], ['help'], ['--help'], ['-h']):
+        code = main(argv)
+        captured = capsys.readouterr()
+        assert code == 0 and captured.err == '', argv
+        outputs.append(captured.out)
+    assert outputs[0] and len(set(outputs)) == 1
+    text = outputs[0]
+
+    assert 'data build' not in text
+    assert '--update-expected' not in text
+
+    surface = json.loads(
+        (Path(__file__).resolve().parents[2] / 'contracts/public-surface.json').read_text(encoding='utf-8')
+    )
+    commands = surface['command_line']['commands']
+    for cmd_name, spec in commands.items():
+        if ' ' in cmd_name:
+            parent, sub = cmd_name.split(' ', 1)
+            pattern = rf'\beeglayoutlab\s+{re.escape(parent)}(?:\s+\[--data-dir\s+DIR\])?\s+{re.escape(sub)}\b|\b{re.escape(cmd_name)}\b'
+        else:
+            pattern = rf'\beeglayoutlab\s+{re.escape(cmd_name)}\b'
+        assert re.search(pattern, text), cmd_name
+        for opt in spec.get('options', {}):
+            assert re.search(rf'(?<!\w){re.escape(opt)}(?!\w)', text), (cmd_name, opt)
+    for token in (*surface['command_line']['version'], 'help', '--help', '-h'):
+        assert re.search(rf'(?<!\w){re.escape(token)}(?!\w)', text), token
