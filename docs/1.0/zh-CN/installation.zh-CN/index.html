@@ -1,0 +1,1293 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="在头部模型上设计和比较脑电电极布局。">
+      
+      
+      
+      
+        <link rel="prev" href="..">
+      
+      
+        <link rel="next" href="../source-installation.zh-CN/">
+      
+      
+        
+          <link rel="alternate" href="../../installation/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>完整安装手册 - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#完整安装手册" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              完整安装手册
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../installation/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入门指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    安装
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    完整安装手册
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    完整安装手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#在-apple-silicon-mac-上启动" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        在 Apple Silicon Mac 上启动
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-选择适合你的使用与安装路线" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 选择适合你的使用与安装路线
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-操作系统与目录权限要求" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 操作系统与目录权限要求
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-从本地-conda-通道安装" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 从本地 Conda 通道安装
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 从本地 Conda 通道安装">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#首次运行与日常启动全流程" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        首次运行与日常启动全流程
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#常用启动参数速查" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常用启动参数速查
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-真机计算自检doctor---smoke与模型数据包管理" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 真机计算自检（doctor --smoke）与模型数据包管理
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 真机计算自检（doctor --smoke）与模型数据包管理">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#网页端缺数据即时提示与免重启热刷新" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        网页端缺数据即时提示与免重启热刷新
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#模型数据包清单与按需管理eeglayoutlab-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        模型数据包清单与按需管理（eeglayoutlab data）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#复现论文中的四个示例" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        复现论文中的四个示例
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-conda-安装版与源码开发版功能对照表" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Conda 安装版与源码开发版功能对照表
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-三层存储结构版本升级与安全卸载" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 三层存储结构、版本升级与安全卸载
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-常见安装与启动问题速查" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 常见安装与启动问题速查
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    源码安装说明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manual.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stability.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    稳定性与版本
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#在-apple-silicon-mac-上启动" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        在 Apple Silicon Mac 上启动
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-选择适合你的使用与安装路线" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 选择适合你的使用与安装路线
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-操作系统与目录权限要求" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 操作系统与目录权限要求
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-从本地-conda-通道安装" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 从本地 Conda 通道安装
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 从本地 Conda 通道安装">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#首次运行与日常启动全流程" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        首次运行与日常启动全流程
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#常用启动参数速查" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常用启动参数速查
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-真机计算自检doctor---smoke与模型数据包管理" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 真机计算自检（doctor --smoke）与模型数据包管理
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 真机计算自检（doctor --smoke）与模型数据包管理">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#网页端缺数据即时提示与免重启热刷新" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        网页端缺数据即时提示与免重启热刷新
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#模型数据包清单与按需管理eeglayoutlab-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        模型数据包清单与按需管理（eeglayoutlab data）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#复现论文中的四个示例" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        复现论文中的四个示例
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-conda-安装版与源码开发版功能对照表" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Conda 安装版与源码开发版功能对照表
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-三层存储结构版本升级与安全卸载" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 三层存储结构、版本升级与安全卸载
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-常见安装与启动问题速查" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 常见安装与启动问题速查
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/installation.zh-CN.md" title="编辑此页" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="完整安装手册">完整安装手册<a class="headerlink" href="#完整安装手册" title="Permanent link">&para;</a></h1>
+<p>只想看已有布局和对比结果，直接打开<a href="https://eeglayout.org/">在线展示站</a>即可。要在自己电脑上计算新布局，按<a href="../source-installation.zh-CN/">源码安装说明</a>配置。</p>
+<p><a href="../user-manual.zh-CN/">完整使用手册（图文版）</a> · <a href="../source-installation.zh-CN/">源码安装说明</a></p>
+<h2 id="在-apple-silicon-mac-上启动">在 Apple Silicon Mac 上启动<a class="headerlink" href="#在-apple-silicon-mac-上启动" title="Permanent link">&para;</a></h2>
+<p>先按<a href="../source-installation.zh-CN/">源码安装说明</a>准备好基础工具，再执行：</p>
+<div class="highlight"><pre><span></span><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Yiming-S/EEGLayoutLab.git<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>EEGLayoutLab
+python3<span class="w"> </span>scripts/setup_local.py<span class="w"> </span>--smoke
+.venv/bin/eeglayoutlab<span class="w"> </span>quickstart<span class="w"> </span>--base-only
+</code></pre></div>
+<p>脚本会下载公开的 <code>v0.2.0</code> 基础包、跑完自检并在浏览器里打开应用（支持区域布局搜索）。头皮节点表和 Ernie 头模包也已公开发布，可按名称安装（<code>.venv/bin/eeglayoutlab data install scalp-node-table</code>）；两个颅骨电导率节点表和 10 套 IXI 头模尚未公开发布，需要维护者提供的模型镜像（<code>--from</code>）。Linux x86_64 请看 <a href="../source-installation.zh-CN/#linux-x86_64">Linux 安装步骤</a>，完整论文复现请看<a href="#复现论文中的四个示例">复现论文中的四个示例</a>。</p>
+<h2 id="1-选择适合你的使用与安装路线">1. 选择适合你的使用与安装路线<a class="headerlink" href="#1-选择适合你的使用与安装路线" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>路线</th>
+<th>适用场景</th>
+<th>前置要求</th>
+<th>预计耗时与空间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. 在线只读展示站</strong>（<code>eeglayout.org</code>）</td>
+<td>快速查看 30 组总面积研究布局、三维头模、方案对比和离线交付包</td>
+<td>支持 WebGL 的现代浏览器</td>
+<td>即开即用 · <code>0 GB</code></td>
+</tr>
+<tr>
+<td><strong>2. 源码安装</strong>（<a href="../source-installation.zh-CN/">说明</a>）</td>
+<td>本机计算和源码开发；macOS 还支持直接跑 SimNIBS 有限元求解和构建个人头模</td>
+<td><code>python3 &gt;= 3.9</code>、Conda、<code>Node.js &gt;= 22.18.0</code>、Git</td>
+<td>约 5–15 分钟 · 基础包 <code>0.41 GB</code> / 含节点表 <code>1.80 GB</code> / 11 头模镜像 <code>15.1 GB</code>（另需约 3–5 GB 运行环境）</td>
+</tr>
+<tr>
+<td><strong>3. 从本地通道安装 Conda 版</strong></td>
+<td>课题组和维护者测试打包版</td>
+<td>Conda 或 micromamba，以及含应用和 <code>cortech</code> 的本地通道</td>
+<td>约 3–10 分钟 · 基础包 <code>0.41 GB</code> / 含节点表 <code>1.80 GB</code> / 11 头模镜像 <code>15.1 GB</code>（另需 Conda 环境）</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="三种使用与安装路线并排对比图：01 在线只读展示站、02 源码安装与 SimNIBS 环境、03 本地通道 Conda 独立应用版" src="../images/install-routes.zh-CN.svg" /></p>
+<h2 id="2-操作系统与目录权限要求">2. 操作系统与目录权限要求<a class="headerlink" href="#2-操作系统与目录权限要求" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>操作系统</th>
+<th>支持架构</th>
+<th>最低系统版本</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>macOS</strong></td>
+<td>Apple Silicon（M1 / M2 / M3 / M4，<code>osx-arm64</code>）</td>
+<td>macOS 14 Sonoma 及以上</td>
+<td>使用原生 arm64 版 Miniforge 或 micromamba，不要在 Rosetta 转译终端下安装</td>
+</tr>
+<tr>
+<td><strong>macOS（Intel）</strong></td>
+<td>没有原生版本</td>
+<td>Docker Desktop</td>
+<td>在 Docker 容器里运行 Linux 版（<a href="../source-installation.zh-CN/#intel-mac">步骤</a>）</td>
+</tr>
+<tr>
+<td><strong>Linux</strong></td>
+<td>64 位 x86（<code>linux-64</code>）</td>
+<td><code>glibc &gt;= 2.28</code>（Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9）</td>
+<td>无桌面服务器可加 <code>--no-browser</code> 配合 SSH 端口转发</td>
+</tr>
+<tr>
+<td><strong>Windows</strong></td>
+<td>WSL2（<code>linux-64</code>），尚未实测</td>
+<td>Windows 11 + WSL2（Ubuntu 24.04）</td>
+<td>在 WSL2 中按 Linux 步骤操作</td>
+</tr>
+</tbody>
+</table>
+<p><strong>计算结果存放位置：</strong> 计算记录和计算缓存写入你的数据目录（macOS：<code>~/Library/Application Support/EEGLayoutLab</code>；Linux：<code>~/.local/share/eeglayoutlab</code>；或 <code>$EEGLAYOUTLAB_DATA_DIR</code>），从不写入 Conda 环境，因此环境可以是只读的（装在 <code>/opt</code> 等系统目录也能用）。数据目录不可写时 <code>eeglayoutlab serve</code> 以退出码 <code>2</code> 中止。环境里不放模型数据：数据包在安装位置直接读取；<code>eeglayoutlab data compose</code> 只把数据包文件放进源码仓，在 Conda 安装版中会拒绝执行（退出码 <code>2</code>）。</p>
+<h2 id="3-从本地-conda-通道安装">3. 从本地 Conda 通道安装<a class="headerlink" href="#3-从本地-conda-通道安装" title="Permanent link">&para;</a></h2>
+<p><code>eeglayoutlab</code> 和 <code>cortech</code> 尚未上传到公开 conda-forge 通道。拿到本地通道后运行（两个本地通道时分别传 <code>-c</code>）：</p>
+<div class="highlight"><pre><span></span><code>conda<span class="w"> </span>create<span class="w"> </span>-y<span class="w"> </span>-n<span class="w"> </span>eeglayoutlab<span class="w"> </span>--override-channels<span class="w"> </span>-c<span class="w"> </span>/path/to/local-channel<span class="w"> </span>-c<span class="w"> </span>conda-forge<span class="w"> </span>eeglayoutlab
+conda<span class="w"> </span>activate<span class="w"> </span>eeglayoutlab
+eeglayoutlab<span class="w"> </span>quickstart
+</code></pre></div>
+<h3 id="首次运行与日常启动全流程">首次运行与日常启动全流程<a class="headerlink" href="#首次运行与日常启动全流程" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>首次运行 <code>eeglayoutlab quickstart</code></strong>：<ul>
+<li>检查数据目录是否可写，以及本地已有哪些数据包。</li>
+<li>按需安装约 <code>1.80 GB</code> 的默认模型数据：从 GitHub 发布页 <a href="https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0"><code>data-1.0.0</code></a> 下载并逐一核对 SHA-256（加 <code>--from /path/to/model-mirror</code> 则改从离线镜像安装），并复用数据仓库里已校验的包（程序直接从仓库读取，不向环境里复制）。</li>
+<li>创建工作区（默认 <code>~/eeglayoutlab-workspace</code>；其中保存会话令牌的状态目录 <code>.eeglayoutlab/</code> 权限为 <code>0700</code>），在 <code>127.0.0.1</code> 的空闲端口启动服务，并用一次性令牌打开浏览器。</li>
+</ul>
+</li>
+<li><strong>日常启动</strong>：<ul>
+<li>执行 <code>conda activate eeglayoutlab</code> 和 <code>eeglayoutlab quickstart</code>，已装数据会自动复用。</li>
+<li>使用期间保持终端开着，结束时按 <strong>Control + C</strong> 停止。</li>
+</ul>
+</li>
+</ol>
+<p><img alt="首次打开浏览器工作区中文标注示意图：顶栏五大功能板块、任务队列连接角标、中英与主题切换以及三大核心工作流入口" src="../images/workspace-first-launch.zh-CN.svg" /></p>
+<p>连上本地服务后，右上角的<strong>任务 / 队列</strong>会显示等待任务数（空闲时为 <code>0</code>）。具体操作见<a href="../user-manual.zh-CN/">使用手册</a>。</p>
+<h3 id="常用启动参数速查">常用启动参数速查<a class="headerlink" href="#常用启动参数速查" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># 仅下载 0.41 GB base 包（支持区域半径搜索与一代信号仿真，跳过 1.40 GB 节点表）</span>
+eeglayoutlab<span class="w"> </span>quickstart<span class="w"> </span>--base-only
+
+<span class="c1"># 打开指定课题的工作区目录（替代默认的 ~/eeglayoutlab-workspace）</span>
+eeglayoutlab<span class="w"> </span>quickstart<span class="w"> </span>~/projects/ear-eeg-study
+
+<span class="c1"># 打开浏览器前先跑一遍计算自检</span>
+eeglayoutlab<span class="w"> </span>quickstart<span class="w"> </span>--verify
+
+<span class="c1"># 改从离线镜像（目录或 URL）安装模型数据，而不是从 GitHub 发布页下载</span>
+eeglayoutlab<span class="w"> </span>quickstart<span class="w"> </span>--from<span class="w"> </span>/path/to/model-mirror
+
+<span class="c1"># 远程或无桌面服务器：只打印 127.0.0.1:&lt;端口&gt;/open?token=... 地址，不启动浏览器</span>
+eeglayoutlab<span class="w"> </span>serve<span class="w"> </span>~/eeglayoutlab-workspace<span class="w"> </span>--no-browser
+
+<span class="c1"># 只浏览已有结果，禁止发起新计算</span>
+eeglayoutlab<span class="w"> </span>serve<span class="w"> </span>~/eeglayoutlab-workspace<span class="w"> </span>--cache-only
+</code></pre></div>
+<h2 id="4-真机计算自检doctor---smoke与模型数据包管理">4. 真机计算自检（<code>doctor --smoke</code>）与模型数据包管理<a class="headerlink" href="#4-真机计算自检doctor---smoke与模型数据包管理" title="Permanent link">&para;</a></h2>
+<p>用下面的命令检验 Python 运行环境、头皮投影和模型数据能否复现参考值：</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Conda 安装版：</span>
+eeglayoutlab<span class="w"> </span>doctor<span class="w"> </span>--smoke
+
+<span class="c1"># 源码安装版（在仓库根目录运行）：</span>
+.venv/bin/eeglayoutlab<span class="w"> </span>doctor<span class="w"> </span>--smoke
+</code></pre></div>
+<p><img alt="终端安装与真机自检标准检查点示意图：数据包完整性核验、doctor --smoke 真机计算自检与 quickstart 启动输出" src="../images/install-terminal-checkpoints.zh-CN.svg" /></p>
+<p>装好节点表（或使用含 SimNIBS 的 Mac 源码环境）后，<code>doctor --smoke</code> 会在临时目录里运行示例 1、2、4，并按 <code>1e-6</code> 容差核对 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.0.0/examples/expected.json"><code>examples/expected.json</code></a>（参考 Mac 约 26 秒，首次直接 FEM 会更久）。只看环境状态可运行 <code>eeglayoutlab doctor</code>；跨头模示例见下方<a href="#复现论文中的四个示例">复现步骤</a>。</p>
+<h3 id="网页端缺数据即时提示与免重启热刷新">网页端缺数据即时提示与免重启热刷新<a class="headerlink" href="#网页端缺数据即时提示与免重启热刷新" title="Permanent link">&para;</a></h3>
+<p>某个功能缺少数据时，网页会直接给出安装命令（源码版为 <code>.venv/bin/eeglayoutlab</code>）：区域搜索需要 <code>base</code>，无 SimNIBS 评价外部坐标还需要 <code>scalp-node-table</code>。未公开发布的数据包（颅骨电导率节点表、IXI 头模）的命令末尾带 <code>--from "/path/to/model-mirror"</code>，请换成你的镜像路径。装好后回网页点击<strong>重新检查数据</strong>即可。已安装但损坏的数据包（文件缺失或大小不符）会单独标出，并给出先移除再重装的命令（<code>eeglayoutlab data remove NAME &amp;&amp; eeglayoutlab data install NAME</code>）。</p>
+<h3 id="模型数据包清单与按需管理eeglayoutlab-data">模型数据包清单与按需管理（<code>eeglayoutlab data</code>）<a class="headerlink" href="#模型数据包清单与按需管理eeglayoutlab-data" title="Permanent link">&para;</a></h3>
+<p>全部 15 个版本化数据包的 SHA-256 记录在 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.0.0/data/packages.json"><code>data/packages.json</code></a> 中。<code>base</code>、<code>scalp-node-table</code> 和 <code>head-ernie_xh</code> 已发布在 GitHub 发布页 <a href="https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0"><code>data-1.0.0</code></a>：<code>eeglayoutlab data install</code> 按名称下载并逐一核对 SHA-256。两个颅骨电导率节点表和 10 套 IXI 头模尚未公开发布，需用 <code>--from</code> 指向维护者提供的镜像（包含对应清单与归档文件的目录或 URL）。<code>--from</code> 也可从这样的离线镜像安装任何数据包。</p>
+<table>
+<thead>
+<tr>
+<th>数据包名称</th>
+<th>下载体积</th>
+<th>对应功能</th>
+<th>安装命令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>base</code></td>
+<td><code>0.41 GB</code>（21 文件）</td>
+<td>区域半径搜索（<code>search</code>）、候选点电极编辑、一代信号仿真、历史与总面积结果浏览</td>
+<td><code>eeglayoutlab data install base</code></td>
+</tr>
+<tr>
+<td><code>scalp-node-table</code></td>
+<td><code>1.40 GB</code></td>
+<td>无 SimNIBS 评价外部坐标（<code>evaluate</code>）、任意头皮位置电极编辑、种子与网格位移稳健性研究</td>
+<td><code>eeglayoutlab data install scalp-node-table</code></td>
+</tr>
+<tr>
+<td><code>scalp-node-table-skull_x0.5</code></td>
+<td><code>1.40 GB</code></td>
+<td>颅骨电导率减半失配评价（<code>--conductivity skull_x0.5</code>）；未公开发布</td>
+<td><code>eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror</code></td>
+</tr>
+<tr>
+<td><code>scalp-node-table-skull_x2</code></td>
+<td><code>1.40 GB</code></td>
+<td>颅骨电导率加倍失配评价（<code>--conductivity skull_x2</code>）；未公开发布</td>
+<td><code>eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror</code></td>
+</tr>
+<tr>
+<td><code>head-ernie_xh</code> + 10 个 <code>head-ixi*</code></td>
+<td>共 <code>13.34 GB</code>（单个约 1.1–1.3 GB）</td>
+<td>跨个体头模解剖迁移研究（<code>heads</code> 协议与示例 3）；IXI 头模未公开发布</td>
+<td><code>eeglayoutlab data install head-ernie_xh</code>；全部 11 套：<code>eeglayoutlab data install --examples --from /path/to/model-mirror</code></td>
+</tr>
+</tbody>
+</table>
+<p>常用管理命令：</p>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>data<span class="w"> </span>list<span class="w">                         </span><span class="c1"># 查看数据目录与已安装的数据包</span>
+eeglayoutlab<span class="w"> </span>data<span class="w"> </span>verify<span class="w">                       </span><span class="c1"># 核验已安装文件的 SHA-256</span>
+eeglayoutlab<span class="w"> </span>data<span class="w"> </span>install<span class="w">                      </span><span class="c1"># 安装基础包与节点表（已公开发布）</span>
+eeglayoutlab<span class="w"> </span>data<span class="w"> </span>install<span class="w"> </span>--from<span class="w"> </span>/path/to/model-mirror<span class="w"> </span><span class="c1"># 同上，改从离线镜像安装</span>
+eeglayoutlab<span class="w"> </span>data<span class="w"> </span>remove<span class="w"> </span>head-ixi002<span class="w">           </span><span class="c1"># 从用户数据包目录移除可选头模包</span>
+</code></pre></div>
+<p>安装后的数据包留在用户数据仓库里，程序直接从那里读取，不复制或链接进 Conda 环境；源码安装请改用 <code>.venv/bin/eeglayoutlab</code>。</p>
+<h3 id="复现论文中的四个示例">复现论文中的四个示例<a class="headerlink" href="#复现论文中的四个示例" title="Permanent link">&para;</a></h3>
+<p>SoftwareX 稿件对应 EEGLayoutLab <code>0.3.0</code>。克隆仓库后执行 <code>git checkout --detach bdabbff9539c46e352b65ac1282cc6c8a0e502d4</code>，按<a href="../source-installation.zh-CN/">源码安装说明</a>配置环境，并准备约 15.1 GB 的模型镜像（含 <code>base</code>、<code>scalp-node-table</code>、<code>head-ernie_xh</code> 和 10 套 IXI 头模，清单与 <code>.tar</code> 放同一目录；IXI 头模尚未公开发布，镜像由维护者提供）。</p>
+<p>先在镜像目录核对校验文件：<code>shasum -a 256 -c SHA256SUMS.txt</code>（Linux 用 <code>sha256sum -c SHA256SUMS.txt</code>）。Linux 请先按<a href="../source-installation.zh-CN/#linux-x86_64">节点表安装步骤</a>装好节点表，再运行：</p>
+<div class="highlight"><pre><span></span><code>.venv/bin/eeglayoutlab<span class="w"> </span>data<span class="w"> </span>install<span class="w"> </span>--examples<span class="w"> </span>--from<span class="w"> </span>/path/to/model-mirror
+.venv/bin/eeglayoutlab<span class="w"> </span>data<span class="w"> </span>verify
+.venv/bin/eeglayoutlab<span class="w"> </span>examples<span class="w"> </span>run<span class="w"> </span>--out-dir<span class="w"> </span>examples/outputs
+</code></pre></div>
+<p>全部 4 个示例的数值应与 <code>examples/expected.json</code> 误差不超过 <code>1e-6</code>，且 <code>examples/outputs/03-cross-head/study.json</code> 中 11 套头模全部完成。若只验证 Mac 基础安装，跑示例 1、2、4 即可。</p>
+<h2 id="5-conda-安装版与源码开发版功能对照表">5. Conda 安装版与源码开发版功能对照表<a class="headerlink" href="#5-conda-安装版与源码开发版功能对照表" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>功能模块</th>
+<th>Conda 独立应用版（<code>osx-arm64</code> 与 <code>linux-64</code>）</th>
+<th>源码仓 + SimNIBS 版（<code>osx-arm64</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>区域半径搜索（<code>8, 12, 16, 24, 32, 48, 64</code> 导）、Pareto 排序与三维头模浏览</td>
+<td>支持（仅需 <code>base</code>）</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>浏览器端认知/fMRI 皮层先验映射（<code>eeg-data-prior/1</code>）、个体头型几何拟合与照片标定（<code>eeg-personalized-montage/1</code>）、穿戴 S/M/L 硬件公差 CAD（<code>eeg-hardware-sizing-reference/1</code>）</td>
+<td>支持（浏览器本地计算）</td>
+<td>支持（浏览器本地计算）</td>
+</tr>
+<tr>
+<td>外部坐标导入（10-05、BIDS、MNI、实测地标、<code>.elc</code>、<code>.sfp</code>）与投影评价</td>
+<td>支持（依赖 <code>scalp-node-table</code>）</td>
+<td>支持（节点表或直接 FEM）</td>
+</tr>
+<tr>
+<td>电极编辑器、电极脱落 / 接触阻抗不均 / 戴帽重放跨会次稳健性评估</td>
+<td>支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>颅骨电导率失配（<code>skull_x0.5</code> / <code>skull_x2</code>）与跨个体头模批量研究（<code>study</code>）</td>
+<td>安装对应数据包后支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>真实脑电协方差摘要（<code>eeg-summary</code>）、经验先验拟合（<code>prior</code>）与通道子集（<code>channels</code>）</td>
+<td>支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>一代多源区域信号仿真（<code>source-reception-v1/2</code>）及查看已有二代记录／交付包</td>
+<td>支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td><strong>新发起二代单偶极子皮层信号仿真（<code>source-reception-v2/2</code>）</strong></td>
+<td><strong>不支持</strong>（依赖 SimNIBS + MUMPS；已有记录可浏览）</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>无节点表直接求解新坐标 FEM，或用 <code>charm</code> 构建个人 MRI 头模（需 Rosetta 2 且 ≥ 48 GiB 可用内存）</td>
+<td><strong>不支持</strong></td>
+<td>仅 Apple Silicon macOS 支持（<a href="../source-installation.zh-CN/">源码安装说明</a>）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-三层存储结构版本升级与安全卸载">6. 三层存储结构、版本升级与安全卸载<a class="headerlink" href="#6-三层存储结构版本升级与安全卸载" title="Permanent link">&para;</a></h2>
+<p>个人项目、下载的数据包和计算环境分开放置在三个目录里：</p>
+<p><img alt="三层本地存储架构示意图：第 1 层个人工作区、第 2 层用户数据目录与第 3 层 Conda 环境" src="../images/storage-architecture.zh-CN.svg" /></p>
+<ol>
+<li><strong>第 1 层 — 个人工作区（默认 <code>~/eeglayoutlab-workspace</code>）</strong>：保存研究项目（<code>projects/</code>）、稳健性研究（<code>studies/</code>）、电极名称（<code>annotations/</code>）和任务历史（<code>.eeglayoutlab/</code>）。<strong>升级或删除 Conda 环境都不会影响这里。</strong> 请放在本机内置盘（<code>APFS</code>、<code>ext4</code>、<code>xfs</code>），不支持忽略 <code>chmod 0700</code> 的 <code>FAT</code> / <code>exFAT</code> / <code>NTFS</code> / <code>SMB</code> 挂载盘。</li>
+<li><strong>第 2 层 — 用户数据目录</strong>（macOS：<code>~/Library/Application Support/EEGLayoutLab</code>；Linux：<code>~/.local/share/eeglayoutlab</code>；可用 <code>EEGLAYOUTLAB_DATA_DIR</code> 覆盖）：存放已校验的只读模型数据（<code>packages/</code>）、计算记录（<code>results/</code>）和可随时删除的计算缓存（<code>cache/</code>）。<strong>重建 Conda 环境后自动复用</strong>，不必重新下载或重新计算。同样的代码、数据和运行环境在任何环境里得到同样的键，所以一条记录在哪里算出都能复用。</li>
+<li><strong>第 3 层 — Conda 环境（<code>$CONDA_PREFIX</code>）</strong>：<code>site-packages</code> 里是 <code>eeglayoutlab</code> 程序包及其资源文件（各项配置、Ernie 脑区图谱、坐标映射与头皮表面、数据包索引和示例输入），<code>share/eeglayoutlab/web</code> 是预构建网页，<code>share/eeglayoutlab/docs</code> 是文档站点。这里没有科学根目录，程序也不向这里写入任何内容。源码安装时，这几部分分别是源码仓的 <code>src/</code>、<code>webapp/dist/client/</code> 和 <code>site/</code>。0.3 及更早版本存放在源码仓 <code>results/v2/*_jobs</code> 下的记录，以及旧版安装留在 <code>$CONDA_PREFIX/share/eeglayoutlab/root/results/v2</code> 下的记录（该目录存在时才读取），会以“0.3 及更早版本的记录 · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。</li>
+</ol>
+<h2 id="7-常见安装与启动问题速查">7. 常见安装与启动问题速查<a class="headerlink" href="#7-常见安装与启动问题速查" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>现象或报错信息</th>
+<th>原因</th>
+<th>解决办法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>启动报 <code>eeglayoutlab: ... is not writable. The service keeps its data packages, records and caches in the data directory (...); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.</code>（退出码 <code>2</code>）</td>
+<td>数据目录（或 <code>$EEGLAYOUTLAB_DATA_DIR</code>）在只读磁盘上，或属于其他用户</td>
+<td>把 <code>EEGLAYOUTLAB_DATA_DIR</code> 设为你可写的目录，或修正该目录的所有者</td>
+</tr>
+<tr>
+<td>浏览器提示 <code>401</code> 或「请重新运行 <code>eeglayoutlab serve</code>」</td>
+<td>把 <code>127.0.0.1</code> 改成了 <code>localhost</code>、漏掉 <code>/open?token=...</code>，或复用了已停止服务的旧标签页</td>
+<td>重新运行 <code>eeglayoutlab quickstart</code> 或 <code>eeglayoutlab serve ~/eeglayoutlab-workspace</code> 打开新会话</td>
+</tr>
+<tr>
+<td>坐标导入页提示缺少 <code>scalp-node-table</code></td>
+<td>首次用了 <code>--base-only</code> 且本机无 SimNIBS</td>
+<td>运行 <code>eeglayoutlab data install scalp-node-table</code>，然后点<strong>重新检查数据</strong></td>
+</tr>
+<tr>
+<td>异常断电或强关后任务队列一直等待旧进程</td>
+<td>残留了旧运行锁</td>
+<td>确认后台无残留 Python 进程后，执行一次 <code>eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted</code></td>
+</tr>
+<tr>
+<td>工作区选在移动硬盘或网络盘被拒绝</td>
+<td>外置 <code>FAT</code> / <code>exFAT</code> / <code>NTFS</code> / <code>SMB</code> 盘不支持 <code>.eeglayoutlab/</code> 的 <code>0700</code> 权限</td>
+<td>把工作区改到本机磁盘路径（如 <code>~/eeglayoutlab-workspace</code>）</td>
+</tr>
+<tr>
+<td>下载节点表时因网络中断</td>
+<td>归档传输超时</td>
+<td>HTTPS 镜像支持 <code>Range</code> 时会自动续传；若进程已退出，重跑同一条命令即可，已完成的包会自动复用</td>
+</tr>
+</tbody>
+</table>
+<p>下一步：阅读<a href="../user-manual.zh-CN/">完整使用手册（图文版）</a>了解网页端和命令行操作。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="页脚" >
+        
+          
+          <a href=".." class="md-footer__link md-footer__link--prev" aria-label="上一页: 入门指南">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                上一页
+              </span>
+              <div class="md-ellipsis">
+                入门指南
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../source-installation.zh-CN/" class="md-footer__link md-footer__link--next" aria-label="下一页: 源码安装说明">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                下一页
+              </span>
+              <div class="md-ellipsis">
+                源码安装说明
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

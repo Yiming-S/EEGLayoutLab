@@ -1,0 +1,4836 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../CONTRIBUTING/">
+      
+      
+        <link rel="next" href="../scripts/">
+      
+      
+        
+          <link rel="alternate" href="../" hreflang="en">
+        
+          <link rel="alternate" href="../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Developer guide - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#eeglayoutlab-100-developer-handover-for-new-search-optimization-and-evaluation-methods" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Developer guide
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-module-structure-and-dependency-directions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Module structure and dependency directions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Module structure and dependency directions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Packages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-import-directions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Import directions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-workers-and-their-closures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Workers and their closures
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-search_layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. search_layout
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. search_layout">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-signature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 Signature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-parameters-and-the-canonical-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Parameters and the canonical request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-which-computation-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Which computation runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 Output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25-refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 Refusals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-evaluate_design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. evaluate_design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. evaluate_design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-signature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Signature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-steps-in-apievaluate_design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Steps in api.evaluate_design
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 Refusals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-multi-head-joint-search-and-per-head-re-evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Multi-head joint search and per-head re-evaluation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Multi-head joint search and per-head re-evaluation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-head-search-head_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Head search (head_id)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-joint-search-design_head_ids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 Joint search (design_head_ids)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-missing-head-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Missing head data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44-per-head-fixed-re-evaluation-and-held-out-heads-web-app-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 Per-head fixed re-evaluation and held-out heads (web app only)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-electrode-spacing-checks-and-the-mapped-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Electrode spacing checks and the mapped geometry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Electrode spacing checks and the mapped geometry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-where-spacing-is-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Where spacing is checked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-mapping-refusals-on-another-head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Mapping refusals on another head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-the-geometry-reported-when-mapping-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 The geometry reported when mapping fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-job-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Job queue
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Job queue">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-kinds-lanes-and-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Kinds, lanes and storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-submission" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Submission
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63-cancellation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 Cancellation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64-restart-and-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 Restart and recovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#65-reading-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.5 Reading results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-cache-identity-model-versions-and-historical-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Cache identity, model versions and historical results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. Cache identity, model versions and historical results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#71-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1 Key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#72-provenance-checks-on-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.2 Provenance checks on read
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#73-model-and-algorithm-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.3 Model and algorithm versions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#74-historical-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.4 Historical results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-boundaries-public-api-workflows-science" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Boundaries: public API, workflows, science
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-stable-10-surface-versus-internal-interfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Stable 1.0 surface versus internal interfaces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-where-new-methods-plug-in-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Where new methods plug in today
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-what-the-plugin-system-can-and-cannot-extend" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. What the plugin system can and cannot extend
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-adding-a-method-without-breaking-results-and-caches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. Adding a method without breaking results and caches
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="12. Adding a method without breaking results and caches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#121-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12.1 Rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#122-measuring-identity-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12.2 Measuring identity changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#13-tests-a-new-method-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        13. Tests a new method needs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#14-reading-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        14. Reading list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#15-known-stale-statements-in-docs-and-docstrings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        15. Known stale statements in docs and docstrings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-module-structure-and-dependency-directions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Module structure and dependency directions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Module structure and dependency directions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Packages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-import-directions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Import directions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-workers-and-their-closures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Workers and their closures
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-search_layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. search_layout
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. search_layout">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-signature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 Signature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-parameters-and-the-canonical-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Parameters and the canonical request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-which-computation-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Which computation runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 Output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25-refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 Refusals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-evaluate_design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. evaluate_design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. evaluate_design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-signature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Signature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-steps-in-apievaluate_design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Steps in api.evaluate_design
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 Refusals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-multi-head-joint-search-and-per-head-re-evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Multi-head joint search and per-head re-evaluation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Multi-head joint search and per-head re-evaluation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-head-search-head_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Head search (head_id)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-joint-search-design_head_ids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 Joint search (design_head_ids)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-missing-head-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Missing head data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44-per-head-fixed-re-evaluation-and-held-out-heads-web-app-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 Per-head fixed re-evaluation and held-out heads (web app only)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-electrode-spacing-checks-and-the-mapped-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Electrode spacing checks and the mapped geometry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Electrode spacing checks and the mapped geometry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-where-spacing-is-checked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Where spacing is checked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-mapping-refusals-on-another-head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Mapping refusals on another head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-the-geometry-reported-when-mapping-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 The geometry reported when mapping fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-job-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Job queue
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Job queue">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-kinds-lanes-and-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Kinds, lanes and storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-submission" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Submission
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63-cancellation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 Cancellation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64-restart-and-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 Restart and recovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#65-reading-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.5 Reading results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-cache-identity-model-versions-and-historical-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Cache identity, model versions and historical results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. Cache identity, model versions and historical results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#71-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1 Key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#72-provenance-checks-on-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.2 Provenance checks on read
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#73-model-and-algorithm-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.3 Model and algorithm versions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#74-historical-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.4 Historical results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-boundaries-public-api-workflows-science" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Boundaries: public API, workflows, science
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-stable-10-surface-versus-internal-interfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Stable 1.0 surface versus internal interfaces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-where-new-methods-plug-in-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Where new methods plug in today
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-what-the-plugin-system-can-and-cannot-extend" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. What the plugin system can and cannot extend
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-adding-a-method-without-breaking-results-and-caches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. Adding a method without breaking results and caches
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="12. Adding a method without breaking results and caches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#121-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12.1 Rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#122-measuring-identity-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12.2 Measuring identity changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#13-tests-a-new-method-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        13. Tests a new method needs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#14-reading-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        14. Reading list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#15-known-stale-statements-in-docs-and-docstrings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        15. Known stale statements in docs and docstrings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/developer-guide.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="eeglayoutlab-100-developer-handover-for-new-search-optimization-and-evaluation-methods">EEGLayoutLab 1.0.0: developer handover for new search, optimization and evaluation methods<a class="headerlink" href="#eeglayoutlab-100-developer-handover-for-new-search-optimization-and-evaluation-methods" title="Permanent link">&para;</a></h1>
+<p><strong>Scope.</strong> This guide describes EEGLayoutLab 1.0.0 with its review fixes, as committed together with this guide. It is for a developer who will add search algorithms, optimization algorithms or evaluation methods after 1.0. It covers the module layers, the two main entry points (<code>search_layout</code>, <code>evaluate_design</code>), multi-head search, spacing checks, the job queue, cache identity and history, the public/internal boundary, where new methods can be wired in today, and the tests and records such a change needs. It describes software interfaces and development rules only; it does not propose any algorithm. Paths are relative to the repository root, and each claim names a file and symbol so it can be checked. Where code and documentation disagree, the code wins; section 15 lists the disagreements still known.</p>
+<h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">&para;</a></h2>
+<ol>
+<li><a href="#1-module-structure-and-dependency-directions">Module structure and dependency directions</a></li>
+<li><a href="#2-search_layout"><code>search_layout</code></a></li>
+<li><a href="#3-evaluate_design"><code>evaluate_design</code></a></li>
+<li><a href="#4-multi-head-joint-search-and-per-head-re-evaluation">Multi-head joint search and per-head re-evaluation</a></li>
+<li><a href="#5-electrode-spacing-checks-and-the-mapped-geometry">Electrode spacing checks and the mapped geometry</a></li>
+<li><a href="#6-job-queue">Job queue</a></li>
+<li><a href="#7-cache-identity-model-versions-and-historical-results">Cache identity, model versions and historical results</a></li>
+<li><a href="#8-boundaries-public-api-workflows-science">Boundaries: public API, workflows, science</a></li>
+<li><a href="#9-stable-10-surface-versus-internal-interfaces">Stable 1.0 surface versus internal interfaces</a></li>
+<li><a href="#10-where-new-methods-plug-in-today">Where new methods plug in today</a></li>
+<li><a href="#11-what-the-plugin-system-can-and-cannot-extend">What the plugin system can and cannot extend</a></li>
+<li><a href="#12-adding-a-method-without-breaking-results-and-caches">Adding a method without breaking results and caches</a></li>
+<li><a href="#13-tests-a-new-method-needs">Tests a new method needs</a></li>
+<li><a href="#14-reading-list">Reading list</a></li>
+<li><a href="#15-known-stale-statements-in-docs-and-docstrings">Known stale statements in docs and docstrings</a></li>
+</ol>
+<hr />
+<h2 id="1-module-structure-and-dependency-directions">1. Module structure and dependency directions<a class="headerlink" href="#1-module-structure-and-dependency-directions" title="Permanent link">&para;</a></h2>
+<h3 id="11-packages">1.1 Packages<a class="headerlink" href="#11-packages" title="Permanent link">&para;</a></h3>
+<p>All Python code is one package, <code>src/eeglayoutlab/</code>. The web app is TypeScript under <code>webapp/</code>. The Node host was removed in phase 4; the git tag <code>node-host-freeze</code> keeps it.</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Role</th>
+<th>In a worker closure?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plugins/</code></td>
+<td>Public plugin interface (<code>NoiseModel</code>, <code>LayoutMetric</code>, <code>CoordinateFormat</code>, values, errors, <code>API_VERSION</code>) and the conformance kit <code>plugins/testing.py</code>. Standard library and numpy only.</td>
+<td>Yes: the <code>design_evaluation</code> and <code>coordinate_format</code> workers</td>
+</tr>
+<tr>
+<td><code>core/</code></td>
+<td>Numbers in, numbers out. Metrics (<code>core/metrics/</code>), geometry (<code>core/geometry/</code>), searches (<code>core/search/</code>), the LMMSE kernel (<code>core/evaluation/lmmse.py</code>), simulation (<code>core/simulation/</code>), models (<code>core/models/</code>), ranking (<code>core/decision/</code>, <code>core/pareto.py</code>), value types (<code>core/types.py</code>).</td>
+<td>Yes, except <code>core/decision/</code> and <code>core/pareto.py</code></td>
+</tr>
+<tr>
+<td><code>adapters/</code></td>
+<td>Files, formats, data packages (<code>adapters/data_files.py</code>), code identity (<code>adapters/code_identity.py</code>), runtime identity (<code>adapters/runtime_identity.py</code>), package resources (<code>adapters/resources.py</code>), plugin loading and plugin identity (<code>adapters/extensions/</code>).</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>forward/</code></td>
+<td>Forward fields: bank (<code>forward/bank.py</code>), layout fields (<code>forward/layout_fields.py</code>), head packages (<code>forward/head_package.py</code>), scalp-node tables, FEM.</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>workflows/</code></td>
+<td>Use cases: request rules plus orchestration of core and forward (<code>workflows/radius_search.py</code>, <code>workflows/design_evaluation.py</code>, <code>workflows/head_search.py</code>, <code>workflows/shared_radius_search.py</code>, ...).</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>workers/</code></td>
+<td>Thin process entry points, one module per worker, plus <code>workers/closures.json</code> and <code>workers/closure.py</code>.</td>
+<td>They are the workers</td>
+</tr>
+<tr>
+<td><code>resources/</code></td>
+<td>Package copies of <code>configs/</code>, <code>webapp/public/</code> files, <code>data/manifest.json</code>, <code>data/packages.json</code> and <code>examples/</code> (<code>adapters/resources.py</code>).</td>
+<td>Declared files enter keys (section 7)</td>
+</tr>
+<tr>
+<td><code>compat/</code></td>
+<td>JavaScript-compatible helpers (for example <code>compat/jssort.py</code>). Standard library only.</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>schemas/</code></td>
+<td>Request formats (pydantic), canonical JSON (<code>schemas/jsjson.py</code>), option lists (<code>schemas/options.py</code>), the request registry (<code>schemas/registry.py</code>).</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>jobs/</code></td>
+<td>Task system: identities and keys, records, queue, adapters per kind, library.</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>server/</code></td>
+<td>FastAPI service and routes (<code>server/routes/compute.py</code>, <code>server/routes/library.py</code>, <code>server/routes/community.py</code>, ...).</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>cli/</code></td>
+<td>Command line (<code>cli/run.py</code> for <code>evaluate</code>, <code>search</code>, <code>study</code>; <code>cli/examples.py</code>; <code>cli/plugins.py</code>).</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>data/</code></td>
+<td>Data-package store and the <code>eeglayoutlab data</code> commands (<code>data/store.py</code> resolves the data directory).</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>figures/</code></td>
+<td>Figure helpers of the service.</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>api.py</code>, <code>layout_files.py</code></td>
+<td>Public Python API and coordinate files. They sit above all layers, beside <code>cli/</code>.</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12-import-directions">1.2 Import directions<a class="headerlink" href="#12-import-directions" title="Permanent link">&para;</a></h3>
+<p><code>tests/cli/test_package_layers.py::test_the_direction_of_the_imports</code> enforces these directions. A package may import only the packages listed.</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>May import</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plugins</code></td>
+<td><code>plugins</code></td>
+</tr>
+<tr>
+<td><code>compat</code></td>
+<td><code>compat</code></td>
+</tr>
+<tr>
+<td><code>core</code></td>
+<td><code>core</code>, <code>compat</code>, <code>schemas</code>, <code>plugins</code></td>
+</tr>
+<tr>
+<td><code>adapters</code></td>
+<td><code>adapters</code>, <code>core</code>, <code>compat</code>, <code>schemas</code>, <code>plugins</code></td>
+</tr>
+<tr>
+<td><code>forward</code></td>
+<td><code>forward</code>, <code>adapters</code>, <code>core</code>, <code>compat</code>, <code>schemas</code>, <code>plugins</code></td>
+</tr>
+<tr>
+<td><code>workflows</code></td>
+<td><code>workflows</code>, <code>forward</code>, <code>adapters</code>, <code>core</code>, <code>compat</code>, <code>schemas</code>, <code>plugins</code></td>
+</tr>
+</tbody>
+</table>
+<p>Further rules:</p>
+<ul>
+<li>The one exception is <code>adapters/model_data.py</code>, which imports <code>jobs.nodepath</code> and <code>jobs.runtime</code>.</li>
+<li><code>plugins/testing.py</code> may import <code>plugins</code>, <code>adapters</code> and <code>layout_files</code>, inside functions only.</li>
+<li>The modules that came from the old <code>compact_eeg</code> package import only <code>eeglayoutlab.core.*</code>: <code>core/metrics</code>, <code>core/evaluation</code>, <code>core/search</code>, the geometry modules <code>surface</code>, <code>packing_pilot</code>, <code>fixed64_geometry</code>, <code>multiregion_geometry</code> and <code>radius_domain</code>, <code>core/simulation</code> and <code>core/models/data_prior.py</code> (<code>test_the_science_that_came_from_compact_eeg_imports_the_core_alone</code>).</li>
+<li>The layer table lets <code>core</code> import <code>schemas</code> and <code>compat</code> (for example <code>core/pareto.py</code> uses <code>schemas.jsjson</code>), but the closure rule is stricter: <strong>no module a worker runs may import the task system.</strong> <code>tests/test_worker_closure.py</code> defines <code>SERVICE = (jobs, server, cli, schemas, data, compat, figures)</code> and checks that no closure holds them; a closure may hold only <code>SCIENCE = (workers, core, forward, adapters, workflows, plugins)</code>.</li>
+<li>The task system never imports a worker-run module to compute. It starts a worker process (<code>jobs/launch.py</code>).</li>
+</ul>
+<h3 id="13-workers-and-their-closures">1.3 Workers and their closures<a class="headerlink" href="#13-workers-and-their-closures" title="Permanent link">&para;</a></h3>
+<p>A worker is a module <code>eeglayoutlab.workers.&lt;name&gt;</code>. <code>jobs/launch.py</code> starts it as <code>python -u -m eeglayoutlab.workers.&lt;name&gt;</code> with the code tree first on <code>PYTHONPATH</code>, and sets <code>PYTHONSAFEPATH=1</code> and <code>PYTHONDONTWRITEBYTECODE=1</code> (<code>MODULE_ENV</code>). In the installed form it starts through <code>LOADER</code> (<code>python -u -c LOADER eeglayoutlab.workers.&lt;name&gt;</code>) instead. The search and evaluation workers read one JSON request on stdin and write JSON lines (<code>progress</code>, <code>result</code>, <code>error</code>) on stdout. <code>run_local_radius_compute</code> also has a <code>--serve</code> mode that answers one request per stdin line and emits <code>ready</code> events (its module docstring).</p>
+<p><code>src/eeglayoutlab/workers/closures.json</code> (schema <code>eeglayoutlab-worker-closures/2</code>) records, for each of the 16 workers, every project module its entry reaches through any import statement, plus the resource files those modules declare in <code>RESOURCES</code>. The workers that matter for new methods:</p>
+<table>
+<thead>
+<tr>
+<th>Worker</th>
+<th>Entry calls</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run_local_radius_compute</code></td>
+<td><code>workflows.radius_search.LocalRadiusComputer</code></td>
+<td>Search on the Ernie template</td>
+</tr>
+<tr>
+<td><code>run_head_radius_compute</code></td>
+<td><code>workflows.head_search.HeadRadiusComputer</code></td>
+<td>Search scored on another head</td>
+</tr>
+<tr>
+<td><code>run_shared_radius_compute</code></td>
+<td><code>workflows.shared_radius_search.compute_shared_radius</code></td>
+<td>Joint search over several design heads</td>
+</tr>
+<tr>
+<td><code>design_evaluation</code></td>
+<td><code>workflows.design_evaluation.main</code></td>
+<td>Fixed-coordinate evaluation, plugins included</td>
+</tr>
+<tr>
+<td><code>electrode_editor</code>, <code>personal_head_evaluation</code></td>
+<td><code>workflows.electrode_editor</code>, <code>workflows.personal_head</code></td>
+<td>Editing and personal heads</td>
+</tr>
+<tr>
+<td><code>run_source_reception</code>, <code>run_source_reception_v2</code></td>
+<td><code>workflows.source_reception</code>, <code>workflows.source_reception_v2</code></td>
+<td>Signal simulation</td>
+</tr>
+</tbody>
+</table>
+<p>Closure facts a method author needs:</p>
+<ul>
+<li><code>core.search.local_radius</code>, <code>core.search.multiregion_search</code>, <code>core.search.area_budget_study</code>, <code>core.geometry.radius_domain</code> and <code>core.metrics.scoring</code> are in exactly the three radius closures.</li>
+<li><code>core.metrics.layout_search_metrics</code> (the scoring engine) is in six closures: the three radius workers plus <code>design_evaluation</code>, <code>electrode_editor</code> and <code>personal_head_evaluation</code>. Editing it moves design, editor and personal-head keys as well as radius keys.</li>
+<li><code>core.decision</code> and <code>core.pareto</code> are in no closure.</li>
+</ul>
+<p>Regenerate the manifest with <code>PYTHONPATH=src python -m eeglayoutlab.workers.closure --write</code>; <code>--check</code> only compares. The reader refuses star imports of project modules, and imports by a computed or relative name it cannot resolve.</p>
+<hr />
+<h2 id="2-search_layout">2. <code>search_layout</code><a class="headerlink" href="#2-search_layout" title="Permanent link">&para;</a></h2>
+<p>Defined in <code>src/eeglayoutlab/api.py</code> (<code>search_layout</code>). Documented in <code>docs/python-api.md</code>.</p>
+<h3 id="21-signature">2.1 Signature<a class="headerlink" href="#21-signature" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">search_layout</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">region_count</span><span class="p">,</span> <span class="n">radius_mm</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="n">mask_codes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">electrode_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+              <span class="n">allocation_mode</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">objective_mode</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">noise_model</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">data_prior</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+              <span class="n">min_spacing_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">seed_index</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">head_id</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">design_head_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+              <span class="n">time_limit_seconds</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">root</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span>
+</code></pre></div>
+<h3 id="22-parameters-and-the-canonical-request">2.2 Parameters and the canonical request<a class="headerlink" href="#22-parameters-and-the-canonical-request" title="Permanent link">&para;</a></h3>
+<p>The request rules live in two places that must agree: <code>workflows/local_radius_compute.py::validate_request</code> (what the worker accepts) and <code>schemas/radius_search.py::normalize_request</code> / <code>submitted_request</code> (what the service keys). <code>api._search_request</code> builds the request: it omits defaults, sorts <code>mask_codes</code> into catalog order and sorts <code>design_head_ids</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Values</th>
+<th>Default (omitted from the request)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>region_count</code></td>
+<td>1, 2, 3, 4, 6 (<code>REGION_COUNTS</code>)</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>radius_mm</code></td>
+<td>15 to 80, step 5 (<code>RADII_MM</code>)</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>whole_surface</code>, <code>low_hair</code>, <code>preset</code> (<code>MODES</code>)</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>mask_codes</code></td>
+<td>preset only: exactly <code>region_count</code> codes from <code>PL PR AL AR FL FM FR OL OR</code> (<code>MASK_CODES</code>), repeats allowed, sorted into this order by <code>submitted_request</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>noise_model</code></td>
+<td>a spatial preset <code>{kind: 'spatial', rho: 0.5, length_mm: 10, 20 or 40}</code>; the API also takes the names <code>spatial_10</code>, <code>spatial_20</code>, <code>spatial_40</code> (<code>api._NOISE_PRESETS</code>). <code>brain_background</code> and plugin noise are refused for search.</td>
+<td><code>iid</code></td>
+</tr>
+<tr>
+<td><code>data_prior</code></td>
+<td>an <code>eeg-data-prior/1</code> prior in canonical form; Ernie only; not with <code>noise_model</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>allocation_mode</code></td>
+<td><code>adaptive</code> (needs at least 2 regions)</td>
+<td>balanced</td>
+</tr>
+<tr>
+<td><code>objective_mode</code></td>
+<td><code>composite</code>, <code>field</code> (<code>SearchObjective</code> in <code>schemas/radius_search.py</code>)</td>
+<td><code>min</code></td>
+</tr>
+<tr>
+<td><code>electrode_count</code></td>
+<td>8, 12, 16, 24, 32, 48</td>
+<td>64</td>
+</tr>
+<tr>
+<td><code>min_spacing_mm</code></td>
+<td>0.01 to 12 mm, at most two decimals (<code>schemas/options.py</code>: <code>MIN_SPACING_MM</code>, <code>MAX_SPACING_MM</code>, <code>SPACING_VALUE</code>)</td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>seed_index</code></td>
+<td>1 to 9</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>head_id</code></td>
+<td>a head id (<code>HEAD_ID_PATTERN</code>, at most 40 characters)</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>design_head_ids</code></td>
+<td>at least two distinct heads; sorted; stored after all other members</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>Rules worth knowing:</p>
+<ul>
+<li><code>electrode_count</code> must be at least 4 per region with <code>adaptive</code> (<code>MIN_ADAPTIVE_REGION_ELECTRODES</code>) and 2 per region otherwise.</li>
+<li><code>time_limit_seconds</code> (30 to 900 whole seconds, default 135; <code>TIME_LIMIT_RANGE_SECONDS</code>) is a <strong>run option</strong>, not a request member. It never enters the request, the key or the identity. <code>schemas/radius_search.py::split_submission</code> (service) and <code>workflows/local_radius_compute.py::split_time_limit</code> (worker) take it off.</li>
+<li>The search seed is <code>search_seed</code> in <code>workflows/local_radius_compute.py</code>. It hashes <code>SEED_NAMESPACE = "strict-radius-local/3-external-exposure"</code> with the canonical request minus <code>noise_model</code>, <code>data_prior</code>, <code>allocation_mode</code>, <code>objective_mode</code>, <code>electrode_count</code> and <code>min_spacing_mm</code>. These options therefore do not change the seed; <code>seed_index</code> does.</li>
+</ul>
+<h3 id="23-which-computation-runs">2.3 Which computation runs<a class="headerlink" href="#23-which-computation-runs" title="Permanent link">&para;</a></h3>
+<p><code>api.search_layout</code> runs the worker's code in-process: no subprocess, no key, no record. In order it builds the request, checks head ids, checks the time limit, runs the worker's own validation (<code>split_request</code> and/or <code>validate_request</code>), applies the capacity check (<code>jobs/radius_capacity.check</code>, section 5), then <code>_data_files(root)</code> and <code>_refuse_missing_base</code>, then refuses a missing head package, then computes:</p>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Code</th>
+<th>Call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>design_head_ids</code> given</td>
+<td><code>workflows/shared_radius_search.py</code></td>
+<td><code>compute_shared_radius(files, request, {}, stages, time_limit_seconds=)</code></td>
+</tr>
+<tr>
+<td><code>head_id</code> given</td>
+<td><code>workflows/head_search.py</code></td>
+<td><code>HeadRadiusComputer(files, head_id, spacing, None, stages)</code>, then <code>.refusal(validated)</code>, then <code>.compute(request, stages, time_limit_seconds=)</code></td>
+</tr>
+<tr>
+<td>neither</td>
+<td><code>workflows/radius_search.py</code></td>
+<td><code>LocalRadiusComputer(files, stages).compute(validated, stages, time_limit_seconds=)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The API reads heads only from the root's installed <code>head-&lt;id&gt;</code> packages (<code>head_roots={}</code> for the joint search, <code>head_root=None</code> for the head search). <code>api._prepare(worker, threads)</code> first imports the worker's closure from <code>closures.json</code> and limits threads with <code>threadpoolctl</code> (<code>_THREADS['search'] = 2</code>). Calls are serialized by the module lock <code>_LOCK</code> (an <code>RLock</code>).</p>
+<p>Inside <code>LocalRadiusComputer.compute</code>:</p>
+<ol>
+<li><code>check_time_limit</code> and <code>validate_request</code>.</li>
+<li>Build a <code>core.geometry.radius_domain.RadiusDomain</code> for the regions.</li>
+<li><code>core.search.local_radius.select_radius_center_combinations(...)</code>.</li>
+<li><code>core.search.local_radius.bounded_radius_search(domain, engine, combinations, seed, progress, *, deadline_monotonic, work_budget, adaptive_allocation, objective_mode, total_electrodes, enable_localization_proxy, spacing_m, center_tuples_exhaustive)</code>. It returns a <code>core.types.SearchOutcome</code>.</li>
+<li><code>domain.validate(snapshot, spacing_m=, adaptive_allocation=, total_electrodes=)</code>, the final geometry check.</li>
+<li>Score the winner, localize against the standard64 reference, and build the result.</li>
+</ol>
+<p>The scoring engine is <code>core.metrics.layout_search_metrics.LayoutSearchMetrics</code>, built by <code>LocalRadiusComputer.engine_for(model, prior)</code>. <code>bounded_radius_search</code> calls <code>core.metrics.scoring.require_scoring</code> before it searches.</p>
+<h3 id="24-output">2.4 Output<a class="headerlink" href="#24-output" title="Permanent link">&para;</a></h3>
+<p>A dict: the worker's result plus <code>total_elapsed_seconds</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>status</code></td>
+<td><code>completed</code> or <code>no_layout</code></td>
+</tr>
+<tr>
+<td><code>request</code></td>
+<td>the canonical request computed</td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td><code>id</code>, <code>xyzMm</code>, <code>regionIndices</code>, <code>referenceXyzMm</code>, <code>regionPatchVertexIndices</code>, <code>regionAreasCm2</code>, <code>candidateBankIndices</code>, <code>electrodeVertexIndices</code>, <code>centerVertexIndices</code>, <code>centerXyzMm</code>; <code>None</code> for <code>no_layout</code></td>
+</tr>
+<tr>
+<td><code>metrics</code></td>
+<td><code>field_relative</code>, <code>field_absolute</code>, <code>reference_field_absolute</code>, <code>sensitivity_tail</code>, <code>localization_relative</code>, <code>conditional_global</code>, <code>median_mm</code>, <code>p90_mm</code>, <code>p95_mm</code>, reference values, <code>localization_utility</code>, <code>reference_localization_utility</code>, <code>effective_rank</code></td>
+</tr>
+<tr>
+<td><code>geometry</code></td>
+<td>from <code>RadiusDomain.validate</code>: <code>actual_region_counts</code>, <code>requested_radius_mm</code>, <code>common_graph_radius_mm</code>, <code>maximum_electrode_graph_distances_mm</code>, <code>union_area_cm2</code>, <code>region_areas_cm2</code>, <code>minimum_chord_distance_mm</code>, ...</td>
+</tr>
+<tr>
+<td><code>provenance</code></td>
+<td><code>algorithm_version</code> (<code>ALGORITHM_VERSION = "strict-radius-local/12-shared-spacing"</code>), <code>code_sha256</code> (<code>{module: sha256}</code>), <code>search_budget</code>, <code>physical_electrode_count</code>, <code>minimum_chord_spacing_mm</code>, data digests, limitations; plus <code>head_model</code> and <code>head_search</code> or <code>shared_search</code> in those modes</td>
+</tr>
+<tr>
+<td><code>diagnostics</code></td>
+<td>search trace; <code>search_stop</code> = <code>{work_units, work_budget_units, budget_reached, deadline_reached}</code> plus <code>time_limit_seconds</code> when a limit was given (<code>SearchStop.json</code>)</td>
+</tr>
+<tr>
+<td><code>elapsed_seconds</code></td>
+<td>the worker's own timing</td>
+</tr>
+<tr>
+<td><code>message</code></td>
+<td>for <code>no_layout</code></td>
+</tr>
+</tbody>
+</table>
+<p>The work budget is fixed: <code>SEARCH_BUDGET["work_budget_units"] = 12_000_000</code> in <code>core/search/local_radius.py</code>. The members of public results are held by <code>tests/test_public_results.py</code>.</p>
+<h3 id="25-refusals">2.5 Refusals<a class="headerlink" href="#25-refusals" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Raised</th>
+<th>When</th>
+<th>Defined in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValueError</code></td>
+<td>invalid request (validation message), a root that holds another copy of the code, a bad head id</td>
+<td><code>workflows/local_radius_compute.py</code>, <code>workflows/head_search.py</code>, <code>workflows/shared_radius_search.py</code>, <code>api._root</code>, <code>api._check_head_id</code></td>
+</tr>
+<tr>
+<td><code>api.CapacityRefusal</code> (<code>reason</code>: <code>region_capacity</code>, <code>each_region_capacity</code>, <code>total_capacity</code>)</td>
+<td>the capacity table proves the request impossible (section 5.1)</td>
+<td><code>jobs/radius_capacity.py</code></td>
+</tr>
+<tr>
+<td><code>api.MissingDataPackage</code> (<code>package</code>)</td>
+<td>no <code>base</code> package, or a head's package or scalp-node table missing</td>
+<td><code>api.py</code></td>
+</tr>
+<tr>
+<td><code>api.HeadSearchRefusal</code> (<code>event</code> with <code>code</code>)</td>
+<td><code>head_region_capacity</code> or <code>head_region_share</code> from <code>HeadRadiusComputer.refusal</code>; <code>head_reference_screen</code> when the mapped standard64 reference fails, raised while the head's candidates are mapped (<code>head_search.map_candidate_bank</code>, also in the joint search)</td>
+<td><code>workflows/head_search.py</code></td>
+</tr>
+</tbody>
+</table>
+<p>A search that runs but finds nothing returns <code>status: "no_layout"</code>; it does not raise. <code>diagnostics.infeasibility_certified</code> is <code>true</code> only when the exact-construction fallback proved every admissible centre tuple empty: no start found a layout, the centre tuples were exhaustive, the orderings were covered and no node, work or time limit stopped it (<code>core/search/local_radius.py</code>, around line 833).</p>
+<hr />
+<h2 id="3-evaluate_design">3. <code>evaluate_design</code><a class="headerlink" href="#3-evaluate_design" title="Permanent link">&para;</a></h2>
+<p>Defined in <code>src/eeglayoutlab/api.py</code> (line 715). The use case is <code>workflows/design_evaluation.py</code>.</p>
+<h3 id="31-signature">3.1 Signature<a class="headerlink" href="#31-signature" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="n">evaluate_design</span><span class="p">(</span><span class="n">design</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">xyz_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">region_indices</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s1">'evaluate'</span><span class="p">,</span>
+                <span class="n">radius_mm</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span> <span class="n">noise_model</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">data_prior</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">conductivity_scenario</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                <span class="n">head_id</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">robustness</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">min_spacing_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">extension_metrics</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                <span class="n">root</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span>
+</code></pre></div>
+<h3 id="32-request">3.2 Request<a class="headerlink" href="#32-request" title="Permanent link">&para;</a></h3>
+<p><code>workflows/design_evaluation.py</code> defines <code>REQUIRED_FIELDS = {action, design, radius_mm, seed}</code> and <code>OPTIONAL_FIELDS = {noise_model, conductivity_scenario, head_id, robustness, data_prior, min_spacing_mm, extension_metrics}</code>. <code>validate_request</code> checks, among others:</p>
+<ul>
+<li>8 to 64 distinct finite points (<code>MINIMUM_ELECTRODES = 8</code>). 64 points use the 64-point rules; fewer use <code>_check_subset_design</code>, with at least 2 electrodes per region (<code>MINIMUM_REGION_ELECTRODES</code>).</li>
+<li>Every coordinate component is at most 500 mm in absolute value (<code>np.max(np.abs(xyz)) &gt; 500</code> is refused).</li>
+<li><code>action</code> is <code>evaluate</code> or <code>perturb</code>; <code>radius_mm</code> is 3, 6 or 10; <code>seed</code> is 0 to 9999.</li>
+<li>The design's minimum pairwise distance is at least the request's spacing minus 1e-7 mm.</li>
+<li><code>conductivity_scenario</code> and <code>head_id</code> each apply to <code>action='evaluate'</code> only and cannot be combined. <code>data_prior</code> must be canonical and is not combined with <code>noise_model</code> or <code>head_id</code>.</li>
+</ul>
+<h3 id="33-steps-in-apievaluate_design">3.3 Steps in <code>api.evaluate_design</code><a class="headerlink" href="#33-steps-in-apievaluate_design" title="Permanent link">&para;</a></h3>
+<ol>
+<li><code>_root</code>, <code>_prepare</code>, then <code>_design_request</code> builds the request.</li>
+<li>If plugins are selected: <code>_plugin_options_aside</code>, <code>_refuse_outside_plugin_bounds</code>, <code>validate_request</code> on the shaped request, then <code>_plugin_selection</code>.</li>
+<li><code>_check_head_id</code>, then <code>design_evaluation.validate_request</code>.</li>
+<li><code>_data_files(root)</code>, then <code>_refuse_missing_base</code>.</li>
+<li>Inside <code>computing()</code>: <code>_refuse_missing_fields</code>, then <code>design_evaluation.evaluate(request, files, progress=, worker=design_evaluation.WORKER, plugins=)</code>.</li>
+</ol>
+<p><code>_refuse_missing_fields</code> decides as <code>evaluate</code> will:</p>
+<ul>
+<li>A scenario needs <code>scalp-node-table-&lt;scenario&gt;</code> and <code>scalp-node-table</code>.</li>
+<li>A head needs <code>head-&lt;id&gt;</code> and its scalp-node table.</li>
+<li>For <code>action='evaluate'</code> only: bank candidates and the exact standard64 need no new field; other coordinates need <code>scalp-node-table</code>, without which the call raises <code>NeedsFEM</code> (the CLI <code>eeglayoutlab evaluate</code> can solve FEM instead).</li>
+</ul>
+<h3 id="34-output">3.4 Output<a class="headerlink" href="#34-output" title="Permanent link">&para;</a></h3>
+<p><code>schema</code> is <code>design-evaluation/2</code>, or <code>design-evaluation/3</code> when a plugin is selected (<code>PLUGIN_SCHEMA</code>). Members:</p>
+<ul>
+<li><code>status</code>, <code>request</code>.</li>
+<li><code>forward_mode</code>: <code>cached_fem</code>, <code>scalp_node_table</code>, <code>direct_fem</code> or <code>head_scalp_node_table</code>.</li>
+<li><code>nominal</code>: <code>field_relative</code>, <code>field_absolute</code>, <code>reference_field_absolute</code>, <code>sensitivity_tail</code>, <code>localization_relative</code>, <code>median_mm</code>, <code>p90_mm</code>, <code>reference_median_mm</code>, <code>reference_p90_mm</code>.</li>
+<li><code>projection_max_mm</code> and <code>evaluated_xyz_mm</code>.</li>
+<li><code>trials</code>: 4 entries for <code>perturb</code>, else <code>[]</code>.</li>
+<li><code>provenance</code>: its <code>code_sha256</code> is <code>code_identity.digest(data_files.plain(root), worker)</code>; the worker is <code>design_evaluation</code>, or <code>personal_head_evaluation</code> for a personal head in the service.</li>
+<li><code>robustness</code>, when requested.</li>
+<li><code>extension_metrics</code>, when metric plugins are selected.</li>
+<li><code>native_qa</code>: with <code>head_id</code>, <code>native_qa.head</code> holds <code>minimum_spacing_mm</code>, <code>head_xyz_mm</code> and the head package's provenance.</li>
+<li><code>elapsed_seconds</code>.</li>
+</ul>
+<p>The service re-checks every stored result with <code>jobs/design_result.py::validate_design_result</code>: among other checks, projection at most 2 mm, evaluated points at least the request's spacing apart (<code>实际评价坐标点距不足</code>), consistent relative and absolute scores, and the right schema for plugin use.</p>
+<h3 id="35-refusals">3.5 Refusals<a class="headerlink" href="#35-refusals" title="Permanent link">&para;</a></h3>
+<p><code>ValueError</code> (validation), <code>MissingDataPackage</code>, <code>NeedsFEM</code>, <code>MappedLayoutRefusal</code> (section 5), <code>PluginSelectionError</code> and <code>PluginRunError</code> (with <code>reason</code>). Reason codes are listed in <code>contracts/public-surface.json</code> under <code>reasons</code>.</p>
+<hr />
+<h2 id="4-multi-head-joint-search-and-per-head-re-evaluation">4. Multi-head joint search and per-head re-evaluation<a class="headerlink" href="#4-multi-head-joint-search-and-per-head-re-evaluation" title="Permanent link">&para;</a></h2>
+<p>Three head-related operations exist, in different places:</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Where</th>
+<th>Python API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Search scored on one other head</td>
+<td><code>workflows/head_search.py</code> (<code>HeadRadiusComputer</code>)</td>
+<td><code>search_layout(head_id=...)</code></td>
+</tr>
+<tr>
+<td>Joint search over design heads</td>
+<td><code>workflows/shared_radius_search.py</code> (<code>compute_shared_radius</code>)</td>
+<td><code>search_layout(design_head_ids=[...])</code></td>
+</tr>
+<tr>
+<td>Fixed re-evaluation per head and on held-out heads</td>
+<td><code>webapp/client/layout-recommendation.ts</code> (<code>runLayoutRecommendation</code>)</td>
+<td><strong>No Python orchestration.</strong> Call <code>evaluate_design(head_id=...)</code> per head yourself.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="41-head-search-head_id">4.1 Head search (<code>head_id</code>)<a class="headerlink" href="#41-head-search-head_id" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>split_request</code> takes <code>head_id</code> out before <code>validate_request</code>, so the seed and localization stream are those of the same request on Ernie. A <code>data_prior</code> is refused (<code>HEAD_DATA_PRIOR</code>).</li>
+<li>Candidates are the Ernie bank candidates mapped to the head with <code>head_package.map_points</code>. A candidate is kept when it is admissible on Ernie, lies within <code>LAYOUT_PROJECTION_LIMIT_MM</code> (10 mm) of the head's scalp, passes the head's exposure screen, and its supporting vertices are rows of the head's scalp-node table.</li>
+<li><code>spacing_cover</code> then drops candidates, by a greedy vertex cover (most conflicts first), so that no two candidates at least <code>s</code> apart on Ernie come closer than <code>LAYOUT_SPACING_FRACTION × s</code> (0.75 × s) on the head. The cover is greedy, not guaranteed minimal.</li>
+<li><code>HeadRadiusComputer.refusal</code> refuses before searching when a site keeps fewer candidates than its electrodes (<code>head_region_capacity</code>) or less than <code>SHARE_FLOOR = 0.80</code> of its Ernie candidates (<code>head_region_share</code>). A mapped reference that fails the screen raises <code>head_reference_screen</code> earlier, while the computer is built.</li>
+<li>The result is in Ernie coordinates, with the head's scores, <code>provenance.head_model</code> and <code>provenance.head_search</code>.</li>
+</ul>
+<h3 id="42-joint-search-design_head_ids">4.2 Joint search (<code>design_head_ids</code>)<a class="headerlink" href="#42-joint-search-design_head_ids" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>workflows/shared_radius_search.py::split_request</code> requires at least two distinct heads and refuses <code>head_id</code>, <code>data_prior</code> and <code>objective_mode='composite'</code>, with English <code>ValueError</code> messages. The service's Chinese messages (<code>DESIGN_HEAD_IDS_VALUE</code>, <code>DESIGN_HEAD_IDS_CONFLICT</code>, <code>DESIGN_HEAD_IDS_OBJECTIVE</code>) belong to <code>schemas/radius_search.py::normalize_request</code>. The IDs are sorted. The search always uses the field objective, whether or not the request names it.</li>
+<li><strong>Which heads.</strong> The caller chooses them; there is no automatic choice. <code>api.search_layout</code> passes <code>head_roots={}</code>, so each head is read from the root's installed <code>head-&lt;id&gt;</code> package. The service also accepts personal heads of the workspace: <code>jobs/radius.py::RadiusJobs._head_arguments</code> passes <code>--head-root &lt;id&gt;=&lt;folder&gt;</code> for each personal design head, <code>workers/run_shared_radius_compute.parse_head_roots</code> builds <code>head_roots</code>, and <code>compute_shared_radius</code> reads <code>head_roots.get(head_id, template.root)</code>.</li>
+<li><strong>Minimum number of design heads: 2.</strong> The web app checks this again (<code>RECOMMENDATION_HEADS_INVALID</code>), together with distinct, valid held-out heads disjoint from the design heads.</li>
+<li><strong>Candidates.</strong> A candidate must be admissible on Ernie and kept (near, screened, in the table) on every design head.</li>
+<li><strong>Spacing.</strong> <code>core.geometry.radius_domain.JointSpacing</code> enforces the full spacing <code>s</code> on Ernie and on every design head at once.</li>
+<li><strong>Scoring.</strong> <code>MaximinFieldEngine</code> scores the worst head's field retention only. It declares <code>scoring_capabilities = ScoringCapabilities(objectives=("field",), incremental=True, pruned_objectives=(), nonlocal_margin=False)</code>. The objective is recorded as <code>"maximum_worst_head_field_relative"</code>.</li>
+<li><strong>Infeasibility.</strong> With fewer joint candidates than electrodes, no search runs: the result is <code>no_layout</code> with <code>diagnostics.infeasibility_certified: true</code>.</li>
+<li><strong>Final check.</strong> <code>DesignHead.report</code> runs <code>head_package.layout_screen</code> on each head at the full spacing. A failure raises <code>RuntimeError("shared layout failed the final spacing or scalp screen: &lt;head&gt;")</code>.</li>
+<li><strong>Result.</strong> <code>provenance.shared_search</code> holds <code>{schema: "shared-radius-search/1", design_head_ids, spacing_mm, joint_candidate_count, joint_candidate_sha256, objective, template_minimum_spacing_mm, heads}</code>; after a search it gains per-head measurements in <code>heads</code>, <code>worst_field_head_id</code>, <code>median_field_relative</code> and <code>worst_field_relative</code>. Top-level <code>metrics</code> aggregate across heads: the worst head's field, the minimum of the other scores and the maximum of the millimetre errors.</li>
+</ul>
+<h3 id="43-missing-head-data">4.3 Missing head data<a class="headerlink" href="#43-missing-head-data" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>head-&lt;id&gt;</code> package or its scalp-node table not installed</td>
+<td><code>api.search_layout</code> and <code>api.evaluate_design</code> raise <code>MissingDataPackage(package='head-&lt;id&gt;')</code> before computing; for a joint search its <code>packages</code> names every head package missing, <code>package</code> first, and the message gives each install command (<code>--from</code> for a head with no download URL) and, when fewer than two heads are installed, how many are (<code>jobs/missing_data.py::head_shortfall</code>). The service refuses a packaged head with <code>NOT_PRECOMPUTED = '该头模或其头皮节点表尚未预计算'</code> (<code>jobs/head_search.py</code>), from <code>jobs/identity.py::head_rows</code> (evaluations and searches) and from the head-search identity's package digests; for a joint search, <code>server/routes/compute.py::missing_data</code> replaces that refusal, and <code>共用布局至少需要两个不同的设计头模</code> when fewer than two heads are installed, with <code>jobs/missing_data.py::shared_refusal</code>'s message, which names the packages and commands (the command line's <code>search</code> does the same). A personal head that is missing or unfinished gets <code>NOT_READY</code> (<code>jobs/personal_heads.py</code>). These are <code>IdentityError</code>s, a <code>ValueError</code>, so the route answers 400. The messages recorded from the Node host are unchanged on every other path.</td>
+</tr>
+<tr>
+<td>Table missing inside the worker</td>
+<td><code>design_evaluation.head_space</code> raises <code>ValueError('头模 … 的头皮节点表尚未预计算。')</code></td>
+</tr>
+<tr>
+<td>Head mapping built from another Ernie surface</td>
+<td><code>design_evaluation.head_space</code> raises <code>ValueError('头模 … 的映射基于另一版本的Ernie表面。')</code></td>
+</tr>
+<tr>
+<td>Head scalp-node table identity mismatch</td>
+<td>service message <code>TABLE_MISMATCH</code> (<code>jobs/head_search.py</code>)</td>
+</tr>
+<tr>
+<td><code>base</code> not installed</td>
+<td>the identity of every kind reads the bank first; the service answers a submission or lookup that fails then with 400 <code>BASE_MISSING</code> (<code>jobs/missing_data.py</code>), a library read keeps Node's 500 <code>计算记录无法读取</code> (logged once while <code>base</code> is missing, <code>server/routes/library.py::LibraryRoutes.answer</code>; the record pages show the data notice), in the command line a request of <code>evaluate</code> or <code>search</code> that passes its own checks fails with that message (exit 1, <code>cli/run.py::_missing_base</code>) and <code>study</code> refuses before it prepares a case (exit 2), <code>api</code> raises <code>MissingDataPackage('base')</code></td>
+</tr>
+<tr>
+<td>Head data changes after a key was formed</td>
+<td>the key's <code>data</code> member changes, so the stored result is not reused (section 7)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="44-per-head-fixed-re-evaluation-and-held-out-heads-web-app-only">4.4 Per-head fixed re-evaluation and held-out heads (web app only)<a class="headerlink" href="#44-per-head-fixed-re-evaluation-and-held-out-heads-web-app-only" title="Permanent link">&para;</a></h3>
+<p><code>runLayoutRecommendation</code> in <code>webapp/client/layout-recommendation.ts</code>:</p>
+<ol>
+<li><strong>Search.</strong> It submits <code>local-compute</code> jobs, with <code>design_head_ids</code> in shared mode (a data prior is refused there), and collects unique layouts.</li>
+<li><strong>Fixed re-evaluation.</strong> It evaluates each layout on each design head through <code>design-evaluation</code> jobs. <code>fixedRequest</code> sets <code>action: 'evaluate'</code>, <code>radius_mm: NEAREST_RADIUS_MM</code> (6), <code>seed: NEAREST_SEED</code> (42), <code>head_id</code>, the request's <code>data_prior</code> or <code>noise_model</code>, and the candidate's spacing.</li>
+<li><strong>Classification.</strong> <code>fixedEvaluation</code> sorts each answer into three outcomes:<ul>
+<li><code>geometry_refused</code>: a failed job whose message starts with <code>布局映射到头模 &lt;id&gt; 后</code> and ends with <code>该布局在此头模上不评价。</code> (the projection, exposure and spacing refusals of <code>head_space</code>); or a completed job whose <code>native_qa.head.minimum_spacing_mm</code> is below the full required spacing minus 1e-7 mm. The evaluation itself admits 0.75 × s; the recommendation requires 1.0 × s.</li>
+<li><code>unavailable</code>: any other failure (including a failed reference screen, non-finite head fields or a head that cannot load), or missing metrics.</li>
+<li><code>evaluated</code>: otherwise.</li>
+</ul>
+</li>
+<li><strong>Ranking.</strong> <code>recommendMultiHead</code> (<code>webapp/lib/layout-recommendation.ts</code>, policy <code>joint</code>) ranks on design heads only. The winner and minimum are fixed before any held-out evaluation is requested.</li>
+<li><strong>Held-out heads.</strong> Only when every search completed, and only the recommended winner and minimum are evaluated on them.</li>
+</ol>
+<p>A Python user who wants the same protocol must write it: one <code>search_layout(design_head_ids=...)</code> call, then <code>evaluate_design(xyz_mm=..., region_indices=..., head_id=h, min_spacing_mm=s)</code> for each head, reading <code>result['native_qa']['head']['minimum_spacing_mm']</code> to apply the full-spacing check.</p>
+<hr />
+<h2 id="5-electrode-spacing-checks-and-the-mapped-geometry">5. Electrode spacing checks and the mapped geometry<a class="headerlink" href="#5-electrode-spacing-checks-and-the-mapped-geometry" title="Permanent link">&para;</a></h2>
+<h3 id="51-where-spacing-is-checked">5.1 Where spacing is checked<a class="headerlink" href="#51-where-spacing-is-checked" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Check</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request</td>
+<td><code>min_spacing_mm</code> 0.01 to 12 mm, at most two decimals; 4 is the default and is dropped</td>
+<td><code>schemas/options.py</code> (<code>MIN_SPACING_MM</code>, <code>SPACING_VALUE</code>), <code>workflows/local_radius_compute.py::validate_request</code></td>
+</tr>
+<tr>
+<td>Before a search (service, CLI and API)</td>
+<td>the capacity table <code>configs/radius_capacity.json</code> (<code>eeglayoutlab-radius-capacity/1</code>) proves a site cannot hold its share → <code>CapacityRefusal</code>. It covers only 6, 8, 10 and 12 mm and is used only while it names the root's bank and admission pointer digests; otherwise nothing is judged. Never applied at 4 mm, never on a lookup, not a key input.</td>
+<td><code>jobs/radius_capacity.py</code> (<code>assess</code>, <code>check</code>); table built by <code>workflows/radius_capacity.py</code> and <code>scripts/build_radius_capacity.py</code></td>
+</tr>
+<tr>
+<td>During a search</td>
+<td>candidate pairs closer than <code>s</code> are never chosen together</td>
+<td><code>core/search/local_radius.py</code> (<code>spacing_m</code>), <code>core/geometry/radius_domain.py</code></td>
+</tr>
+<tr>
+<td>Joint search</td>
+<td>full <code>s</code> on Ernie and every design head</td>
+<td><code>radius_domain.JointSpacing</code></td>
+</tr>
+<tr>
+<td>End of a search</td>
+<td><code>RadiusDomain.validate</code>: unique points, allocation, <code>Minimum physical spacing violated…</code>, regions not touching, radius cap</td>
+<td><code>core/geometry/radius_domain.py</code></td>
+</tr>
+<tr>
+<td>Head search candidate bank</td>
+<td>0.75 × s on the head (<code>spacing_cover</code>)</td>
+<td><code>workflows/head_search.py</code></td>
+</tr>
+<tr>
+<td>Evaluation request</td>
+<td>design points at least <code>s</code> apart (minus 1e-7)</td>
+<td><code>workflows/design_evaluation.py::validate_request</code></td>
+</tr>
+<tr>
+<td>Evaluation projection</td>
+<td>coordinates that are not bank candidates are projected onto Ernie's scalp: exposure screen, within 2 mm, and still at least <code>s</code> apart</td>
+<td><code>forward/layout_fields.py</code> (<code>candidate_projector</code>, <code>DEFAULT_SPACING_MM = 4</code>)</td>
+</tr>
+<tr>
+<td>Evaluation on another head</td>
+<td>layout screen at <code>LAYOUT_SPACING_FRACTION × s</code> (0.75 × s, 3 mm at 4 mm); the mapped standard64 must pass at <code>LAYOUT_MINIMUM_SPACING_MM</code> (3 mm)</td>
+<td><code>workflows/design_evaluation.py::head_space</code>, <code>forward/head_package.py::layout_screen</code></td>
+</tr>
+<tr>
+<td>Stored result</td>
+<td>radius: <code>jobs/radius.py::validate_worker_result</code>; design: <code>jobs/design_result.py::validate_design_result</code></td>
+<td>service only</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-mapping-refusals-on-another-head">5.2 Mapping refusals on another head<a class="headerlink" href="#52-mapping-refusals-on-another-head" title="Permanent link">&para;</a></h3>
+<p><code>head_space</code> first raises a plain <code>ValueError</code> when the head's scalp-node table is missing or the head was mapped from another Ernie surface. It then raises <code>MappedLayoutRefusal(message, head_id, xyz_mm)</code> (a <code>ValueError</code>), testing in this order and reporting the first failure:</p>
+<ol>
+<li>The mapped standard64 reference fails the screen. The head is not used at all.</li>
+<li>A layout electrode lies more than 10 mm from the head's scalp (<code>LAYOUT_PROJECTION_LIMIT_MM</code>).</li>
+<li>An electrode lies on a face that fails the exposure screen, or not on rows of the head's scalp-node table.</li>
+<li>The minimum mapped spacing is below the floor (0.75 × s).</li>
+<li>The head's fields hold non-finite values.</li>
+</ol>
+<h3 id="53-the-geometry-reported-when-mapping-fails">5.3 The geometry reported when mapping fails<a class="headerlink" href="#53-the-geometry-reported-when-mapping-fails" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Python API.</strong> The exception has <code>.geometry = {'head_id': &lt;id&gt;, 'head_xyz_mm': [[x, y, z], ...]}</code>: the layout as mapped, in the head's millimetres, one point per design point in the original order. It does not survive a pickle (<code>docs/stability.md</code>, known limits).</li>
+<li><strong>Worker.</strong> <code>design_evaluation.main</code> emits <code>{'type': 'error', 'message': ..., 'mapped_geometry': e.geometry}</code>.</li>
+<li><strong>Service.</strong> <code>jobs/design.py::DesignJobs._start</code> keeps <code>mapped_geometry</code> only for personal heads (<code>personal_heads.is_personal</code>), only when the head id matches, and only with one valid point per design point. The job view shows it only when <code>status == 'failed'</code>; <code>WorkspaceQueue.view(..., result=False)</code> drops it. For packaged heads the service shows the message only.</li>
+<li><strong>Web app.</strong> <code>webapp/lib/mapped-layout-spacing.ts::personalMappedSpacing</code> reads <code>mapped_geometry</code>, or <code>native_qa.head.head_xyz_mm</code> of a completed job for the same head, and lists the pairs closer than the required spacing.</li>
+</ul>
+<hr />
+<h2 id="6-job-queue">6. Job queue<a class="headerlink" href="#6-job-queue" title="Permanent link">&para;</a></h2>
+<p>The queue is internal: not public API (the HTTP API is outside semantic versioning, plan 0007 Q2). New search or evaluation methods usually run through it.</p>
+<h3 id="61-kinds-lanes-and-storage">6.1 Kinds, lanes and storage<a class="headerlink" href="#61-kinds-lanes-and-storage" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>jobs/kinds.py</code>: <code>KINDS = ('local-compute', 'source-reception', 'design-evaluation', 'electrode-editor')</code>. Each kind's <code>Adapter</code> has <code>prepare</code>, <code>lookup</code>, <code>start</code>, <code>get</code>, <code>busy</code>, <code>pid</code>, <code>cancel</code> and <code>on_finish</code>; <code>finished_at</code>, <code>check_capacity</code> and <code>saved_result</code> are optional. <code>RadiusAdapter</code> handles the time limit (<code>deadline_flagged</code>, <code>DEADLINE_MESSAGE</code>).</li>
+<li><code>jobs/slot.py</code>: <code>KIND_LANES = {'local-compute': 'search', 'design-evaluation': 'evaluate', 'electrode-editor': 'evaluate', 'source-reception': 'evaluate'}</code>. Each lane runs one job at a time, with an installation-wide lock. While the partner lane computes, a lane starts a job only when available memory is at least <code>max(CONCURRENT_MEMORY_BYTES (8 GiB), the lane's effective peak)</code> plus, during the partner's first <code>RAMP_SECONDS</code>, the unallocated part of the partner's peak. Unknown available memory counts as short.</li>
+<li><code>jobs/queue.py::WorkspaceQueue</code> persists <code>W/.eeglayoutlab/queue.json</code> (schema <code>eeglayoutlab-queue/2</code>). It accepts new tasks while fewer than <code>MAX_QUEUED = 50</code> are pending (queued, running or cancelling).</li>
+<li>Statuses (<code>STATUSES</code>): <code>queued</code>, <code>running</code>, <code>cancelling</code>, <code>completed</code>, <code>no_layout</code>, <code>failed</code>, <code>cancelled</code>, <code>timeout</code>.</li>
+</ul>
+<h3 id="62-submission">6.2 Submission<a class="headerlink" href="#62-submission" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Route (<code>server/routes/compute.py</code>)</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/{kind}/lookup</code> (200)</td>
+<td><code>{hit: false}</code>, or <code>{hit: true, job}</code> for a stored result or a queued or running task of the same kind and key</td>
+</tr>
+<tr>
+<td><code>POST /api/{kind}/jobs</code> (202)</td>
+<td>a hit as above, or <code>{job}</code>, a new queued receipt</td>
+</tr>
+<tr>
+<td><code>GET /api/{kind}/jobs/{id}</code></td>
+<td>the task view</td>
+</tr>
+<tr>
+<td><code>POST /api/{kind}/jobs/{id}/cancel</code> (202)</td>
+<td>cancel (section 6.3)</td>
+</tr>
+<tr>
+<td><code>POST /api/local-compute/capacity</code></td>
+<td>the capacity verdict for a radius request</td>
+</tr>
+</tbody>
+</table>
+<p><code>WorkspaceQueue.submit(kind, raw, lookup_only=False, expected_key=None, can_accept=None)</code>:</p>
+<ol>
+<li>The kind's <code>prepare</code> forms the canonical request, the identity and the key.</li>
+<li><code>expected_key</code> mismatch → 409 (<code>IDENTITY_CHANGED</code>); <code>can_accept()</code> not true → 409 (<code>STUDY_ADMISSION</code>).</li>
+<li><code>lookup</code> finds a stored result → cached receipt (<code>hit: true</code>).</li>
+<li>Else a queued or running task of the same kind and key is joined (<code>hit: true</code>).</li>
+<li>A lookup stops here with <code>{hit: false}</code>.</li>
+<li>The kind's <code>check_capacity</code> runs (radius: <code>CapacityRefusal</code> → 400).</li>
+<li>Cache-only or paused service → 503; 50 pending tasks → 429; too many annotation variants → 413.</li>
+<li>The task is queued.</li>
+</ol>
+<p><code>QueueError</code> carries 503, 429, 413, 409 and 404 (unknown kind or receipt). The routes add 415 (not JSON), 413 (body too large), 400 (invalid JSON, a normalizer's or identity <code>ValueError</code>, a <code>RadiusJobError</code>) and 500 (other errors). A radius body may carry <code>time_limit_seconds</code> beside the request members (<code>split_submission</code>).</p>
+<h3 id="63-cancellation">6.3 Cancellation<a class="headerlink" href="#63-cancellation" title="Permanent link">&para;</a></h3>
+<p><code>WorkspaceQueue.cancel(id, kind)</code>: a queued task becomes <code>cancelled</code> at once; a running one is stopped and stays <code>cancelling</code> until its job has finished.</p>
+<h3 id="64-restart-and-recovery">6.4 Restart and recovery<a class="headerlink" href="#64-restart-and-recovery" title="Permanent link">&para;</a></h3>
+<p>At start-up, <code>WorkspaceQueue._restart</code>:</p>
+<ul>
+<li><code>running</code> and <code>cancelling</code> tasks become <code>failed</code> with <code>INTERRUPTED_MESSAGE = '服务重启中断了计算，可重新提交'</code>; <code>queued</code> tasks stay queued.</li>
+<li>The formerly <code>running</code> ones, and earlier failed receipts carrying <code>INTERRUPTED_MESSAGE</code>, are candidates for recovery.</li>
+<li>Dispatch is blocked while a recorded worker process group may still be alive, or a spawn was started without a recorded pid. The block clears after a reboot (boot id) or with <code>eeglayoutlab serve --clear-interrupted</code> (<code>clear_interrupted</code>).</li>
+</ul>
+<p><code>recover()</code>, run by <code>start()</code>, promotes such a receipt to <code>completed</code> (or <code>no_layout</code>, for <code>local-compute</code> only) with <code>cached: true</code>, progress 1 and the stored <code>finished_at</code>, when the kind finds a valid stored result for the same request text and key. It skips receipts still marked <code>starting</code> or with a live process group. Otherwise the task stays <code>failed</code>.</p>
+<p>At dispatch (<code>_launch</code>) the kind's <code>prepare</code> runs again. A key that changed while the task was queued fails it with <code>DISPATCH_KEY_CHANGED = '排队后模型或代码已更新，请重新提交'</code>; a job key that differs after the start is cancelled and failed the same way.</p>
+<h3 id="65-reading-results">6.5 Reading results<a class="headerlink" href="#65-reading-results" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The view (<code>task_view</code> plus <code>progress</code>, <code>message</code>, <code>queue_position</code>, <code>result</code>): <code>id</code>, <code>key</code>, <code>kind</code>, <code>request</code>, <code>status</code>, <code>stage</code>, <code>created_at</code>, <code>finished_at</code>, <code>cached</code>, <code>source</code>, <code>catalog</code>, and for failed design jobs <code>mapped_geometry</code> (section 5.3). <code>view(result=False)</code> drops <code>result</code> and <code>mapped_geometry</code>.</li>
+<li>The result library is <code>server/routes/library.py</code> (<code>/api/local-compute/library</code>, <code>/api/local-compute/library/{id}</code>, <code>.../bundle</code>, and the editor, reception and head listings). <code>server/routes/community.py</code> serves only the queue status (<code>/api/community/status</code>) and the signal-reception records (<code>/api/community/records</code>, <code>/api/community/records/{id}/result</code>).</li>
+<li>On disk (the layout is not public; use the commands): <code>&lt;data dir&gt;/results/&lt;dir&gt;/&lt;key&gt;/</code>, with <code>&lt;dir&gt;</code> from <code>jobs/records.py::RECORD_DIRECTORIES</code>: <code>radius-search</code>, <code>design-evaluation</code>, <code>electrode-editor</code>, <code>source-reception</code>, <code>source-reception-v2</code>.<ul>
+<li><code>cache.json</code> differs by kind: a radius record holds <code>{key, request, result, result_sha256, finished_at}</code> (no identity); a design record holds <code>{key, identity, result, result_sha256, finished_at}</code>.</li>
+<li>Each job writes <code>request.json</code> (<code>{request, identity, key}</code>) and <code>job.json</code> under <code>&lt;key&gt;/&lt;job-id&gt;/</code>.</li>
+<li><code>publish_cache</code> uses <code>os.link</code>, so a valid record is never replaced.</li>
+</ul>
+</li>
+<li>A radius result cut by the time limit (<code>deadline_reached: true</code>) keeps its <code>job.json</code>, never publishes <code>cache.json</code> and is a miss for later lookups (<code>jobs/radius.py::RadiusCache</code>).</li>
+<li>The data directory is <code>$EEGLAYOUTLAB_DATA_DIR</code>, else <code>~/Library/Application Support/EEGLayoutLab</code> on macOS, <code>%LOCALAPPDATA%\EEGLayoutLab</code> on Windows and <code>$XDG_DATA_HOME/eeglayoutlab</code> (default <code>~/.local/share/eeglayoutlab</code>) elsewhere (<code>data/store.py</code>).</li>
+<li>The CLI (<code>cli/run.py</code>) writes run files (<code>eeglayoutlab-cli-run/2</code>) and study files (<code>eeglayoutlab-cli-study/2</code>) that hold keys and identities; it writes no service records. The Python API writes nothing.</li>
+</ul>
+<hr />
+<h2 id="7-cache-identity-model-versions-and-historical-results">7. Cache identity, model versions and historical results<a class="headerlink" href="#7-cache-identity-model-versions-and-historical-results" title="Permanent link">&para;</a></h2>
+<h3 id="71-key">7.1 Key<a class="headerlink" href="#71-key" title="Permanent link">&para;</a></h3>
+<p><code>jobs/identity.py::request_key</code> computes <code>key = sha256(JSON.stringify({request, identity}))</code> through <code>schemas/jsjson.sha256_hex</code>, which writes JSON exactly as JavaScript's <code>JSON.stringify</code> does. Service code does not use the standard <code>json</code> module for keyed text.</p>
+<table>
+<thead>
+<tr>
+<th>Identity member</th>
+<th>Content</th>
+<th>Built by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code></td>
+<td>identity schema (table below)</td>
+<td>per kind</td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td><code>{module name: sha256}</code> over the worker's closure, plus <code>eeglayoutlab/resources/&lt;name&gt;</code> digests of declared resources</td>
+<td><code>jobs/identity.py::code_digests</code>; workers read the same manifest through <code>adapters/code_identity.py</code></td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td><code>{package: content_sha256}</code> of the data packages read</td>
+<td><code>jobs/identity.py</code> (<code>radius_data</code>, <code>head_rows</code>, ...)</td>
+</tr>
+<tr>
+<td><code>threads</code></td>
+<td>thread count (2 for searches)</td>
+<td>per kind</td>
+</tr>
+<tr>
+<td><code>runtime</code></td>
+<td><code>{platform, distributions}</code> of the computing interpreter</td>
+<td><code>jobs/fingerprint.py::runtime_identity</code>, <code>adapters/runtime_identity.py</code> (<code>DISTRIBUTIONS</code>, <code>FEM_DISTRIBUTIONS</code>)</td>
+</tr>
+<tr>
+<td><code>extensions</code></td>
+<td>for a request that selects a plugin: <code>{entry key: {distribution, version, entry_point, code, distributions, declaration_sha256}}</code> in UTF-16 key order</td>
+<td>entries by <code>adapters/extensions/identity.py::entry</code>, assembled by <code>jobs/extensions.py</code> (<code>Selected.extensions()</code>), passed by <code>jobs/design.py</code> to <code>jobs/identity.py::design_context</code>, which appends it last</td>
+</tr>
+<tr>
+<td><code>head</code>, <code>shared_heads</code></td>
+<td><code>{schema: 'head-radius-search/1'}</code> or <code>{schema: 'shared-radius-search/1'}</code></td>
+<td><code>jobs/head_search.py</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Identity schema</th>
+<th>Builder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Radius search, head search, joint search</td>
+<td><code>local-radius-queue/2</code> (<code>jobs/radius.py::RADIUS_IDENTITY_VERSION</code>)</td>
+<td><code>radius_identity</code>, <code>head_search_identity</code>, <code>shared_search_identity</code></td>
+</tr>
+<tr>
+<td>Design evaluation</td>
+<td><code>design-evaluation-cache/2</code>; <code>/3</code> with plugins (<code>PLUGIN_CACHE_SCHEMA</code>)</td>
+<td><code>jobs/identity.py::design_context</code></td>
+</tr>
+<tr>
+<td>Electrode editor</td>
+<td><code>electrode-editor-cache/2</code></td>
+<td><code>jobs/editor.py</code></td>
+</tr>
+<tr>
+<td>Signal simulation</td>
+<td><code>source-reception-v1-cache/2</code>, <code>source-reception-v2-cache/2</code></td>
+<td><code>jobs/reception.py</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>tests/service/test_key_matrix.py</code> (design 0003, section 7) defines what moves a key, for the kinds design, editor, personal, radius, head, joint, v1, v2 and native:</p>
+<ul>
+<li><strong>Keys stay equal under:</strong> <code>path</code> (same bytes elsewhere), <code>installed</code> (checkout versus installed form), <code>unrelated</code> (a non-numerical distribution in the environment), <code>label</code> (a data package's version label), <code>interpreter</code> (a numerical distribution of an interpreter whose runtime the key does not name).</li>
+<li><strong>Keys change under:</strong> <code>module</code> (a byte of a closure module), <code>resource</code> (a byte of a declared resource), <code>data</code> (a byte of a data package the key names), <code>version</code> and <code>build</code> (of a numerical distribution of the interpreter whose runtime the key names), <code>threads</code> (the count the worker's code sets) and <code>platform</code>. v1 × resource is skipped.</li>
+<li><code>tests/service/test_plugin_key_matrix.py</code> adds that a plugin the request does not select leaves keys equal whether it is installed, enabled, disabled, upgraded, has its declaration changed or is removed.</li>
+</ul>
+<h3 id="72-provenance-checks-on-read">7.2 Provenance checks on read<a class="headerlink" href="#72-provenance-checks-on-read" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>jobs/radius.py::check_provenance</code> compares every <code>provenance.code_sha256</code> and <code>provenance.input_sha256</code> entry with the key's identity. A mismatch gives <code>任务排队后科学代码已变化</code>.</li>
+<li><code>LocalRadiusComputer</code> and the joint search raise <code>Scientific source code changed during computation</code> if their code digests change mid-run.</li>
+<li><code>jobs/integrity.py::InputIntegrity</code> checks a radius hit's forward inputs. It checks the surface admissibility mask only for versions listed in <code>MASK_CHECKED_VERSIONS</code> (versions 8 to 12) and for any version starting with <code>strict-radius-local/3</code>.</li>
+</ul>
+<h3 id="73-model-and-algorithm-versions">7.3 Model and algorithm versions<a class="headerlink" href="#73-model-and-algorithm-versions" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Version string</th>
+<th>Where</th>
+<th>Enters the key?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ALGORITHM_VERSION = "strict-radius-local/12-shared-spacing"</code></td>
+<td><code>core/search/local_radius.py</code>, written to <code>provenance.algorithm_version</code></td>
+<td>Not as a value; but the file's bytes are in the closure, so any edit moves radius keys</td>
+</tr>
+<tr>
+<td><code>SEED_NAMESPACE = "strict-radius-local/3-external-exposure"</code></td>
+<td><code>workflows/local_radius_compute.py</code></td>
+<td>Changes every seed, so changes results</td>
+</tr>
+<tr>
+<td><code>design-evaluation/2</code>, <code>/3</code> (results); <code>/1</code> still read (<code>jobs/design_result.py::RESULT_SCHEMAS</code>)</td>
+<td>result <code>schema</code></td>
+<td><code>/3</code> goes with identity <code>/3</code></td>
+</tr>
+<tr>
+<td><code>head-radius-search/1</code>, <code>shared-radius-search/1</code></td>
+<td><code>workflows/head_search.py::SCHEMA</code>, <code>workflows/shared_radius_search.py::SCHEMA</code></td>
+<td>Yes, in <code>head</code> / <code>shared_heads</code></td>
+</tr>
+<tr>
+<td>Data packages</td>
+<td><code>data</code> member</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<h3 id="74-historical-results">7.4 Historical results<a class="headerlink" href="#74-historical-results" title="Permanent link">&para;</a></h3>
+<p><strong>Design 0003</strong> (<code>docs/design/0003-identity-at-1.0.md</code>, shipped in 0.4.0) set five requirements (same numbers; keys change once; nothing is missed; old results stay readable; extensions follow the same rules) and six decisions:</p>
+<ol>
+<li>The platform is in the key.</li>
+<li>The runtime is identified by its distributions.</li>
+<li>Records live in the data directory.</li>
+<li>0.x records are not reused.</li>
+<li>The <code>compact_eeg</code> modules moved.</li>
+<li>The version label is out of keys.</li>
+</ol>
+<p>Six closure modules keep stale "1.0" comments on purpose: editing them would move keys (plan 0007 Q4).</p>
+<p><strong>Legacy 0.x records.</strong></p>
+<ul>
+<li>Records of 0.3 and earlier lived under the scientific root, in <code>results/v2/local_app_jobs</code>, <code>design_evaluation_jobs</code>, <code>electrode_editor_jobs</code>, <code>source_reception_jobs</code> and <code>source_reception_v2_jobs</code> (<code>jobs/records.py::LEGACY_RECORD_DIRECTORIES</code>).</li>
+<li>They are read only, through <code>records.legacy_store</code> and <code>jobs/runtime.py::legacy_root</code>, and the library lists them as the datasets <code>legacy_radius</code> and <code>legacy_design_evaluation</code> (<code>jobs/library.py</code>).</li>
+<li>They are never a cache hit and never <code>compatible</code>, and nothing of them enters a key. The reuse of search versions 8 to 11 ended in 0.4.0 (<code>CHANGELOG.md</code>).</li>
+</ul>
+<p><strong>After 1.0</strong> (plan 0007 Q5): keys and numbers are not API. A minor version may change them, with a <code>CHANGELOG.md</code> entry under "Scientific and identity changes". A stored result is never reused across such a change, and released records stay readable.</p>
+<hr />
+<h2 id="8-boundaries-public-api-workflows-science">8. Boundaries: public API, workflows, science<a class="headerlink" href="#8-boundaries-public-api-workflows-science" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Who calls it</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eeglayoutlab.api</code></td>
+<td>users, notebooks</td>
+<td>Frozen in 1.x. Keyword arguments, <code>None</code> defaults, typed refusals with <code>reason</code> codes. Runs the worker's code in-process, forms no key, writes no record.</td>
+</tr>
+<tr>
+<td>CLI (<code>eeglayoutlab ...</code>)</td>
+<td>users, scripts</td>
+<td>Frozen: commands, arguments and options, exit codes 0/1/2, files written. Starts worker processes and keys runs as the service does (packaged heads only).</td>
+</tr>
+<tr>
+<td>HTTP API (<code>server/</code>)</td>
+<td>the web app</td>
+<td>Documented and versioned by <code>X-EEG-API-Version</code>, outside semantic versioning (plan 0007 Q2).</td>
+</tr>
+<tr>
+<td><code>jobs/</code></td>
+<td>service and CLI</td>
+<td>Internal. Identities, keys, records, queue. Never computes science itself.</td>
+</tr>
+<tr>
+<td><code>workflows/</code></td>
+<td>workers, <code>api.py</code>, CLI</td>
+<td>Internal. Request rules (<code>validate_request</code>), file reading, orchestration, result assembly.</td>
+</tr>
+<tr>
+<td><code>core/</code>, <code>forward/</code>, <code>adapters/</code></td>
+<td>workflows</td>
+<td>Internal. Arrays in, arrays out (<code>core</code>); fields and packages (<code>forward</code>); files (<code>adapters</code>).</td>
+</tr>
+<tr>
+<td><code>plugins/</code></td>
+<td>plugin authors</td>
+<td>Frozen (plugin API 1.0.0).</td>
+</tr>
+</tbody>
+</table>
+<p>Practical rules:</p>
+<ul>
+<li>Request validation lives once, in <code>workflows/*</code>. The service schemas in <code>schemas/</code> must accept exactly the same set; <code>schemas/radius_search.py</code> says so, and the schema parity tests hold it.</li>
+<li>Message text and language are not API (plan 0007 Q6). Types, <code>reason</code> codes, exit codes and schema names are.</li>
+<li><code>core</code> code must not read files or know about tasks. Pass arrays and the value types of <code>core/types.py</code> (<code>BankLayout</code>, <code>SearchStop</code>, <code>SearchOutcome</code>, <code>SourceSet</code>, <code>ElectrodeFields</code>, <code>ForwardInput</code>, <code>FieldRetention</code>).</li>
+</ul>
+<hr />
+<h2 id="9-stable-10-surface-versus-internal-interfaces">9. Stable 1.0 surface versus internal interfaces<a class="headerlink" href="#9-stable-10-surface-versus-internal-interfaces" title="Permanent link">&para;</a></h2>
+<p>Sources: <code>docs/stability.md</code>, <code>contracts/public-surface.json</code> (<code>eeglayoutlab-public-surface/1</code>, made from the code by <code>scripts/public_surface.py</code>), plan 0007 Q1.</p>
+<p><strong>Public (semantic versioning):</strong></p>
+<ul>
+<li><strong>Python API:</strong> <code>eeglayoutlab.api</code>, the names of its <code>__all__</code>, their parameters and the exceptions they raise, and <code>eeglayoutlab.api.__version__</code>. Refusal classes are public by name, public bases and the attributes a caller reads (<code>reason</code>, <code>key</code>, <code>detail</code>, <code>package</code>, <code>geometry</code>, <code>event</code>), not by their modules or constructors. The <code>__all__</code> names:<ul>
+<li>Refusals: <code>MissingDataPackage</code>, <code>NeedsFEM</code>, <code>PluginSelectionError</code>, <code>PluginRunError</code>, <code>FormatPluginError</code>, <code>FormatRunError</code>, <code>MappedLayoutRefusal</code>, <code>HeadSearchRefusal</code>, <code>CapacityRefusal</code>.</li>
+<li>Functions: <code>evaluate_design</code>, <code>search_layout</code>, <code>read_coordinates</code>, <code>place_on_ernie</code>, <code>export_coordinates</code>, <code>summarize_recording</code>, <code>fit_data_prior</code>, <code>project_fmri_peaks</code>, <code>project_fmri_volume</code>, <code>rank_results</code>, <code>select_channels</code>.</li>
+</ul>
+</li>
+<li><strong>Plugin API:</strong> <code>eeglayoutlab.plugins</code> and <code>eeglayoutlab.plugins.testing</code> (their <code>__all__</code>, the kit's <code>FINDING_CODES</code> and <code>CHECKS</code> among them); <code>python -m eeglayoutlab.plugins.testing</code> and its answer <code>eeglayoutlab-plugin-kit/1</code>; the entry-point groups <code>eeglayoutlab.noise_models</code>, <code>eeglayoutlab.metrics</code> and <code>eeglayoutlab.coordinate_formats</code>; the grammar of a plugin's declaration and its reason codes.</li>
+<li><strong>Command line:</strong> the commands, their arguments and options (in full; abbreviations are refused), exit codes, the files they write, <code>eeglayoutlab doctor --json</code> and <code>eeglayoutlab --version</code>. Every command exits 0 when done, 1 when it failed after its work began, 2 when it refused before beginning.</li>
+<li><strong>Reason codes</strong> (<code>public-surface.json</code> → <code>reasons</code>).</li>
+<li><strong>Environment variables:</strong> <code>EEGLAYOUTLAB_DATA_DIR</code>, <code>EEG_REPOSITORY_ROOT</code>, <code>EEG_COMPUTE_PYTHON</code>.</li>
+<li><strong>Formats a user keeps or exchanges</strong>, by <code>schema</code> and every version the code names: designs and coordinates, requests, results and records, studies and projects, bundles and deliveries, recordings and priors, command-line files, data packages, the plugin kit, and the <code>extension/1</code> <code>format</code> value. The full table is in <code>docs/stability.md</code>.</li>
+</ul>
+<p>Result members are <strong>not</strong> in <code>public-surface.json</code>: the reference pages document them and <code>tests/test_public_results.py</code> holds them. Through 1.x a format the code writes may gain members without a new schema version.</p>
+<p><strong>Not public (may change in a minor version):</strong></p>
+<ul>
+<li>The HTTP API.</li>
+<li>Every other module of <code>eeglayoutlab</code> (<code>workflows</code>, <code>core</code>, <code>forward</code>, <code>adapters</code>, <code>jobs</code>, <code>schemas</code>, <code>server</code>, <code>cli</code> internals, so also the <code>core.search</code> and <code>core.metrics.scoring</code> protocols), and every name of a public module that its <code>__all__</code> does not list.</li>
+<li>The layouts of the data directory and of a workspace.</li>
+<li>Other environment variables.</li>
+<li><code>python -m eeglayoutlab.workers.*</code>.</li>
+<li>Maintainer tools: <code>eeglayoutlab data build</code> and its <code>eeglayoutlab-data-catalog/1</code> format, <code>eeglayoutlab examples run --update-expected</code>.</li>
+<li>Text meant for people (messages, progress, help, the lines of <code>plugins check</code>) and the addresses of the app's pages.</li>
+<li>Keys and numbers (section 7.4).</li>
+</ul>
+<p>A minor version may <strong>add</strong> to the surface. A change to <code>contracts/public-surface.json</code> comes with the code that changes the surface and a CHANGELOG entry (plan 0007 rule 4). Check with <code>python scripts/public_surface.py --check</code> (regenerate with <code>--write</code>, which also rewrites the generated tables of <code>docs/stability.md</code> and <code>docs/command-line.md</code>); the test is <code>tests/test_public_surface.py</code>.</p>
+<p>Known limits stated in <code>docs/stability.md</code> that touch this work:</p>
+<ul>
+<li><code>PluginRunError</code>, <code>FormatRunError</code>, <code>MappedLayoutRefusal</code> and <code>HeadSearchRefusal</code> do not survive a pickle: their modules are in worker closures, which this version does not change.</li>
+<li>A joint search's refusal is printed with its code; it does not name the head it concerns.</li>
+</ul>
+<hr />
+<h2 id="10-where-new-methods-plug-in-today">10. Where new methods plug in today<a class="headerlink" href="#10-where-new-methods-plug-in-today" title="Permanent link">&para;</a></h2>
+<p>There is <strong>no plugin, registry or dispatcher for search algorithms, optimizers, search objectives or pruning</strong>. New methods of these kinds are source changes to the package. The table lists the current seams. Every change to a file in a worker closure moves keys (section 12).</p>
+<table>
+<thead>
+<tr>
+<th>Kind of change</th>
+<th>Integration point today</th>
+<th>Files to touch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A new search procedure for the radius problem</td>
+<td>Call it from <code>LocalRadiusComputer.compute</code> in place of, or beside, <code>bounded_radius_search</code>. Take a <code>RadiusDomain</code>, a scoring engine, centre combinations and a seed; return a <code>core.types.SearchOutcome</code> (<code>layout</code>, <code>winner</code>, <code>sensitivity_tail</code>, <code>stop</code>, <code>infeasibility_certified</code>, <code>diagnostics</code>). Respect <code>work_budget</code> and <code>deadline_monotonic</code> and fill <code>SearchStop</code>. The winner must pass <code>RadiusDomain.validate</code>, and the service's <code>jobs/radius.py::validate_worker_result</code> must accept the result.</td>
+<td><code>core/search/</code> (new module or <code>local_radius.py</code>), <code>workflows/radius_search.py</code></td>
+</tr>
+<tr>
+<td>A selectable search variant (a request option)</td>
+<td>No dispatcher exists. A new request member is added in <strong>all</strong> of: <code>workflows/local_radius_compute.py</code> (<code>validate_request</code>'s allowed fields; decide whether <code>search_seed</code> includes it), <code>schemas/radius_search.py</code> (<code>FIELDS</code>, <code>normalize_request</code>, <code>RadiusSearchRequest</code>), <code>schemas/radius_sweep.py</code> if sweeps take it, <code>api._search_request</code> and the <code>search_layout</code> signature (public surface), the <code>cli/run.py</code> options, <code>webapp/contracts/scientific-options.mjs</code> and the web request types. Then regenerate <code>contracts/generated/openapi.json</code> and <code>openapi.d.ts</code>.</td>
+<td>as listed</td>
+</tr>
+<tr>
+<td>A new search objective</td>
+<td><code>core/metrics/scoring.py</code>: <code>OBJECTIVES</code>, and <code>PRUNING_BOUNDS</code> (plus <code>pruning_assumptions_hold</code>) only if a bound is proved. An engine must list it in its <code>ScoringCapabilities</code>; <code>require_scoring(engine, objective_mode, pruned=)</code> checks this. The objective value is computed in <code>core/metrics/layout_search_metrics.py</code> (<code>combine_search_objective</code>), which is also in the design, editor and personal-head closures. <code>bounded_radius_search</code> hard-codes the accepted modes <code>("min", "composite", "field")</code>. Request side: <code>SearchObjective</code> and <code>_objective_mode</code> in <code>schemas/radius_search.py</code>, <code>validate_request</code>, <code>OBJECTIVE_MODES</code> in <code>webapp/contracts/scientific-options.mjs</code>.</td>
+<td>as listed</td>
+</tr>
+<tr>
+<td>A new scoring engine</td>
+<td>Implement <code>LayoutScorer</code> (<code>make_state</code>, <code>sensitivity_tail</code>, <code>diagonal_signal_power</code>), and for the radius search <code>IncrementalScorer</code> (<code>make_partial_state</code>, <code>score_exchanges</code>, <code>score_additions</code>, the last also called with <code>include_sensitivity=</code> and <code>include_information=</code>); <code>PrunedScorer</code> (<code>best_pruned_exchange</code>, <code>best_pruned_addition</code>) only for objectives with a proved bound. Any engine other than <code>LayoutSearchMetrics</code> declares <code>scoring_capabilities</code>. <code>bounded_radius_search</code> also reads <code>engine.has_nonlocal_margin</code>, and calls <code>nonlocal_confusion_margin</code> when it is true and <code>tail_dual_certificate</code> for objectives other than <code>field</code>. <code>MaximinFieldEngine</code> in <code>workflows/shared_radius_search.py</code> is the worked example (field only, <code>has_nonlocal_margin = False</code>).</td>
+<td><code>core/metrics/scoring.py</code>, new engine module</td>
+</tr>
+<tr>
+<td>A new geometric constraint</td>
+<td><code>core/geometry/radius_domain.py</code> (<code>RadiusDomain.validate</code>, <code>JointSpacing</code>), and the capacity table if the constraint changes feasibility (<code>workflows/radius_capacity.py</code>, <code>scripts/build_radius_capacity.py</code>, <code>configs/radius_capacity.json</code>)</td>
+<td>as listed</td>
+</tr>
+<tr>
+<td>A new built-in evaluation metric</td>
+<td><code>workflows/design_evaluation.py::evaluate</code> and the <code>nominal</code> block; the stored-result checker <code>jobs/design_result.py::validate_design_result</code> must accept it; <code>tests/test_public_results.py</code> holds public members</td>
+<td>as listed</td>
+</tr>
+<tr>
+<td>A new Pareto/ranking objective</td>
+<td><code>core/decision/eligibility.py::PARETO_OBJECTIVES</code> (with <code>direction</code> and <code>unit</code>), value extraction in <code>core/pareto.py</code> (<code>summary_objectives</code>, <code>run_objectives</code>), and the web mirror <code>webapp/lib/pareto.ts</code>. These modules are in no worker closure, so no key moves.</td>
+<td>as listed</td>
+</tr>
+<tr>
+<td>A new evaluation metric for users, without a release</td>
+<td>A metric plugin (section 11). Ernie, <code>action='evaluate'</code> only.</td>
+<td>outside the repository</td>
+</tr>
+<tr>
+<td>Joint/held-out protocol changes</td>
+<td>TypeScript only: <code>webapp/client/layout-recommendation.ts</code>, <code>webapp/lib/layout-recommendation.ts</code>. There is no Python counterpart.</td>
+<td>as listed</td>
+</tr>
+<tr>
+<td>A new worker kind</td>
+<td>New <code>workers/&lt;name&gt;.py</code>, <code>closures.json</code>, a <code>jobs/kinds.py</code> adapter, an identity schema, a <code>RECORD_DIRECTORIES</code> entry, routes. Large; <code>run_shared_radius_compute</code> is the most recent model.</td>
+<td>many</td>
+</tr>
+</tbody>
+</table>
+<p><code>core/search/multiregion_search.py</code> is the older bounded fixed-64 mesh search (<code>OBJECTIVES = ("field_20db", "min_field_sensitivity_20db")</code>). <code>local_radius.py</code> and <code>area_budget_study.py</code> import <code>_mixed_proposals</code> from it, and <code>local_radius.py</code> and <code>core/geometry/radius_domain.py</code> import from <code>area_budget_study.py</code>, so all three are in the three radius closures.</p>
+<hr />
+<h2 id="11-what-the-plugin-system-can-and-cannot-extend">11. What the plugin system can and cannot extend<a class="headerlink" href="#11-what-the-plugin-system-can-and-cannot-extend" title="Permanent link">&para;</a></h2>
+<p>Sources: <code>docs/plugins.md</code>, <code>docs/design/0006-plugin-api.md</code>, <code>src/eeglayoutlab/plugins/__init__.py</code>.</p>
+<p><strong>Can extend (three entry-point groups, nothing else):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Protocol</th>
+<th>Applies to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eeglayoutlab.noise_models</code></td>
+<td><code>NoiseModel</code></td>
+<td>A coordinate evaluation on Ernie: <code>action='evaluate'</code>, 8 to 64 electrodes, without <code>conductivity_scenario</code>, <code>head_id</code>, <code>robustness</code> or <code>data_prior</code>. At most one per evaluation. It changes the localization scores only.</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab.metrics</code></td>
+<td><code>LayoutMetric</code></td>
+<td>Same bounds. At most 8 per evaluation (<code>PLUGIN_METRICS_LIMIT</code>). Outputs go to <code>extension_metrics</code>; they change no score and are not Pareto objectives.</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab.coordinate_formats</code></td>
+<td><code>CoordinateFormat</code> (<code>CoordinateReader</code>, <code>CoordinateWriter</code>)</td>
+<td>Reading and writing coordinate files: <code>eeglayoutlab design --reader</code>, <code>eeglayoutlab export --writer</code>, the Python API, the coordinate import page</td>
+</tr>
+</tbody>
+</table>
+<p>A plugin may narrow these bounds in its <code>capabilities</code>, never widen them. A selected plugin's identity enters the key as <code>{distribution, version, entry_point, code, distributions, declaration_sha256}</code> (section 7.1), with identity <code>design-evaluation-cache/3</code> and result <code>design-evaluation/3</code>. The kit <code>eeglayoutlab.plugins.testing</code> (<code>eeglayoutlab-plugin-kit/1</code>) checks conformance. <code>examples/plugins/</code> holds three examples: <code>distance-noise</code>, <code>nearest-spacing</code> and <code>bvef-format</code>.</p>
+<p><strong>Cannot extend:</strong></p>
+<ul>
+<li>Search algorithms, optimizers, objectives or pruning. <code>docs/plugins.md</code>: "No plugin replaces a scoring algorithm, a search objective or the search's pruning." <code>docs/design/0006-plugin-api.md</code> ("Other candidates are not groups") says search strategies, objectives and robustness protocols are not plugin groups because they need the engine's internal state; its finding H1 explains why a plugin objective could let pruning discard the optimum.</li>
+<li>Plugin noise in a search. <code>workflows/local_radius_compute.py::validate_request</code> refuses a <code>noise_model</code> of kind <code>plugin</code> ("applies to the design evaluation only"); the service refuses it with <code>PLUGIN_NOISE_SEARCH</code>. Design 0006 lists it under "Scope after 1.0".</li>
+<li>Field and sensitivity scores. A noise plugin gives a localization covariance only (design 0006, P1); <code>field_relative</code>, <code>field_absolute</code>, <code>reference_field_absolute</code> and <code>sensitivity_tail</code> stay those of the same request under independent noise.</li>
+<li>Plugins in <code>perturb</code>, robustness studies, the electrode editor, signal simulation, on other heads, under conductivity scenarios, with a data prior, or in Pareto ranking.</li>
+<li>Any change to the joint search, head search or held-out protocol.</li>
+</ul>
+<hr />
+<h2 id="12-adding-a-method-without-breaking-results-and-caches">12. Adding a method without breaking results and caches<a class="headerlink" href="#12-adding-a-method-without-breaking-results-and-caches" title="Permanent link">&para;</a></h2>
+<h3 id="121-rules">12.1 Rules<a class="headerlink" href="#121-rules" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>Keep existing numbers unless the change is intended.</strong> A change that should not move numbers must reproduce the 118-case baseline (<code>tests/regression/phase4-baseline.json</code>, tolerance 0, macOS arm64) and <code>examples/expected.json</code> (4 examples, 39 scores, tolerance 1e-6). A new option whose default is the old behaviour must leave the default path bit-identical.</li>
+<li><strong>Defaults are omitted from the canonical request.</strong> This keeps the keys of existing requests. Follow it for every new request member (<code>schemas/radius_search.py</code>: "Absent and <code>null</code> are dropped, so every request of before keeps its canonical form and key").</li>
+<li><strong>Expect keys to move with any closure edit.</strong> Editing any module in a worker's closure (even a comment) changes the key of every kind whose closure holds it. This is by design: a stored result is never reused across code changes. Name the moved kinds and record them in <code>CHANGELOG.md</code> under "Scientific and identity changes", in the style of the 1.0.0 and 0.5.0 entries (key codes <code>D</code>, <code>E</code>, <code>Rad</code>, <code>V1</code>, <code>V2</code>, <code>St</code>, and the native forward cache).</li>
+<li><strong>Keep edits outside the closure where possible.</strong> Code that only the service, CLI or web app runs (<code>jobs/</code>, <code>schemas/</code>, <code>core/decision/</code>, <code>core/pareto.py</code>, <code>webapp/</code>) moves no key directly. Check with <code>closures.json</code>.</li>
+<li><strong>Regenerate derived files in the same commit:</strong><ul>
+<li><code>PYTHONPATH=src python -m eeglayoutlab.workers.closure --write</code> after any import change.</li>
+<li><code>PYTHONPATH=src python -m eeglayoutlab.adapters.resources --write</code> after editing a resource source (<code>configs/</code>, <code>webapp/public/</code>, <code>data/manifest.json</code>, <code>data/packages.json</code>, <code>examples/</code>).</li>
+<li><code>python -m eeglayoutlab.server.openapi contracts/generated/openapi.json</code> and <code>npm run generate:api-types</code> (in <code>webapp/</code>) after a schema or route change.</li>
+<li><code>python scripts/public_surface.py --write</code> after a public-surface change, with a CHANGELOG entry.</li>
+</ul>
+</li>
+<li><strong>Change the version string when behaviour changes.</strong> Update <code>ALGORITHM_VERSION</code> in <code>core/search/local_radius.py</code> so records say which search made them, and add the new string to <code>jobs/integrity.py::MASK_CHECKED_VERSIONS</code>; otherwise hits of the new version skip the surface-admissibility check. No test catches a missing entry. Do not change <code>SEED_NAMESPACE</code> unless you intend to change every seed.</li>
+<li><strong>Never publish partial results.</strong> Keep the rule that a deadline-limited result does not write <code>cache.json</code> (<code>jobs/radius.py::RadiusCache</code>, <code>jobs/kinds.py::deadline_flagged</code>). Respect the fixed work budget, so a result does not depend on machine speed.</li>
+<li><strong>Keep provenance honest.</strong> A result's <code>provenance.code_sha256</code> must name exactly the closure the key holds (<code>check_provenance</code>). Use <code>adapters.code_identity.digests(root, worker)</code>; do not hand-list files.</li>
+<li><strong>Old records stay readable.</strong> Readers of stored results (<code>jobs/radius.py::validate_worker_result</code>, <code>jobs/design_result.py::validate_design_result</code>) keep accepting every released schema. Add new result members as optional, or bump the result schema and keep reading the old one (as <code>RESULT_SCHEMAS</code> does for <code>design-evaluation/1</code>).</li>
+<li><strong>Respect the layers</strong> (section 1.2). Pure numerics go in <code>core/</code> with no file access, file reading in <code>forward/</code> or <code>adapters/</code>, request rules and orchestration in <code>workflows/</code>. Never import <code>jobs</code>, <code>server</code>, <code>cli</code>, <code>schemas</code>, <code>data</code>, <code>compat</code> or <code>figures</code> from a module a worker runs.</li>
+<li>
+<p><strong>Workflow for a change</strong> (plan 0006 rule 5, which plan 0007 keeps):</p>
+<ol>
+<li>Run the push gate on the commit (<code>--commit HEAD</code>).</li>
+<li>Get one independent review, and reproduce its findings before fixing them.</li>
+<li>Run the gate again.</li>
+<li>Make a local commit, authored by the maintainer's identity alone. No extra branch or worktree.</li>
+</ol>
+<p>Checks run on a scratch root with a temporary data directory, never on the author's installation (plan 0006 rule 6). Pushes are the maintainer's, because a push to <code>main</code> deploys the website through <code>pages.yml</code> (plan 0007 rule 3).</p>
+</li>
+</ol>
+<h3 id="122-measuring-identity-changes">12.2 Measuring identity changes<a class="headerlink" href="#122-measuring-identity-changes" title="Permanent link">&para;</a></h3>
+<p><code>tests/regression/whole_outputs.py</code> captures a request suite and compares identities. Its subcommands are <code>capture</code>, <code>text</code>, <code>identities</code> and <code>compare-identities</code>. A change that edits closure modules (or <code>jobs/launch.py</code> / <code>jobs/worker.py</code>, plan 0007 rule 1) should, per plan 0006 rule 1:</p>
+<ol>
+<li>Capture before and after, on a scratch root with empty caches, in the three forms: the QA root, a code-only root with the package store, and no root (<code>EEG_REGRESSION_PACKAGE</code>). The baseline is <code>s14</code> (plan 0007 rule 1).</li>
+<li>Show that every case computed (no cache hit) and that the inventory is complete: 118 cases, the four examples, the prior fit and the 17 formed identities.</li>
+<li>Check that the texts without identities are byte-equal (<code>cmp</code>).</li>
+<li>Add a <code>compare-identities --rule &lt;name&gt;</code> to <code>whole_outputs.py</code> that names exactly the modules allowed to differ, without <code>--ignore-code</code>. Existing rules include <code>dispatch</code>, <code>noise</code>, <code>metrics</code>, <code>formats</code>, <code>transition</code>, <code>round</code> and <code>one-zero</code>. Any other difference fails.</li>
+</ol>
+<hr />
+<h2 id="13-tests-a-new-method-needs">13. Tests a new method needs<a class="headerlink" href="#13-tests-a-new-method-needs" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What to add or run</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unit (core)</td>
+<td>Pure-array tests of the new search, objective or engine. For a pruned objective, compare pruned moves with full enumeration, and incremental scores with scores from scratch.</td>
+<td><code>tests/test_scoring_capabilities.py</code>, <code>tests/test_layout_search_metrics.py</code>, <code>tests/test_multiregion_search.py</code>, <code>tests/test_min_spacing.py</code></td>
+</tr>
+<tr>
+<td>Unit (request rules)</td>
+<td>Accept and refuse every value; defaults dropped; seed independence where intended</td>
+<td><code>tests/test_local_radius_compute.py</code>, <code>tests/test_seed_index.py</code>, <code>tests/test_design_evaluation*.py</code></td>
+</tr>
+<tr>
+<td>Schema parity</td>
+<td>Service schema accepts exactly what the workflow accepts; OpenAPI regenerated</td>
+<td><code>tests/test_schema_parity.py</code>, <code>tests/test_schema_service.py</code>, <code>tests/schema_parity/</code></td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>The worker end to end on synthetic data; head and joint modes if touched</td>
+<td><code>tests/test_workers.py</code>, <code>tests/test_head_search.py</code>, <code>tests/test_shared_radius_search.py</code>, <code>tests/cli/</code></td>
+</tr>
+<tr>
+<td>Python API</td>
+<td>Each entry from a fresh process; import side effects</td>
+<td><code>tests/test_api.py</code>, <code>tests/test_api_surface.py</code>, <code>tests/test_science_import.py</code></td>
+</tr>
+<tr>
+<td>Public surface</td>
+<td>Surface lock and result members</td>
+<td><code>tests/test_public_surface.py</code> (<code>scripts/public_surface.py --check</code>), <code>tests/test_public_results.py</code></td>
+</tr>
+<tr>
+<td>Closures and layers</td>
+<td>Manifest current; no service module in a closure; import directions</td>
+<td><code>tests/test_worker_closure.py</code>, <code>tests/test_resources.py</code>, <code>tests/cli/test_package_layers.py</code>, <code>tests/test_workflow_structure.py</code></td>
+</tr>
+<tr>
+<td>Keys</td>
+<td>Key matrix, plugin key matrix, head-search and design identities</td>
+<td><code>tests/service/test_key_matrix.py</code>, <code>tests/service/test_plugin_key_matrix.py</code>, <code>tests/service/test_head_search_identity.py</code>, <code>tests/service/test_design_identity.py</code></td>
+</tr>
+<tr>
+<td>Key parity on real records</td>
+<td>Every stored record re-derives its key (data tier)</td>
+<td><code>tests/service/test_key_parity.py</code>, with <code>EEG_KEY_PARITY_ROOT</code> (0.x records under the root) and <code>EEG_KEY_PARITY_DATA_DIR</code> (1.0 records)</td>
+</tr>
+<tr>
+<td>Regression</td>
+<td>118 cases at tolerance 0 (a fresh run needs <code>EEG_REGRESSION_ROOT</code> and macOS arm64, skipped otherwise); identity comparison</td>
+<td><code>tests/regression/test_phase4_baseline.py</code>, <code>tests/regression/phase4_baseline.py</code>, <code>tests/regression/whole_outputs.py</code></td>
+</tr>
+<tr>
+<td>Examples</td>
+<td>Four examples, 39 scores, tolerance 1e-6. <code>--update-expected</code> only for an intended method change; it is a maintainer tool.</td>
+<td><code>eeglayoutlab examples run [--skip-cross-head]</code>, <code>examples/expected.json</code></td>
+</tr>
+<tr>
+<td>Plugin examples</td>
+<td>Bundle comparison with and without the example plugins</td>
+<td><code>scripts/plugin_examples.py bundle</code></td>
+</tr>
+<tr>
+<td>Web app (if pages or TS change)</td>
+<td>Type check, lint, fast tests, i18n, build; a browser check in Chinese and English (plan 0006 rule 7)</td>
+<td><code>cd webapp &amp;&amp; npm run typecheck &amp;&amp; npm run lint &amp;&amp; npm run test:fast &amp;&amp; npm run test:i18n &amp;&amp; npm run build</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Push gate</strong> (<code>.githooks/push_gate.py</code>):</p>
+<ul>
+<li>Install it once with <code>python3 .githooks/push_gate.py --install</code>. It then acts on every push that updates <code>main</code>: it checks the commit out in <code>.push-gate/tree</code> and runs the Fast tier there (the interface checks, pytest sharded with <code>-m 'not data_bundle and not native_runtime'</code>, and the plugin bundle comparison).</li>
+<li>Run <code>python3 .githooks/push_gate.py --commit HEAD</code> before pushing. A commit that passed is not checked again.</li>
+<li><code>EEG_SKIP_PUSH_GATE=1</code> skips it. Logs go to <code>.push-gate/logs/</code>.</li>
+</ul>
+<p><strong>CI tiers</strong> (<code>.github/workflows/</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Tier</th>
+<th>Trigger</th>
+<th>Runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>checks.yml</code></td>
+<td>Fast</td>
+<td>push, pull request, dispatch</td>
+<td>Interface typecheck, lint, <code>test:fast</code> and build; <code>pip install -e '.[dev,service]'</code>; <code>pytest -m 'not data_bundle and not native_runtime'</code> with <code>EEG_REQUIRE_SCHEMA_PARITY=1</code>; plugin bundle</td>
+</tr>
+<tr>
+<td><code>data.yml</code></td>
+<td>Data</td>
+<td>push to <code>main</code>, nightly 03:17, dispatch; ubuntu-24.04 and macos-15</td>
+<td>Reports NOT READY when the default data set is neither cached nor published. Otherwise: <code>data verify</code> and <code>data compose</code>; <code>build_scalp_node_table --verify</code>; <code>pytest -m 'data_bundle and not native_runtime and not real_bank' --ignore=tests/service</code>; <strong>"Compute records through the service, then re-derive their keys"</strong> (a writable <code>eeglayoutlab serve</code> with its data directory at <code>EEG_KEY_PARITY_DATA_DIR</code> computes the browser fixtures with <code>build-browser-fixtures.mjs --skip-v2</code>, then <code>tests/service/test_key_parity.py</code> runs with <code>EEG_KEY_PARITY_ROOT</code>); <code>examples run --skip-cross-head</code>; the <code>real_bank</code> plugin tests; a real-bank test on a root without the scalp-node table; the example plugins on real data</td>
+</tr>
+<tr>
+<td><code>browser.yml</code></td>
+<td>Browser</td>
+<td>nightly 04:47, dispatch</td>
+<td>Computes fixtures with a writable <code>serve</code>, then runs <code>serve --cache-only</code> with Playwright in Chrome</td>
+</tr>
+<tr>
+<td><code>package.yml</code></td>
+<td>Package</td>
+<td><code>v*</code> tags, dispatch</td>
+<td>rattler-build of <code>cortech</code> and <code>eeglayoutlab</code>, a fresh micromamba environment, <code>data install</code>, <code>doctor --smoke</code> and <code>quickstart</code> (served, then stopped with Ctrl+C) without <code>--root</code>, <code>examples run --skip-cross-head</code>, the example plugins</td>
+</tr>
+<tr>
+<td><code>install.yml</code></td>
+<td>Install routes</td>
+<td>weekly, dispatch</td>
+<td>The documented Linux source route and the Intel Mac Docker route</td>
+</tr>
+<tr>
+<td><code>release.yml</code></td>
+<td>Release</td>
+<td><code>v*</code> tags, dispatch (dry run)</td>
+<td>Conda packages and the static client</td>
+</tr>
+<tr>
+<td><code>docs.yml</code></td>
+<td>Docs</td>
+<td>every push and pull request</td>
+<td>mkdocs strict build</td>
+</tr>
+<tr>
+<td><code>pages.yml</code></td>
+<td>Website</td>
+<td>after Fast checks pass on <code>main</code> (<code>workflow_run</code>), dispatch</td>
+<td>Builds and deploys the site</td>
+</tr>
+</tbody>
+</table>
+<p>The Native tier (SimNIBS, direct FEM) is manual on Apple Silicon macOS (<code>CONTRIBUTING.md</code>, "Verification tiers"). Bit-identical numbers are a macOS arm64 rule; Linux is checked within recorded tolerances (plan 0007 Q10).</p>
+<hr />
+<h2 id="14-reading-list">14. Reading list<a class="headerlink" href="#14-reading-list" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>File</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture and records</td>
+<td><code>docs/architecture.md</code></td>
+</tr>
+<tr>
+<td>Stability promises</td>
+<td><code>docs/stability.md</code></td>
+</tr>
+<tr>
+<td>Python API reference</td>
+<td><code>docs/python-api.md</code></td>
+</tr>
+<tr>
+<td>Result and request formats</td>
+<td><code>contracts/api-formats.md</code></td>
+</tr>
+<tr>
+<td>Method details</td>
+<td><code>docs/method-details.md</code></td>
+</tr>
+<tr>
+<td>Plugins</td>
+<td><code>docs/plugins.md</code>, <code>docs/design/0006-plugin-api.md</code>, <code>docs/design/0006-plugin-api-plan.md</code> (rules for every slice)</td>
+</tr>
+<tr>
+<td>Identity design</td>
+<td><code>docs/design/0003-identity-at-1.0.md</code></td>
+</tr>
+<tr>
+<td>1.0 plan, rules and decisions</td>
+<td><code>docs/design/0007-one-zero-plan.md</code></td>
+</tr>
+<tr>
+<td>Development rules and tiers</td>
+<td><code>CONTRIBUTING.md</code></td>
+</tr>
+<tr>
+<td>History of key changes</td>
+<td><code>CHANGELOG.md</code>, sections "Scientific and identity changes"</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="15-known-stale-statements-in-docs-and-docstrings">15. Known stale statements in docs and docstrings<a class="headerlink" href="#15-known-stale-statements-in-docs-and-docstrings" title="Permanent link">&para;</a></h2>
+<p>Statements found stale while this guide was checked were corrected with it (<code>contracts/api-formats.md</code>, <code>contracts/project-formats.md</code>, <code>docs/method-details.md</code>, the module docstrings of <code>jobs/radius.py</code> and <code>jobs/design_result.py</code>). One is left on purpose: it is in a worker closure, and editing it would move keys (section 12, rule 3). The code is right.</p>
+<table>
+<thead>
+<tr>
+<th>Location</th>
+<th>Says</th>
+<th>Code says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/eeglayoutlab/core/search/local_radius.py:7</code> (module docstring, in the radius closures)</td>
+<td>"Search version 6 builds on…"</td>
+<td><code>ALGORITHM_VERSION</code> is version 12 (<code>strict-radius-local/12-shared-spacing</code>). Correct it with the next change that moves the radius keys anyway.</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../CONTRIBUTING/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Contributing">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Contributing
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../scripts/" class="md-footer__link md-footer__link--next" aria-label="Next: Repository scripts">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Repository scripts
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

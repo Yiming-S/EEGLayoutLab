@@ -1,0 +1,3204 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../0003-identity-at-1.0/">
+      
+      
+        <link rel="next" href="../0005-k-channel-workflow-plan/">
+      
+      
+        
+          <link rel="alternate" href="../../" hreflang="en">
+        
+          <link rel="alternate" href="../../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>0004: Structure of the interface - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#0004--the-structure-of-the-interface" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              0004: Structure of the interface
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Question
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-interface-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The interface today
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-five-areas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Five areas
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-layout-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The layout page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-new-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. New layouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-evaluation-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Evaluation conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Analysis
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-workspace-and-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Workspace and projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Findings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#9-addresses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Addresses
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#10-order-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Order of work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consequences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consequences
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#implementation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implementation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Question
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-interface-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The interface today
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-five-areas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Five areas
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-layout-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The layout page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-new-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. New layouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-evaluation-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Evaluation conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Analysis
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-workspace-and-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Workspace and projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Findings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#9-addresses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Addresses
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#10-order-of-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Order of work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consequences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consequences
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#implementation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implementation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/design/0004-interface-structure.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="0004--the-structure-of-the-interface">0004 — The structure of the interface<a class="headerlink" href="#0004--the-structure-of-the-interface" title="Permanent link">&para;</a></h1>
+<ul>
+<li><strong>Status:</strong> proposed on 2026-11-23; accepted and implemented on 2026-11-24, with the deviations listed under "Implementation"</li>
+<li><strong>Date:</strong> 2026-11-23</li>
+<li><strong>Design:</strong> <a href="../0001-local-first-architecture/">0001 — Local-first application with a Python service</a>, decisions 1, 6, 7 and 9, open question "Plugin options in the interface"; <a href="../0001-phase-2-plan/">phase 2 plan</a>, slices 9 and 10 and "Interface changes"</li>
+</ul>
+<h2 id="question">Question<a class="headerlink" href="#question" title="Permanent link">&para;</a></h2>
+<p>The interface grew one page at a time while it served the hosted application. Phase 2 replaces the host. In slice 10 it removes the hosted features: visitor counts, the visibility control and project credentials. It keeps every page, path and request. This note decides how the pages of the local application are arranged: what each page is about, where shared parts live, which addresses stay and where explanations come from. It changes no request, record, result format or scientific identity.</p>
+<h2 id="the-interface-today">The interface today<a class="headerlink" href="#the-interface-today" title="Permanent link">&para;</a></h2>
+<p>The figures below were measured at 1440 × 900 on 5c2a577. The interface was built with <code>npm run build</code> and served by the Node host over a QA workspace with 491 records. The records include the cross-head evaluations of example 3.</p>
+<table>
+<thead>
+<tr>
+<th>Area in the top bar</th>
+<th>Tab</th>
+<th>Route</th>
+<th>Feature</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Results (<code>结果库</code>)</td>
+<td>Overview (<code>实验总览</code>)</td>
+<td><code>/</code></td>
+<td><code>features/overview</code></td>
+<td>Results of the total-area study, and presets that open the design page</td>
+</tr>
+<tr>
+<td></td>
+<td>Records (<code>布局记录</code>)</td>
+<td><code>/library</code></td>
+<td><code>features/library</code></td>
+<td>Every record, with filters and the Pareto panel</td>
+</tr>
+<tr>
+<td></td>
+<td>Comparison (<code>方案对比</code>)</td>
+<td><code>/decision</code></td>
+<td><code>features/decision</code></td>
+<td>Two records side by side, the position-offset test (<code>perturb</code>) and the comparison report</td>
+</tr>
+<tr>
+<td></td>
+<td>Projects (<code>研究项目</code>)</td>
+<td><code>/projects</code></td>
+<td><code>features/projects</code></td>
+<td>Projects with owner and viewer credentials, and deliveries</td>
+</tr>
+<tr>
+<td></td>
+<td>Robustness (<code>稳健性研究</code>)</td>
+<td><code>/robustness</code></td>
+<td><code>features/robustness</code></td>
+<td>Studies: seed repeats, grid offsets and heads</td>
+</tr>
+<tr>
+<td>Design (<code>布局设计</code>)</td>
+<td>Region design (<code>区域设计</code>)</td>
+<td><code>/design</code></td>
+<td><code>features/design</code></td>
+<td>Radius-constrained search</td>
+</tr>
+<tr>
+<td></td>
+<td>Electrode editor (<code>电极编辑</code>)</td>
+<td><code>/electrodes</code></td>
+<td><code>features/electrodes</code></td>
+<td>Copies of a layout with moved or disabled electrodes</td>
+</tr>
+<tr>
+<td></td>
+<td>Coordinate import (<code>坐标导入</code>)</td>
+<td><code>/coordinates</code></td>
+<td><code>features/decision</code> with <code>mode="coordinates"</code></td>
+<td>Four importers; evaluation under conditions; channel subsets from recordings</td>
+</tr>
+<tr>
+<td>Signal simulation (<code>信号仿真</code>)</td>
+<td>—</td>
+<td><code>/reception</code></td>
+<td><code>features/reception</code></td>
+<td>Sources, waveforms and artifacts on one layout</td>
+</tr>
+<tr>
+<td>Documentation (<code>文档</code>)</td>
+<td>Guide (<code>使用指南</code>)</td>
+<td><code>/guide</code></td>
+<td><code>app/guide</code></td>
+<td>How to use the application</td>
+</tr>
+<tr>
+<td></td>
+<td>Method (<code>建模与原理</code>)</td>
+<td><code>/method</code></td>
+<td><code>app/method</code></td>
+<td>Model, metrics and validation</td>
+</tr>
+<tr>
+<td>—</td>
+<td>—</td>
+<td><code>/results</code>, <code>/pilot-results</code></td>
+<td><code>features/results</code></td>
+<td>The historical radius batch and the first two-region prototype</td>
+</tr>
+<tr>
+<td>—</td>
+<td>—</td>
+<td><code>/deliveries</code></td>
+<td><code>features/projects</code></td>
+<td>Reads a delivery package in the browser, under its own header</td>
+</tr>
+</tbody>
+</table>
+<p>Nine properties make the interface hard to use and to extend:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Property</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I1</td>
+<td>A layout has no page. Each page names it by its own parameter: <code>a</code> and <code>b</code> (<code>/decision</code>, <code>/coordinates</code>), <code>saved</code> or <code>from</code> (<code>/design</code>), <code>parent</code> (<code>/electrodes</code>) or <code>record</code>. The header's current-layout bar reconciles them (<code>routeSelection</code> in <code>lib/workspace-navigation.ts</code>) and adds <code>layoutRecord</code>, <code>layoutState</code>, <code>layoutChannels</code> and <code>layoutRegions</code> to every link</td>
+<td>A layout's scores under other conditions, its edited copies and its signal experiments are found only through the library</td>
+</tr>
+<tr>
+<td>I2</td>
+<td>The values and rules of the evaluation conditions are one contract: <code>webapp/contracts/scientific-options.mjs</code>, mirrored in <code>src/eeglayoutlab/schemas/options.py</code> and checked by the parity tests. The forms that offer them are built three times. <code>features/design</code> builds the noise model and the data prior. <code>features/decision</code> builds the noise model, the conductivity scenario, the data prior and cross-session robustness. <code>features/robustness</code> builds the noise model, the conductivity scenario and heads</td>
+<td>Each new condition needs a form in several features; the noise models of 2026-11 went into all three. Labels and the combinations offered can drift from the contract</td>
+</tr>
+<tr>
+<td>I3</td>
+<td>Robustness has three entry points that answer different kinds of question. Cross-session robustness is an option of one evaluation (<code>robustness: "standard/1"</code>). The position-offset test is one <code>perturb</code> request. The studies of <code>/robustness</code> are sets of requests</td>
+<td>Users choose a page before they choose a question, and the pages do not say which kind they offer</td>
+</tr>
+<tr>
+<td>I4</td>
+<td>Choosers do not scale. The A and B selects of <code>/decision</code> have 117 entries each, many named alike and told apart only by head. The library spreads 491 records over 42 pages. Condition variants are folded by region count and label (<code>conditionGroupKey</code> in <code>lib/records-catalog.ts</code>), not by coordinates</td>
+<td>Finding a layout depends on its name</td>
+</tr>
+<tr>
+<td>I5</td>
+<td>Pages are long: <code>/decision</code> is 11,528 px tall, <code>/guide</code> 40,968 px and <code>/method</code> 222,635 px</td>
+<td>Content past the first screens is rarely reached</td>
+</tr>
+<tr>
+<td>I6</td>
+<td>Findings and work share a page. <code>/</code> is both the landing page and the results of one study (total area, Ernie only). The historical pages are reached only through links on <code>/</code> and <code>/results</code></td>
+<td>The application opens on one study's results instead of on the user's work</td>
+</tr>
+<tr>
+<td>I7</td>
+<td><code>/coordinates</code> and <code>/decision</code> are one feature in two modes, so the comparison parameters (<code>a</code>, <code>b</code>, thresholds) appear in the import page's address. The channel-subset tool (<code>features/data</code>), which works on recordings, also sits on the import page</td>
+<td>Import, comparison and recording analysis cannot change independently</td>
+</tr>
+<tr>
+<td>I8</td>
+<td>The method has two sources that have diverged. <a href="../../model-and-metrics/">Model and metrics</a> describes the optional noise models, model mismatch and other heads, cross-session robustness, multi-objective comparison, the data-derived prior and channel subsets. <code>/method</code> describes none of these. It still lists other heads, source priors and model mismatch as validation planned for a second stage (<code>阶段二计划</code>)</td>
+<td>A user of the interface reads a method that is out of date, and every change has to be written twice</td>
+</tr>
+<tr>
+<td>I9</td>
+<td>Hosted parts remain: the browser-scoped task list and visitor status in the header (<code>components/community-status.tsx</code>), the visibility control and project credentials. <code>/deliveries</code> has its own header</td>
+<td>Slice 10 removes visitor counts, the visibility control and project credentials. The browser-scoped task list and the separate header of <code>/deliveries</code> stay</td>
+</tr>
+</tbody>
+</table>
+<h2 id="requirements">Requirements<a class="headerlink" href="#requirements" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>No science change.</strong> Requests, their normalization, records, result formats and scientific identities stay as they are. The schema and key parity tests pass unchanged.</li>
+<li><strong>Stored addresses keep working.</strong> A project's <code>comparison_href</code> must be <code>/decision?</code> with <code>a</code> and <code>b</code> (record ids) and optionally <code>ar</code>, <code>thresholdMode</code>, <code>sensitivity</code>, <code>localization</code> and <code>p90</code> (<code>features/projects/research-delivery-format.mjs</code>). Delivery packages carry it. Saved links to the current pages open the equivalent page.</li>
+<li><strong>Every page is about one thing:</strong> a layout, a pair of records, a study, a project or a finding.</li>
+<li><strong>One implementation per function:</strong> the condition form, robustness and choosing a layout. One function may be offered on more than one page.</li>
+<li><strong>One source per explanation.</strong> A topic of the method is written once.</li>
+<li><strong>Static pages.</strong> The interface stays a static export (0001, phase 0). There are no dynamic path segments; a page reads its object from the query string.</li>
+<li><strong>The showcase uses the same pages,</strong> read-only (0001, decision 1; <a href="../../showcase/">showcase</a>).</li>
+<li><strong>Both languages,</strong> as today.</li>
+</ol>
+<h2 id="design">Design<a class="headerlink" href="#design" title="Permanent link">&para;</a></h2>
+<h3 id="1-five-areas">1. Five areas<a class="headerlink" href="#1-five-areas" title="Permanent link">&para;</a></h3>
+<p>The top bar becomes Workspace (<code>工作区</code>) · Layouts (<code>布局</code>) · Analysis (<code>分析</code>) · Findings (<code>研究结果</code>) · Documentation (<code>文档</code>). "Analysis" avoids a third use of <code>研究</code>, which already names projects (<code>研究项目</code>) and robustness studies (<code>稳健性研究</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Pages</th>
+<th>Replaces</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Workspace</td>
+<td><code>/</code>: the workspace home. <code>/projects</code>. <code>/deliveries</code>, opened from here in the common frame</td>
+<td>The overview as landing page, the header's task list</td>
+</tr>
+<tr>
+<td>Layouts</td>
+<td><code>/library</code>, listing layouts. <code>/layout?key=</code> (new). New layout: <code>/design</code> (search by regions), <code>/coordinates</code> (import). <code>/electrodes</code> (editor), opened from a layout</td>
+<td>The <code>结果库</code> records tab and the <code>布局设计</code> area</td>
+</tr>
+<tr>
+<td>Analysis</td>
+<td><code>/decision</code> (comparison), <code>/robustness</code> (studies), <code>/reception</code> (signal simulation of one layout), <code>/channels</code> (channel subsets from recordings, new)</td>
+<td>Comparison, robustness and simulation spread over three areas</td>
+</tr>
+<tr>
+<td>Findings</td>
+<td><code>/findings</code> (new): the total-area study, today's <code>/</code>. <code>/results</code> and <code>/pilot-results</code>, listed there as historical batches</td>
+<td>Results reached only from the landing page</td>
+</tr>
+<tr>
+<td>Documentation</td>
+<td><code>/guide</code>. The method in the documentation (section 8)</td>
+<td><code>/method</code> as a second source</td>
+</tr>
+</tbody>
+</table>
+<p>The showcase has no workspace, so it shows the other four areas.</p>
+<h3 id="2-the-layout-page">2. The layout page<a class="headerlink" href="#2-the-layout-page" title="Permanent link">&para;</a></h3>
+<p><code>/layout?key=&lt;layout key&gt;</code> shows one layout. <code>/layout?id=&lt;record id&gt;</code> opens the layout of that record.</p>
+<ul>
+<li><strong>Layout key.</strong> The key is the SHA-256 of the JSON text of <code>{xyz_mm, region_indices}</code> in Ernie native millimetres, the coordinates of <code>eeg-electrode-design/1</code>.<ul>
+<li>For a coordinate evaluation, the coordinates come from the request's <code>design</code>; for a search, from the result's layout.</li>
+<li>A head's mapped positions never enter the key, so the evaluations of one design on eleven heads share one key.</li>
+<li>A search result evaluated again from its record (as <code>/decision</code> does) has the same key. So has an import of its exported coordinates, when the export keeps the stored numbers.</li>
+<li>The design name does not enter the key.</li>
+<li>An edited copy has its own key and points to its parent through <code>parent_id</code>, as today.</li>
+</ul>
+</li>
+<li><strong>Where the key is computed.</strong> The interface computes it from a draft's coordinates. The service computes it for records and adds it to library summaries as <code>layout_key</code>, so the library can be listed and searched by layout. The key is never stored in a record and enters no scientific identity.</li>
+<li><strong>Header.</strong> Name, electrode and region count, and origin: search, import, or edit of another layout. A layout without an evaluation is shown as a draft; it has a key, so its page stays the same once it is evaluated.</li>
+<li><strong>View.</strong> The 3D head and the coordinate table, with the existing exports.</li>
+<li><strong>Evaluations.</strong> One row per record of the layout: condition labels (<code>recordConditionLabels</code>), the three retention scores and the threshold judgement. The nominal Ernie evaluation comes first.</li>
+<li><strong>Related.</strong> Edited copies, signal experiments, robustness studies and projects that include the layout.</li>
+<li><strong>Actions.</strong> Evaluate under a condition, the position-offset test, compare with another record, start a robustness study, simulate signals, copy and edit, add to a project, export.</li>
+</ul>
+<p>The other pages link to the layout page instead of passing their own selection parameters. The header's current-layout bar becomes the layout page's breadcrumb.</p>
+<h3 id="3-new-layouts">3. New layouts<a class="headerlink" href="#3-new-layouts" title="Permanent link">&para;</a></h3>
+<p>"New layout" is one menu with two sources, plus copying from a layout page:</p>
+<ul>
+<li><strong>Search by regions:</strong> <code>/design</code>, with the presets that sit on today's <code>/</code> ("按部位创建布局").</li>
+<li><strong>Import coordinates:</strong> <code>/coordinates</code> with one file input that recognizes the format. The formats are:<ul>
+<li>CSV or JSON, with or without a region column;</li>
+<li>a BIDS <code>electrodes.tsv</code> with <code>coordsystem.json</code>;</li>
+<li><code>.elc</code> and <code>.sfp</code>, asking the unit for <code>.sfp</code>;</li>
+<li>a list of 10-05 names.</li>
+</ul>
+</li>
+</ul>
+<p>Today these are four inputs. In phase 4 the formats come from <code>eeglayoutlab.coordinate_formats</code> (0001, decision 9). The import page no longer carries comparison parameters (I7).
+- <strong>Copy and edit:</strong> from a layout page into <code>/electrodes</code>.</p>
+<p>Each ends on the layout page. Until the workspace stores drafts (0001, decision 7: "saved layouts"), a draft lives in the address, as today.</p>
+<h3 id="4-evaluation-conditions">4. Evaluation conditions<a class="headerlink" href="#4-evaluation-conditions" title="Permanent link">&para;</a></h3>
+<p>One component, <code>EvaluationConditions</code>, offers the conditions for one action: search, evaluate, <code>perturb</code> or a study protocol. It adds no rules of its own.</p>
+<ul>
+<li><strong>Values</strong> come from <code>scientific-options.mjs</code>:<ul>
+<li><code>NOISE_MODEL_PRESETS</code> (five noise models);</li>
+<li><code>CONDUCTIVITY_SCENARIOS</code> (two, besides the default);</li>
+<li>the heads listed by <code>GET /api/design-evaluation/heads</code>;</li>
+<li>the data prior (<code>eeg-data-prior/1</code>);</li>
+<li><code>ROBUSTNESS_PROTOCOL</code>.</li>
+</ul>
+</li>
+<li><strong>What may be offered</strong> is decided by the contract's own normalizers: <code>normalizeNoiseModel</code>, <code>normalizeConductivityScenario</code>, <code>normalizeHeadId</code>, <code>normalizeRobustness</code> and <code>normalizeDataPrior</code>. They take the action or the other choices, so the component offers only combinations the service accepts. Today these are:<ul>
+<li>the brain-background noise model in design evaluation, not in the radius search;</li>
+<li>a conductivity scenario and a head with <code>evaluate</code> and in studies, never with <code>perturb</code>;</li>
+<li>cross-session robustness with <code>evaluate</code> only, and not with a conductivity scenario or a head;</li>
+<li>the data prior, which excludes a noise model and a head.</li>
+</ul>
+</li>
+<li><strong>Labels</strong> come from the contract's label functions (<code>noiseModelLabel</code>, <code>conductivityScenarioLabel</code>, <code>dataPriorLabel</code>) and the i18n catalogs. The same labels mark records everywhere.</li>
+<li><strong>Defaults</strong> are omitted from the request exactly as today (requirement 1).</li>
+</ul>
+<p>A new condition is then added to the contract and its Python mirror, and appears in every form. In phase 4 an extension's declared options enter the same contract. This is the interface's side of 0001's open question "Plugin options in the interface".</p>
+<h3 id="5-analysis">5. Analysis<a class="headerlink" href="#5-analysis" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Comparison</strong> stays at <code>/decision</code> with its parameters (requirement 2). The two selects become one chooser per side, with search and filters. Each lists layouts by <code>layout_key</code>, then the records of the chosen layout by condition, and sets <code>a</code> or <code>b</code> to that record.</li>
+<li><strong>One request or several.</strong> A question that one request answers is an action on the layout page:<ul>
+<li>an evaluation under a condition;</li>
+<li>cross-session robustness, which is an option of that evaluation;</li>
+<li>the position-offset test (<code>perturb</code>).</li>
+</ul>
+</li>
+</ul>
+<p>The comparison page offers the same actions for its two records. The offset test's result stays in the comparison report, which appends the latest result (<code>decisionMarkdown</code>). A question that needs a set of requests is a study on <code>/robustness</code>: seed repeats, grid offsets and heads. Each sends the requests it sends today.
+- <strong>Signal simulation</strong> keeps <code>/reception?record=</code> and is entered from the layout page.
+- <strong>Channel subsets.</strong> The tool that chooses channel subsets from recording summaries moves from <code>/coordinates</code> to <code>/channels</code>.</p>
+<h3 id="6-workspace-and-projects">6. Workspace and projects<a class="headerlink" href="#6-workspace-and-projects" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Workspace home.</strong> <code>/</code> shows the workspace's queue (0001, decision 6), recent layouts, studies and projects. It replaces the browser-scoped task list in the header.</li>
+<li><strong>Projects.</strong> Slice 9 moves projects into the workspace and slice 10 removes credentials. This note only places them under Workspace.</li>
+<li><strong>Deliveries.</strong> <code>/deliveries</code> uses the common frame. It still works without a service.</li>
+</ul>
+<h3 id="7-findings">7. Findings<a class="headerlink" href="#7-findings" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>/findings</code> holds the total-area study, today's <code>/</code>, with its parameters (<code>domain</code>, <code>area</code>, <code>r</code>, <code>metric</code>, <code>ar</code>).</li>
+<li><code>/results</code> and <code>/pilot-results</code> keep their paths and are listed on <code>/findings</code> as historical batches, each with its protocol and date.</li>
+<li>In the showcase, <code>/</code> opens <code>/findings</code>.</li>
+</ul>
+<h3 id="8-documentation">8. Documentation<a class="headerlink" href="#8-documentation" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The method has one source:</strong> the Markdown under <code>docs/</code> (<a href="../../model-and-metrics/">model and metrics</a>, <a href="../../validation/">validation</a>, <a href="../../robustness-studies/">robustness studies</a>). Topics that only <code>/method</code> covers, such as the pilot and the historical batches, move there. Its validation plan is replaced by <a href="../../validation/">validation</a>.</li>
+<li><strong>Offline.</strong> The application works without a network, so the package includes the built documentation site, and the local service serves it under <code>/docs/</code>. The showcase links to the published site.</li>
+<li><strong>In the interface.</strong> Each page keeps a short explanation of what it shows, bilingual, as <code>RetentionExplainer</code> and <code>SimulationExplainer</code> do today. Each explanation links to its chapter. <code>/method</code> becomes an index of those chapters, and its old <code>#section</code> links open the chapter that took the section over.</li>
+<li><strong>Guide.</strong> <code>/guide</code> stays in the interface, bilingual, rewritten for the five areas with one short section per task.</li>
+<li><strong>Chinese.</strong> The method chapters are in English, as the paper is. Chinese chapters can be added beside them, as for installation (<code>*.zh-CN.md</code>).</li>
+</ul>
+<h3 id="9-addresses">9. Addresses<a class="headerlink" href="#9-addresses" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Today</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code> with overview parameters</td>
+<td><code>/findings</code> with the same parameters</td>
+</tr>
+<tr>
+<td><code>/</code> without parameters</td>
+<td>The workspace home</td>
+</tr>
+<tr>
+<td><code>/library?record=</code> of a search, coordinate evaluation or edited copy</td>
+<td><code>/layout?id=</code></td>
+</tr>
+<tr>
+<td><code>/library?record=</code> of a signal experiment</td>
+<td>Unchanged</td>
+</tr>
+<tr>
+<td><code>/method#&lt;section&gt;</code></td>
+<td>The chapter that took the section over</td>
+</tr>
+<tr>
+<td><code>/coordinates</code> with <code>a</code>, <code>b</code> or thresholds</td>
+<td><code>/coordinates</code> without them</td>
+</tr>
+<tr>
+<td><code>layoutRecord</code>, <code>layoutState</code>, <code>layoutChannels</code>, <code>layoutRegions</code> on any page</td>
+<td>Ignored; new links no longer add them</td>
+</tr>
+<tr>
+<td>Every other path and parameter, including <code>/decision</code></td>
+<td>Unchanged</td>
+</tr>
+</tbody>
+</table>
+<p>Redirects run in the page, since the interface is static. They stay for the 0.x series.</p>
+<p><strong>Departure (2026-12-16; <a href="../0007-one-zero-plan/">plan 0007</a>, Q3).</strong> The redirects stay through 1.x: 1.0 removes nothing users can see.</p>
+<h3 id="10-order-of-work">10. Order of work<a class="headerlink" href="#10-order-of-work" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>Now, on either host.</strong> None of these changes an address that is stored or a request flow.<ul>
+<li>the conditions component (I2);</li>
+<li>the chooser on <code>/decision</code> (I4), first by record and then by layout once <code>layout_key</code> exists;</li>
+<li><code>/channels</code>, and comparison parameters out of <code>/coordinates</code> (I7);</li>
+<li>the method in one source (I8): the topics that only <code>/method</code> covers are written into <code>docs/</code>.</li>
+</ul>
+</li>
+<li><strong>After slice 10, before the phase 3 release:</strong><ul>
+<li><code>layout_key</code>, <code>/layout</code> and a layout-first library (I1, I4);</li>
+<li>the workspace home, <code>/findings</code>, the five-area top bar and the redirects (I6);</li>
+<li>the actions of section 5 (I3);</li>
+<li><code>/deliveries</code> in the common frame (I9).</li>
+</ul>
+</li>
+</ol>
+<p>Slice 10 must show that every browser workflow passes against the Python service. Changing the pages at the same time would leave a failure ambiguous between the host and the interface.
+3. <strong>With phase 3:</strong>
+    - the documentation in the package and <code>/docs/</code> in the service;
+    - the showcase on the new structure;
+    - the guide rewritten.</p>
+<p><strong>Tests.</strong></p>
+<ul>
+<li>The browser workflows (<code>scripts/check-workflows-browser.mjs</code>) follow the new pages.</li>
+<li>The i18n check covers the new labels.</li>
+<li>The contract and parity tests pass unchanged (requirement 1).</li>
+<li>New tests check that:<ul>
+<li>each old address opens its new page;</li>
+<li>the interface and the service compute the same <code>layout_key</code>;</li>
+<li>the condition form offers exactly the combinations that the contract's normalizers accept.</li>
+</ul>
+</li>
+</ul>
+<h2 id="consequences">Consequences<a class="headerlink" href="#consequences" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A new condition, importer or robustness protocol is added in one place.</li>
+<li>The library lists layouts; a record view remains for audits.</li>
+<li><code>layout_key</code> is a new field of the library API, though not of any record or identity.</li>
+<li>The phase 3 package grows by the built documentation, and its build needs MkDocs.</li>
+<li>The full method is in English until Chinese chapters are written; the per-page explanations stay bilingual.</li>
+<li>Redirect code stays in the interface until 1.0. (2026-12-16: through 1.x instead; <a href="../0007-one-zero-plan/">plan 0007</a>, Q3.)</li>
+<li>Screenshots and wording in the guide and in <code>docs/</code> that name the old areas need updating.</li>
+</ul>
+<h2 id="implementation">Implementation<a class="headerlink" href="#implementation" title="Permanent link">&para;</a></h2>
+<p>The three stages of section 10 were implemented together on 2026-11-24, before slice 10. Section 10 asked for stage 2 after slice 10 so that a failing browser workflow would point at either the host or the interface. That reason now applies the other way: slice 10 must run the browser workflows against the Python service on the new pages.</p>
+<p>What was built:</p>
+<ul>
+<li><strong>Areas.</strong> The top bar has the five areas of section 1 (<code>lib/workspace-navigation.ts</code>). <code>/</code> is the workspace home (<code>features/workspace</code>): new layout, recent layouts, computation tasks, robustness studies and projects.</li>
+<li><strong>Layout page.</strong> <code>/layout?key=</code> and <code>/layout?id=</code> (<code>features/layout</code>, <code>lib/layout-page.ts</code>). The service adds <code>layout_key</code> to library summaries (<code>schemas/layout_key.py</code>); <code>contracts/layout-key.mjs</code> computes the same key, and <code>tests/service/test_layout_key.py</code> checks both. The page lists every evaluation of the layout, nominal first, with the threshold judgement; shows the chosen record's coordinates and scores; links to the comparison, the offset test, signal simulation and a robustness study; and lists edited copies and signal experiments.</li>
+<li><strong>Library.</strong> One row per layout key, with the three retention scores. "查看布局" opens the layout page. A <code>/library?record=</code> address of a search, coordinate evaluation or the like redirects to <code>/layout?id=</code>.</li>
+<li><strong>Chooser.</strong> On <code>/decision</code>, each side chooses a layout and then one of its evaluations (<code>features/decision/record-picker.tsx</code>). A short conclusion compares the two records under the current thresholds.</li>
+<li><strong>Conditions.</strong> <code>features/conditions/evaluation-conditions.tsx</code> serves the design, comparison and robustness pages.</li>
+<li><strong>Other pages.</strong> <code>/channels</code> holds the channel-subset tool. <code>/findings</code> holds the total-area study and lists both historical batches with protocol and date. <code>/deliveries</code> uses the common header without the service. <code>/reception</code> starts with the choice of layout. <code>/robustness</code> can start from a saved 64-electrode layout.</li>
+<li><strong>Documentation.</strong> <code>/method</code> is an index of the chapters in <code>docs/</code> (<code>lib/method-index.ts</code>). Its old anchors point to their matching chapters when available in the selected language. The local service serves the English build under <code>/docs/</code> and the Chinese build under <code>/docs/zh-CN/</code> (<code>--docs</code>, default <code>R/site</code>). When the selected build is absent, links open the matching Markdown on GitHub. The English <a href="../../method-details/">method details</a> and <a href="../../historical-studies/">historical studies</a> preserve material formerly published only in <code>/method</code>.</li>
+<li><strong>Guide.</strong> <code>/guide</code> is rewritten for the five areas.</li>
+</ul>
+<p>Deviations from the design:</p>
+<ul>
+<li><strong>Selection parameters.</strong> <code>layoutRecord</code>, <code>layoutState</code>, <code>layoutChannels</code> and <code>layoutRegions</code> are still written and read for drafts and edited copies, whose state lives in the address (section 3). Saved layouts are named by their id or key.</li>
+<li><strong><code>a</code> on <code>/coordinates</code>.</strong> It is kept for one case: reopening a saved coordinate evaluation, with <code>annotation_a</code>. Thresholds and <code>b</code> are no longer written there.</li>
+<li><strong>Editor rows.</strong> Edited copies are not given a layout key in the library; they are listed on their parent's layout page.</li>
+<li><strong>Per-page explanations.</strong> <code>RetentionExplainer</code> and <code>SimulationExplainer</code> were rendered only on <code>/method</code>, so they were removed with it. Pages keep their short bilingual texts, and the performance card links to the metrics chapter through the <code>/method</code> index.</li>
+<li><strong>Package.</strong> The built documentation is not yet in a package; that waits for the phase 3 package. The showcase links to GitHub.</li>
+<li><strong>Header task list.</strong> The visitor status in the header stays until slice 10 (I9). The workspace home shows the tasks as well.</li>
+</ul>
+<h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
+<p>Accepted on 2026-11-24, all seven as recommended.</p>
+<ol>
+<li><strong>Five areas:</strong> Workspace, Layouts, Analysis, Findings, Documentation (section 1). Recommended.</li>
+<li><strong>A layout page at <code>/layout?key=</code>.</strong> The key is the SHA-256 of the Ernie-native <code>{xyz_mm, region_indices}</code>. It is computed by the interface and the service, never stored, and enters no identity (section 2). Recommended.</li>
+<li><strong>Paths stay except <code>/</code>.</strong> <code>/</code> becomes the workspace home. <code>/layout</code>, <code>/findings</code> and <code>/channels</code> are new. Old overview addresses redirect, and selection parameters are dropped (sections 1 and 9). Recommended.</li>
+<li><strong>One condition form on top of the existing contract.</strong> It takes values, rules and labels from <code>scientific-options.mjs</code> and adds none of its own (section 4). Recommended.</li>
+<li><strong>One request is an action, several are a study.</strong> Cross-session robustness and the offset test are actions of the layout and comparison pages; repeats and heads are studies on <code>/robustness</code> (section 5). Recommended.</li>
+<li><strong>The method has one source in <code>docs/</code>.</strong> The service serves it offline; the interface keeps short bilingual explanations that link to it (section 8). Recommended. The alternative is to keep <code>/method</code> as the bilingual source and bring it up to date with <code>docs/</code>. That keeps Chinese, but every change is written twice.</li>
+<li><strong>Order:</strong> stage 1 now; stage 2 after slice 10 and before the phase 3 release; stage 3 with phase 3 (section 10). Recommended.</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../0003-identity-at-1.0/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 0003: Identity change (0.4.0)">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                0003: Identity change (0.4.0)
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../0005-k-channel-workflow-plan/" class="md-footer__link md-footer__link--next" aria-label="Next: 0005: 8–64-channel layouts, in slices">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                0005: 8–64-channel layouts, in slices
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,3693 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../0001-phase-2-plan/">
+      
+      
+        <link rel="next" href="../0001-phase-4-plan/">
+      
+      
+        
+          <link rel="alternate" href="../../" hreflang="en">
+        
+          <link rel="alternate" href="../../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>0001: Phase 3 plan - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#0001-phase-3--distribution-in-slices" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              0001: Phase 3 plan
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-every-slice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for every slice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slices
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Slices">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slice-1--fast-checks-on-both-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 1 — fast checks on both platforms
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-2--installed-root-worker-interpreter-and-read-only-refusal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 2 — installed root, worker interpreter and read-only refusal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-3--environment-identity-rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 3 — environment identity rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-4--command-line-design-and-coordinate-exports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 4 — command line: design and coordinate exports
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-5--command-line-layout-figure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 5 — command line: layout figure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-6--command-line-evaluate-search-and-study" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 6 — command line: evaluate, search and study
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-7--examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 7 — examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-8--data-install-by-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 8 — data install by name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-9--the-recipe-after-0002-and-the-exit-rehearsed-on-this-mac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 9 — the recipe after 0002, and the exit rehearsed on this Mac
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-10--ci-data-tier-and-package-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 10 — CI: data tier and package job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-11--command-line-pareto-eeg-summary-and-prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 11 — command line: pareto, eeg-summary and prior
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-12--command-line-channel-subsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 12 — command line: channel subsets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-13--command-line-mni-and-head-frame-coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 13 — command line: MNI and head-frame coordinates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-14--documentation-for-the-installed-application" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 14 — documentation for the installed application
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-15--showcase-on-the-python-service" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 15 — showcase on the Python service
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-16--ci-browser-tier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 16 — CI: browser tier
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-17--release-workflow-and-versioned-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 17 — release workflow and versioned documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-18--linux-verification-needs-linux" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 18 — Linux verification (needs Linux)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#public-steps-a-checklist-for-the-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Public steps: a checklist for the user
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-phase-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not in phase 3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-byte-equality-can-break" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where byte equality can break
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-every-slice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for every slice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slices
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Slices">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slice-1--fast-checks-on-both-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 1 — fast checks on both platforms
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-2--installed-root-worker-interpreter-and-read-only-refusal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 2 — installed root, worker interpreter and read-only refusal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-3--environment-identity-rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 3 — environment identity rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-4--command-line-design-and-coordinate-exports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 4 — command line: design and coordinate exports
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-5--command-line-layout-figure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 5 — command line: layout figure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-6--command-line-evaluate-search-and-study" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 6 — command line: evaluate, search and study
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-7--examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 7 — examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-8--data-install-by-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 8 — data install by name
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-9--the-recipe-after-0002-and-the-exit-rehearsed-on-this-mac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 9 — the recipe after 0002, and the exit rehearsed on this Mac
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-10--ci-data-tier-and-package-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 10 — CI: data tier and package job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-11--command-line-pareto-eeg-summary-and-prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 11 — command line: pareto, eeg-summary and prior
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-12--command-line-channel-subsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 12 — command line: channel subsets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-13--command-line-mni-and-head-frame-coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 13 — command line: MNI and head-frame coordinates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-14--documentation-for-the-installed-application" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 14 — documentation for the installed application
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-15--showcase-on-the-python-service" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 15 — showcase on the Python service
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-16--ci-browser-tier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 16 — CI: browser tier
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-17--release-workflow-and-versioned-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 17 — release workflow and versioned documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-18--linux-verification-needs-linux" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 18 — Linux verification (needs Linux)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#public-steps-a-checklist-for-the-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Public steps: a checklist for the user
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-phase-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not in phase 3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-byte-equality-can-break" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where byte equality can break
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/design/0001-phase-3-plan.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="0001-phase-3--distribution-in-slices">0001, phase 3 — distribution, in slices<a class="headerlink" href="#0001-phase-3--distribution-in-slices" title="Permanent link">&para;</a></h1>
+<ul>
+<li><strong>Status:</strong> accepted on 2026-11-25 with every recommended default (decisions U8 to U28); slices 1 to 17 done on macOS and slice 18 assertions wired (first Linux CI runs await push).</li>
+<li><strong>Date:</strong> 2026-11-25</li>
+<li><strong>Design:</strong> <a href="../0001-local-first-architecture/">0001 — Local-first application with a Python service</a>, migration table, phase 3; <a href="../0002-installed-scientific-root/">0002 — The scientific root of an installed application</a>; decision U5 of the <a href="../0001-phase-2-plan/#decisions">phase 2 plan</a></li>
+</ul>
+<p>Phase 3 makes EEGLayoutLab installable without a checkout. Its work, from 0001's migration table: data package commands, conda-forge packages (cortech included), CI on both platforms, the documentation site, the public repository and the static showcase. U5 adds the scientific commands of the command line, which move from the Node CLI (<code>webapp/scripts/eeglayoutlab.mjs</code>) to Python, because the installed package has no Node at run time. 0002, accepted on 2026-11-23, decides where R lies in an installed application (implemented across slices 2, 3, 8 and 9 below).</p>
+<p>The exit criterion of 0001 is one sentence: on a fresh Mac and a fresh Linux machine, install from conda-forge, run <code>eeglayoutlab data install</code>, run the examples and match the expected scores. Split into what can be checked:</p>
+<ol>
+<li><strong>Install.</strong> <code>eeglayoutlab</code> installed from conda-forge into a new environment starts, finds its scientific root and runs its workers with the environment's interpreter, on macOS arm64 and Linux x86_64.</li>
+<li><strong>Data.</strong> <code>eeglayoutlab data install</code> fetches, verifies and places the packages the examples need: <code>base</code> (0.41 GB) for examples 1 and 2; <code>head-ernie_xh</code> and the ten IXI heads of <code>examples/03-cross-head/heads.json</code> (13.34 GB) for example 3.</li>
+<li><strong>Examples.</strong> <code>eeglayoutlab examples run</code> reproduces <code>examples/expected.json</code>: 24 scores within 1e-6.</li>
+</ol>
+<p>How each will be shown:</p>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>On this Mac</th>
+<th>Needs Linux</th>
+<th>Needs a public step by the user</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Install</td>
+<td>A new environment from a locally built channel (cortech and eeglayoutlab built with rattler-build), outside any checkout, with an empty data directory (slice 9)</td>
+<td>The package job on fresh CI runners, macOS arm64 and Linux x86_64, from the channel the job builds (slice 10); slice 18</td>
+<td>cortech and eeglayoutlab on conda-forge. conda-forge builds from a public source, so the eeglayoutlab submission follows the public switch (U28) and cortech's feedstock (U22)</td>
+</tr>
+<tr>
+<td>2. Data</td>
+<td><code>data install</code> by name from a <code>file://</code> mirror of local packages (slices 8 and 9)</td>
+<td>From the CI cache (slice 10)</td>
+<td>The packages published (U18), and for example 3 the IXI licence decision first (U20)</td>
+</tr>
+<tr>
+<td>3. Examples</td>
+<td><code>examples run</code> on a scratch root (slice 7) and in the slice 9 environment</td>
+<td>The CI data and package jobs (slice 10); slice 18</td>
+<td>None beyond 1 and 2</td>
+</tr>
+</tbody>
+</table>
+<p>So the phase's code can be finished and rehearsed privately on this Mac. The literal exit, from conda-forge with published data on fresh machines, comes after the public steps of the <a href="#public-steps-a-checklist-for-the-user">checklist</a>.</p>
+<p><strong>Carried over from phase 2.</strong> Its exit is open (<a href="../0001-phase-2-plan/#phase-2-results">phase 2 results</a>): criterion 4, CI green, is slice 1 here plus the user's first push; criterion 1, the live key comparison on the installation itself, needs the user's OK for a cache-only run there; criterion 2 waits for a new fixture of <code>check-radius-recovery-live.mjs</code>, which is a scientific choice. Neither of the last two is a slice of this plan.</p>
+<p>Notation as in the phase 2 plan and 0002: <strong>R</strong> the scientific root, <strong>W</strong> a workspace, <strong>P</strong> a conda prefix (<code>sys.prefix</code>); the <strong>installed form</strong> is the package in <code>P/lib/python3.11/site-packages/eeglayoutlab</code> with R at <code>P/share/eeglayoutlab/root</code>. The identities are D (design evaluation), E (editor), V1 and V2 (reception), St (studies) and Rad (radius search).</p>
+<h2 id="rules-for-every-slice">Rules for every slice<a class="headerlink" href="#rules-for-every-slice" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Node stays the reference</strong> for every command it still has, until phase 4. <code>webapp/scripts/eeglayoutlab.mjs</code> and <code>examples/run-examples.mjs</code> stay unchanged (U10). Each slice's Node drivers (<code>tests/cli/parity/*.mjs</code>, beside <code>tests/service/parity/</code>) import <code>webapp/lib/*.ts</code> and the Node CLI directly. They run on Node 26.5.0 and 24.22.3 and skip without Node unless <code>EEG_REQUIRE_SCHEMA_PARITY=1</code>.</li>
+<li><strong>Checkout keys never change</strong> (0001, decision 8). A slice that touches <code>jobs/</code> passes the full key parity suite and the real-root tier unchanged. Installed-form rows appear only where a checkout has none (0002, requirement 1).</li>
+<li><strong>JSON.</strong> Every value that is hashed, stored, written or compared as text goes through <code>eeglayoutlab.schemas.jsjson</code>. No Python <code>json</code> in <code>jobs/</code> and <code>server/</code>; the guard test is extended to the new <code>core/</code>, <code>figures/</code> and the command line's scientific modules.</li>
+<li><strong>No eager imports.</strong> Building the application imports no job module. The command line imports Pydantic and job modules only in the commands that need them.</li>
+<li><strong>No accidental identity change,</strong> as in phase 2: no new top-level <code>src/compact_eeg/*.py</code>, no edit of the code-identity files, <code>DATA_PRIOR_FILES</code> or the worker inputs under <code>webapp/public</code>; a deliberate change updates the identity-input manifest in the same commit. <code>data/SOURCES.md</code> is a file of the <code>base</code> package and is not edited. Records stay at <code>R/results/v2/*_jobs</code> (U1), and the API version stays <code>1</code>.</li>
+<li><strong>The author's installation is read-only.</strong> Nothing is written there, and no service or computation runs against it. Live and data runs use scratch roots made of APFS clones (<code>cp -c</code>): the installation's <code>base</code> data and <code>.runtime</code>, the heads in its <code>artifacts/qa-portable-heads-2026-11-23</code>, the 2026-11-23 conda environment. The user is asked before the first such run.</li>
+<li><strong>Downloads are asked first,</strong> with source and size, after checking what is installed or cached (U23).</li>
+<li><strong>Nothing public without the user:</strong> no push, tag, release, Pages deploy, change of repository visibility, conda-forge pull request or data upload. Workflows are written and parsed locally; they run when the user pushes.</li>
+<li><strong>Linux steps are marked "needs Linux".</strong> They run on a CI runner after the user pushes, or on a machine the user names. The author's Linux test host is busy with experiments and is not used.</li>
+<li><strong>Done for a slice:</strong> on macOS, the interface's typecheck, lint, <code>test:fast</code> and build, pytest outside <code>data_bundle</code> and <code>native_runtime</code> with <code>EEG_REQUIRE_SCHEMA_PARITY=1</code> (the service tier and the native tier), the slice's Node drivers on both Node versions, <code>test_node_test_map.py</code>, and the slice's opt-in checks once on a scratch root. The workflows parse. CI on both platforms follows the user's push.</li>
+</ul>
+<h2 id="slices">Slices<a class="headerlink" href="#slices" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Slice</th>
+<th>Usable afterwards</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Fast checks on both platforms</td>
+<td>The fast tier passes on macOS; <code>checks.yml</code> runs it on Linux x86_64 and macOS arm64 once pushed</td>
+<td>small</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Installed root, worker interpreter and read-only refusal</td>
+<td>An installed package finds R, runs its workers with <code>P/bin/python</code>, refuses a read-only R, and exports deliveries</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Environment identity rows</td>
+<td>Installed D, E, V2 and St identities name the environment that computes them</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Command line: design and coordinate exports</td>
+<td><code>eeglayoutlab design</code>; <code>eeglayoutlab export</code> to BIDS, MNE (<code>.elc</code>) and EEGLAB (<code>.sfp</code>)</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Command line: layout figure</td>
+<td><code>eeglayoutlab export --format svg</code></td>
+<td>medium</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Command line: evaluate, search and study</td>
+<td><code>eeglayoutlab evaluate</code>, <code>search</code>, <code>study</code></td>
+<td>large</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Examples</td>
+<td><code>eeglayoutlab examples run</code></td>
+<td>small</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Data install by name</td>
+<td><code>eeglayoutlab data install [NAME ...]</code>, a default set, a mirror, compose after install</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>9</td>
+<td>The recipe after 0002, and the exit rehearsed on this Mac</td>
+<td>A locally built package that installs, installs its data and passes the examples</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>10</td>
+<td>CI: data tier and package job</td>
+<td>Workflows for the data tests and for installs on fresh runners</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Command line: pareto, eeg-summary and prior</td>
+<td>Those three commands</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Command line: channel subsets</td>
+<td><code>eeglayoutlab channels</code></td>
+<td>medium</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Command line: MNI and head-frame coordinates</td>
+<td><code>export --format mni</code>; MNI, landmark and <code>.elc</code>/<code>.sfp</code> inputs to <code>design</code></td>
+<td>large</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Documentation for the installed application</td>
+<td>Installation guides, the command line, release notes</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Showcase on the Python service</td>
+<td>The showcase's data regenerated without the Node host</td>
+<td>small</td>
+</tr>
+<tr>
+<td>16</td>
+<td>CI: browser tier</td>
+<td>Key workflows in a browser against <code>serve --cache-only</code></td>
+<td>large</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Release workflow and versioned documentation</td>
+<td>A tag builds every release asset into a draft release</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Linux verification</td>
+<td>Every "needs Linux" step of slices 1 to 17 run once</td>
+<td>medium</td>
+</tr>
+</tbody>
+</table>
+<p>Slice 1 comes first so that each later slice's Linux half can run on CI as soon as the user pushes. The installed form comes next, because every command of the exit runs in it; then the command line of the examples' path, data install, and the package that puts them together. Slices 1 to 10 are the exit path. Slices 11 to 17 complete the phase's work and do not gate the exit (U9).</p>
+<h3 id="slice-1--fast-checks-on-both-platforms">Slice 1 — fast checks on both platforms<a class="headerlink" href="#slice-1--fast-checks-on-both-platforms" title="Permanent link">&para;</a></h3>
+<p>The fast tier, which 0001 decision 11 runs on every push, is made to pass and is configured for both platforms.</p>
+<ul>
+<li><code>.github/workflows/checks.yml</code> becomes a matrix over Linux x86_64 (<code>ubuntu-24.04</code>) and macOS arm64 (a pinned arm64 label), with the interface checks and the Python tests in separate jobs, each with its own time limit. Node 24.22.3 on both platforms and 26.5.0 on Linux replace the floating <code>22</code>; Python stays 3.11. <code>EEG_REQUIRE_SCHEMA_PARITY=1</code> and the check that no payload or runtime is present stay. While the repository is private, macOS runs on pull requests to <code>main</code>, pushes to <code>main</code> and by hand (U25).</li>
+<li><code>tests/test_iid_pin.py</code> has no marker, so the fast tier runs it, and its comparison with the pre-noise-model arithmetic fails on <code>main</code>. The cause is found and fixed, not quarantined (U24). If the fix is a science change, it is a deliberate identity change with its own decision.</li>
+<li>The <code>check-operations.mjs</code> hang, about one <code>test:fast</code> run in four, is fixed, or the file gets its own time limit.</li>
+<li>The engines floor becomes <code>&gt;=22.18.0</code> (<code>webapp/package.json</code>, <code>README.md</code>), which the scripts that import <code>.ts</code> files and <code>docs/command-line.md</code> already need.</li>
+<li><strong>Files:</strong> <code>.github/workflows/checks.yml</code>, <code>tests/test_iid_pin.py</code> or the code it pins, <code>webapp/scripts/check-operations.mjs</code>, <code>webapp/package.json</code>, <code>README.md</code>, <code>CONTRIBUTING.md</code> (the verification tiers).</li>
+<li><strong>Tests and parity:</strong> the fast tier as listed under "Done for a slice", under Node 24.22.3 and 26.5.0. No key changes. The workflow parses (PyYAML).</li>
+<li><strong>On this Mac:</strong> everything but running the workflow.</li>
+<li><strong>Needs Linux:</strong> the first CI run, which needs a push by the user. It is the first run ever: the Linux branch of the identities (B9), the Linux run path and the macOS runner have never run there.</li>
+<li><strong>Downloads (asked first):</strong> none for Node: phase 2's Node 24.22.3 is at <code>/Applications/ChatGPT.app/Contents/Resources/cua_node/bin</code>. Optionally actionlint, a few MB.</li>
+<li><strong>Size:</strong> small, unless the <code>test_iid_pin</code> cause is a science change.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-25. <code>test_iid_pin</code>: <code>information_retention_unclipped</code> (main 291641c) follows from the pinned Cholesky factor, reference precision and closed-form iid noise log-determinants; it is pinned bit for bit and checked against log det(P K Pᵀ) at rtol 1e-9, with no code, science or key change. <code>check-operations.mjs</code>: <code>t.after</code> hooks run first in, first out and stop at a failure, so the temporary directory was removed while the request log still wrote into it (ENOTEMPTY) and the skipped server close hung the file; its cleanups now run last in, first out, all of them (before: 4 hangs in 40 runs; after: none in 220). <code>checks.yml</code>: interface (20 min) and Python (75 min) jobs on <code>ubuntu-24.04</code> with Node 24.22.3 and 26.5.0 and on <code>macos-15</code> with 24.22.3, Python 3.11, macOS on pull requests to <code>main</code>, pushes to <code>main</code> and by hand while private; the Python job fails if the build or vinext is missing. It parses; it has not run. Engines <code>&gt;=22.18.0</code>. Checks: service tier 54,014, Node 24.22.3 subset 45,589, real root 463, native 976 (no failure), webapp 721, OpenAPI equal. This Mac's Node 24.22.3 runs only the typecheck and <code>test:fast</code>: its library validation refuses oxlint's and rolldown's native modules, so CI is the first to lint and build with it. Needs Linux: the first CI run, after the user's push.</p>
+<h3 id="slice-2--installed-root-worker-interpreter-and-read-only-refusal">Slice 2 — installed root, worker interpreter and read-only refusal<a class="headerlink" href="#slice-2--installed-root-worker-interpreter-and-read-only-refusal" title="Permanent link">&para;</a></h3>
+<p>0002's changes 1, 2 and 4. An installed package finds R and runs its workers with the environment's interpreter; a checkout behaves exactly as before.</p>
+<ul>
+<li><code>jobs/runtime.py</code>:<ul>
+<li><code>installed_root(prefix=sys.prefix)</code> returns <code>nodefs.realpath_sync(P/share/eeglayoutlab/root)</code> when it holds <code>src/compact_eeg</code>, else <code>None</code>.</li>
+<li><code>default_repository_root()</code> tries the checkout first and the installed root second; <code>repository_root()</code> keeps <code>--root</code> and <code>EEG_REPOSITORY_ROOT</code> first.</li>
+<li><code>runtime_config</code> puts <code>P/bin/python</code>, spelled with the real path of P, after a managed runtime and before <code>python3</code>. It applies only when the package is not in a checkout and R is the installed root (U17). <code>native_python</code> follows it.</li>
+<li>Both take prefix and package-file parameters, so that they can be tested in process.</li>
+</ul>
+</li>
+<li><strong>Read-only R.</strong> <code>serve</code>, before it chooses or opens a workspace, and <code>data compose</code> check that R, and <code>results/v2</code> when it exists, are writable. Otherwise they exit 2: in the installed form with 0002's instruction to create a user environment, in a checkout with a generic message. <code>--cache-only</code> is refused too.</li>
+<li><strong>Deliveries.</strong> <code>server/delivery.py:658</code> asks <code>importlib.metadata</code> for the distribution <code>eeglayoutlab</code>, which does not exist: it is <code>compact-eeg</code> (<code>pyproject.toml</code>). In the environment built on 2026-11-23 the call raises, so every delivery export from an installed environment answers 503 today. It uses <code>store.DISTRIBUTION</code>, and <code>test_delivery.py</code> fakes <code>compact_eeg-0.2.0.dist-info</code> with <code>Name: compact-eeg</code> instead of a dist-info the recipe never makes. A rename of the distribution is decided separately, before PyPI. In the installed form <code>runtime_lock_path</code> names <code>configs/runtime/manifest-linux-64.json</code>, whose versions the recipe pins, instead of the macOS SimNIBS lock (to confirm in the slice; a per-platform conda-forge lock is the alternative).</li>
+<li><strong>Texts.</strong> The help texts that say "else this checkout" (<code>cli/main.py</code>, <code>data/cli.py</code>), compose's "compose into a checkout", <code>docs/data-packages.md</code> ("so it is a checkout") and <code>serve</code>'s hints (<code>npm run build in webapp/</code>, <code>pip install -e '.[service]'</code>) are worded for both forms.</li>
+<li><strong>A fake prefix</strong> for tests, <code>tests/service/installed_support.py</code>, with 0002's layout under <code>tmp_path</code>: the package copied into <code>P/lib/python3.11/site-packages</code> with <code>compact_eeg-0.2.0.dist-info</code>, real copies (never links) of R's files under <code>P/share/eeglayoutlab/root</code>, <code>P/bin/python</code> linked to a file inside P, <code>conda-meta</code> records (one of them <code>eeglayoutlab-…json</code>, and a non-JSON <code>history</code>), and the <code>METADATA</code> or <code>PKG-INFO</code> files of slice 3. Slices 3, 7 and 8 use it.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/jobs/runtime.py</code>, <code>server/delivery.py</code>, <code>cli/main.py</code>, <code>data/cli.py</code>, <code>tests/service/test_runtime_config.py</code>, <code>test_delivery.py</code>, <code>installed_support.py</code>, <code>test_workspace.py</code>, <code>tests/test_data_packages.py</code>, <code>docs/data-packages.md</code>.</li>
+<li><strong>Tests and parity:</strong><ul>
+<li>Every existing <code>test_runtime_config.py</code> case passes unchanged, the checkout's <code>python3</code> included.</li>
+<li>Installed cases: the order of precedence; the real path through a linked prefix; a root without <code>src/compact_eeg</code> gives <code>A repository root is required.</code>; a checkout wins over an installed root in its prefix; <code>--root</code>, <code>EEG_REPOSITORY_ROOT</code>, <code>EEG_COMPUTE_PYTHON</code> and a managed runtime win over the installed defaults; empty strings fall through as with JavaScript's <code>||</code>; <code>--root</code> set to another R gives <code>python3</code>.</li>
+<li>A subprocess probe that sets <code>sys.prefix</code> and <code>sys.path</code> before importing <code>eeglayoutlab</code>, as <code>test_delivery.py</code> does, covers the default call path. <code>data compose</code> without <code>--root</code> in the installed form.</li>
+<li>With R at mode 0555, <code>serve</code> exits 2 and writes neither <code>runtime.json</code> nor a workspace, and <code>compose</code> writes nothing; skipped as root.</li>
+<li>The Node drivers of check-runtime-storage and check-service-storage, and the full key parity suite, pass unchanged on Node 26.5.0 and 24.22.3.</li>
+</ul>
+</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> the same tests in CI's fast tier.</li>
+<li><strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-25. <code>installed_root</code>, <code>installed_form</code>, <code>environment_python</code> and <code>default_repository_root</code> in <code>jobs/runtime.py</code>; <code>runtime_config</code> reads <code>python or EEG_COMPUTE_PYTHON or managed or P/bin/python or python3</code>, the fourth only in the installed form. <code>unwritable_root</code> checks R and the deepest of <code>results/v2</code> and <code>results</code> that exists, without writing; <code>serve</code> (also <code>--cache-only</code>) and <code>data compose</code> exit 2 before a workspace is chosen. Deliveries ask for <code>compact-eeg</code>; in the installed form without a managed runtime they name the Linux lock (confirmed: the recipe pins its versions, so no per-platform lock). <code>tests/service/installed_support.py</code> builds the fake prefix in a subprocess whose <code>sys.path</code> drops editable entries. Every existing case passes unchanged. Checks: service tier 54,014, Node 24.22.3 subset 45,589, real root 463, native 976, the installed and read-only cases under umask 022 and 002 (126), OpenAPI equal. Needs Linux: CI's fast tier.</p>
+<h3 id="slice-3--environment-identity-rows">Slice 3 — environment identity rows<a class="headerlink" href="#slice-3--environment-identity-rows" title="Permanent link">&para;</a></h3>
+<p>0002's change 3. In the installed form D gains rows for the environment that runs the workers, and so do E, V2 and St, which contain D.</p>
+<ul>
+<li><code>jobs/identity.py</code>: <code>_environment_rows(prefix, python)</code> gives, in this order:<ul>
+<li><code>environment:bin/python</code>;</li>
+<li><code>environment:conda-meta/&lt;name&gt;.json</code> for the records of the numerical closure only (U16), sorted with <code>nodepath.js_sort</code>;</li>
+<li><code>environment:lib/pythonX.Y/site-packages/&lt;dist&gt;/METADATA</code> for cortech, nibabel, numba, numpy and scipy, and llvmlite's <code>*.egg-info/PKG-INFO</code>, because conda-forge's llvmlite has no dist-info. The site-packages path comes from the running interpreter, not from a literal <code>python3.11</code>.</li>
+</ul>
+</li>
+</ul>
+<p><code>design_context</code> adds them after the two managed-runtime branches, only when the interpreter is the environment's own and R is the installed root (U17).
+- <code>jobs/integrity.py</code>: <code>InputIntegrity(root, environment=None)</code> gets a second base, the real path of P. Only <code>environment:</code> rows resolve against it, contained in P plus <code>/</code>, with the existing message; without the base such a row is refused. Each constructor (<code>jobs/design.py</code>, <code>reception.py</code>, <code>design_heads.py</code>, <code>server/routes/library.py</code>) passes <code>environment</code> only in the installed form. Rad is unchanged: its identity holds the code and the fingerprint, no file rows.
+- 0002 is amended where this narrows it: the conda-meta filter, llvmlite's row, and a note that a virtual environment (the PyPI form) has no <code>conda-meta</code> and an interpreter outside P, so it needs its own rule.
+- <strong>Files:</strong> <code>src/eeglayoutlab/jobs/identity.py</code>, <code>integrity.py</code>, <code>design.py</code>, <code>reception.py</code>, <code>design_heads.py</code>, <code>server/routes/library.py</code>, <code>server/routes/compute.py</code>, <code>tests/service/test_installed_identity.py</code>, <code>key_parity_support.py</code>, <code>test_design_identity.py</code>, <code>docs/design/0002-installed-scientific-root.md</code>.
+- <strong>Tests and parity:</strong>
+    - Checkout keys unchanged: the full <code>test_key_parity.py</code> (synthetic roots, radius, envelope, editor, reception), the runtime-rows order test of <code>test_design_identity.py</code> and the read-only real-root tier, on Node 26.5.0 and 24.22.3. A checkout's <code>InputIntegrity</code> without <code>environment</code> gives byte-identical identity text and key while a fake prefix exists.
+    - Installed: the rows and their order; no rows with <code>EEG_COMPUTE_PYTHON</code> set or with another R; a changed numpy <code>METADATA</code> or conda-meta record changes D's key and the E, V2 and St keys built on it; a record outside the closure (eeglayoutlab's own, an unrelated package) does not; a row that leaves P through a link is refused; on darwin the rows are present although the fingerprint is <code>None</code>.
+    - No Node counterpart: the Node host is not shipped in the installed form.
+- <strong>On this Mac:</strong> all of it, on the fake prefix. Optionally, with no download, the rows listed from a real conda prefix: an APFS clone of the 2026-11-23 environment with the current code laid over it, as <code>build.sh</code> lays it.
+- <strong>Needs Linux:</strong> the rows together with the interpreter fingerprint (slice 18).
+- <strong>Downloads:</strong> none.
+- <strong>Size:</strong> medium.</p>
+<p>Result: done on macOS, 2026-11-26. <code>installed_environment</code> in <code>jobs/runtime.py</code>; <code>InputIntegrity(root, environment=None)</code> in <code>jobs/integrity.py</code> resolves <code>environment:</code> rows against the real path of P (contained in P plus <code>/</code>, refused without <code>environment</code>, non-prefixed rows kept strictly inside R); <code>_environment_rows</code> in <code>jobs/identity.py</code> emits <code>environment:bin/python</code>, <code>environment:conda-meta/&lt;name&gt;.json</code> for the numerical closure only (U16, sorted with <code>nodepath.js_sort</code>), and <code>METADATA</code> for cortech, nibabel, numba, numpy and scipy plus llvmlite's <code>*.egg-info/PKG-INFO</code> under the running interpreter's <code>lib/pythonX.Y/site-packages</code>, appended in <code>design_context</code> only in the installed form when <code>python</code> is <code>&lt;real P&gt;/bin/python</code> (U17). Constructors in <code>jobs/design.py</code>, <code>reception.py</code>, <code>design_heads.py</code> and <code>server/routes/library.py</code> pass <code>environment</code> only in the installed form; Rad stays unchanged; 0002 is amended for U16, llvmlite's <code>PKG-INFO</code> and the PyPI virtualenv note. Checks: schema + API contracts + full key parity (synthetic, radius, envelope, editor, reception, real root) 36,853 passed, service tier (<code>tests/service/</code>, <code>test_installed_identity.py</code> and loopback HTTP/<code>serve</code> parity included) 8,900 passed, zero checkout key changes. Needs Linux: the rows together with the interpreter fingerprint (slice 18).</p>
+<h3 id="slice-4--command-line-design-and-coordinate-exports">Slice 4 — command line: design and coordinate exports<a class="headerlink" href="#slice-4--command-line-design-and-coordinate-exports" title="Permanent link">&para;</a></h3>
+<p>The first scientific commands in Python (U5): <code>eeglayoutlab design</code> and <code>eeglayoutlab export --format bids|mne|eeglab</code>. They keep Node's option names and argument rules (every option takes a value, other arguments are files), its exit codes (0; 1 when a batch has failures; 2 with <code>error: &lt;message&gt;</code> for any refusal) and its written bytes (U11).</p>
+<ul>
+<li><code>design</code> reads 10-05 name lists (with a region column, or names only with <code>--regions</code>), native-frame BIDS pairs, design JSON, the layout CSV and <code>eeglayoutlab-cli-run/1</code> radius-search runs, turned into a design named <code>search N regions, R mm, MODE</code>. MNI BIDS pairs, frames with landmarks and <code>.elc</code>/<code>.sfp</code> files are refused until slice 13 (a listed difference).</li>
+<li>Ports, in pure Python floats (U12):<ul>
+<li><code>core/design_file.py</code>: <code>validateDesign</code> and <code>parseDesign</code> (CSV quoting, <code>Number()</code> parsing, the Chinese messages verbatim);</li>
+<li><code>core/bids.py</code>: <code>parseElectrodeLabels</code> with the aliases of <code>ernie-mni-mapping.json</code>, native BIDS parsing, and the BIDS writers;</li>
+<li><code>core/montage.py</code>: the <code>.elc</code> and <code>.sfp</code> writers, with their refusal of names with whitespace or reserved landmark names;</li>
+<li><code>core/head_registration.py</code>: <code>assignBalancedRegions</code> only, with Kuhn–Munkres and V8's sort (<code>jobs/jssort.py</code>);</li>
+<li><code>core/ernie_mni.py</code>: the mapping JSON only, read from <code>R/webapp/public</code> (U13).</li>
+</ul>
+</li>
+<li>JavaScript helpers: <code>jsjson.stringify(value, indent=2)</code>, equal to <code>JSON.stringify(v, null, 2)</code> (V8 key order, <code>[]</code> and <code>{}</code> kept compact); <code>core/jsmath.py</code> with <code>toFixed</code> and <code>toPrecision</code> (exact ties rounded up, <code>toFixed</code>'s sign and <code>&gt;= 1e21</code> rules); JavaScript's <code>\d</code> (ASCII) and <code>\s</code> (JavaScript whitespace) as explicit classes.</li>
+<li><code>cli/science.py</code> is registered from <code>cli/main.py</code> as <code>data_cli.add_commands</code> is; usage errors from argparse become exit 2 with an <code>error:</code> line.</li>
+<li><code>docs/command-line.md</code> gains a Python section for the commands ported so far.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/schemas/jsjson.py</code>, <code>core/__init__.py</code>, <code>core/jsmath.py</code>, <code>core/design_file.py</code>, <code>core/bids.py</code>, <code>core/montage.py</code>, <code>core/head_registration.py</code>, <code>core/ernie_mni.py</code>, <code>cli/science.py</code>, <code>cli/main.py</code>, <code>tests/cli/parity/coordinates.mjs</code>, <code>tests/cli/parity/cli.mjs</code>, <code>tests/cli/test_design_export.py</code>, <code>tests/cli/test_jsjson_format.py</code>, <code>tests/service/node_tests.toml</code>, <code>docs/command-line.md</code>.</li>
+<li><strong>Tests and parity:</strong><ul>
+<li>The driver calls <code>parseElectrodeLabels</code>, <code>parseBIDSElectrodes</code> (native), <code>parseDesign</code>, <code>validateDesign</code>, <code>assignBalancedRegions</code> and the writers directly. Outputs and messages are byte-equal on fixtures (<code>examples/01-standard64</code>, check-cli's inputs, the golden standard64) and on generated inputs: aliases T3 to T6, unknown and duplicate names, BOM, CRLF and comma separators, quoted CSV, 1, 2, 3, 4 and 6 regions, random 64-point layouts, numbers at <code>toFixed</code>/<code>toPrecision</code> ties and JavaScript's exponent spellings.</li>
+<li>End to end, the Node CLI and the Python CLI write byte-equal files with equal exit codes.</li>
+<li>Two of check-cli's four CLI-mapped sites (design from names, BIDS and a search run; incomplete commands) become P with targets under <code>tests/cli/</code>.</li>
+</ul>
+</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> the same parity in CI.</li>
+<li><strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26 (delivered together with slice 13). <code>jsjson.stringify(value, indent=2)</code> matches <code>JSON.stringify(value, null, 2)</code> byte for byte; pure-Python <code>core/</code> (<code>jsmath.py</code>, <code>coordinate_source.py</code>, <code>ernie_mni.py</code>, <code>head_registration.py</code>, <code>design_file.py</code>, <code>montage.py</code>, <code>bids.py</code>) and <code>cli/science.py</code> implement <code>eeglayoutlab design</code> and <code>eeglayoutlab export --format bids|mni|mne|eeglab</code> with Node's options, exit codes and verbatim messages. All four <code>check-cli.mjs</code> sites in <code>tests/service/node_tests.toml</code> are mapped as <code>P</code> to <code>tests/cli/</code>, and <code>test_guards.py</code> enforces zero <code>import json</code> across <code>core/</code>, <code>figures/</code> and <code>cli/</code>. Needs Linux: CI parity.</p>
+<h3 id="slice-5--command-line-layout-figure">Slice 5 — command line: layout figure<a class="headerlink" href="#slice-5--command-line-layout-figure" title="Permanent link">&para;</a></h3>
+<p><code>export --format svg</code>, which examples 1 and 2 write.</p>
+<ul>
+<li><code>figures/layout.py</code>: <code>projectLayout</code>, <code>fittedRadius</code>, <code>figureSpacing</code> and the default label rule (labels hidden when the spacing is below 16), markers, wrapping, clipping and text advance by grapheme clusters, escaping, and the CLI's English title, subtitle and caption.</li>
+<li><code>core/jsmath.py</code> gains V8's <code>Math.atan2</code>, <code>sin</code> and <code>cos</code> (fdlibm in V8's <code>ieee754.cc</code>; whether a build takes sin and cos from V8's glibc copy is checked), and UAX #29 extended grapheme clusters on <code>unicodedata</code> (U12).</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/figures/__init__.py</code>, <code>figures/layout.py</code>, <code>core/jsmath.py</code>, <code>cli/science.py</code>, <code>tests/cli/parity/figures.mjs</code>, <code>tests/cli/test_layout_figure.py</code>, <code>tests/cli/test_jsmath.py</code>, <code>tests/service/node_tests.toml</code>.</li>
+<li><strong>Tests and parity:</strong><ul>
+<li>Byte-equal SVG against <code>layoutFigureSvg</code> for standard64, the example 2 layout, crowded layouts with labels on, off and by default, 1 to 6 regions, names with CJK, combining marks, ZWJ emoji and flags, long names that clip, and about 1,000 random layouts.</li>
+<li><code>jsmath</code> against Node's <code>Math</code> on 10^6 random and edge inputs; graphemes against <code>Intl.Segmenter</code>, with any difference listed (characters newer than Python 3.11's Unicode 14 only).</li>
+<li>check-cli's export site becomes P.</li>
+</ul>
+</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> the same comparison against Node on Linux, where V8's sin and cos may come from another source.</li>
+<li><strong>Downloads:</strong> none beyond slice 1's.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>figures/layout.py</code> and <code>core/jsmath.py</code> (fdlibm <code>atan2</code>/<code>acos</code>/<code>sin</code>/<code>cos</code>, UAX #29 extended grapheme clusters on <code>unicodedata</code>, and V8 non-<code>/u</code> UTF-16 code-unit CJK/surrogate width matching) produce byte-equal SVGs across 69 fixtures (standard64, example 2, crowded layouts, 1 to 6 regions, CJK, combining marks, ZWJ emoji, flags, long names and random layouts) in <code>tests/cli/test_layout_figure.py</code>. Needs Linux: CI parity against Linux V8 <code>sin</code>/<code>cos</code>.</p>
+<h3 id="slice-6--command-line-evaluate-search-and-study">Slice 6 — command line: evaluate, search and study<a class="headerlink" href="#slice-6--command-line-evaluate-search-and-study" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>cli/run.py</code>:<ul>
+<li>the environment: R from <code>repository_root()</code>, the worker interpreter by U8;</li>
+<li>a synchronous <code>run_worker</code> over <code>jobs.worker.start_worker</code> with the CLI's environment (<code>PYTHONUNBUFFERED=1</code>, <code>PYTHONDONTWRITEBYTECODE=1</code>), threads (1 for evaluate, 2 for search), time limits (600 s and 180 s) and 8 MiB output limit;</li>
+<li>progress lines on stderr every 10 %, and the failure text as Node derives it: the last error event, else the last stderr line of the first chunk.</li>
+</ul>
+</li>
+<li><code>evaluate</code>: <code>requestFromOptions</code> (the noise presets, conductivity, head, robustness, <code>--data-prior</code> through <code>dataPriorFromFile</code> and <code>withDataPrior</code>, the first added beside <code>DataPrior</code> in <code>schemas/options.py</code> with Node's message), <code>designSubmission</code>, the normalizer, <code>design_context</code>, the worker, <code>validate_design_result</code>, and the context again (<code>inputs or code changed during the calculation</code>). It writes <code>{schema, service, request, key, identity, annotation?, result}</code>, or <code>&lt;stem&gt;.error.json</code> on failure; a batch with a failure exits 1.</li>
+<li><code>search</code>: the radius normalizer, the identity (<code>local-radius-queue/1</code>: code, <code>DATA_PRIOR_FILES</code> digests, threads 2, the runtime fingerprint), the worker, <code>validate_worker_result</code>, the code-digest check (<code>scientific code changed during the search</code>) and, for a completed result, <code>InputIntegrity.verify</code>.</li>
+<li><code>study</code>: <code>normalize_study_input</code>, then per case the context, the worker, <code>validate_design_result</code> and <code>summarize_study_case</code>. A failing case is recorded as failed; a study other than <code>heads</code> refuses a change of identity between cases. It writes <code>cases/NN.result.json</code> and <code>study.json</code> (<code>eeglayoutlab-cli-study/1</code>, <code>aggregate_study</code>); for <code>heads</code>, <code>identity_sha256</code> hashes the ordered case identity hashes. It exits 1 unless every case completed.</li>
+<li>Pydantic and the job modules are imported only by these commands; without the service extra they stop with <code>serve</code>'s hint. The command line writes no records, queue or workspace files (U10).</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/cli/run.py</code>, <code>cli/science.py</code>, <code>schemas/options.py</code>, <code>tests/cli/fake_worker.py</code>, <code>tests/cli/cli_support.py</code>, <code>tests/cli/parity/cli.mjs</code>, <code>tests/cli/test_evaluate_search.py</code>, <code>tests/cli/test_study.py</code>, <code>docs/command-line.md</code>.</li>
+<li><strong>Tests and parity:</strong><ul>
+<li>On synthetic roots (<code>key_parity_support.design_root</code>, the radius and head roots of <code>tests/service</code>) with <code>--python</code> set to a fake worker that replays canned NDJSON. With no <code>.runtime</code>, both CLIs run every worker with <code>--python</code>, so identities and keys must match. Run, error and study files are byte-equal and exit codes equal for: plain requests; <code>design-submission/1</code> with names and source metadata; a data prior; the noise presets; conductivity and head roots; robustness; a worker error; stderr only; an invalid result; a file changed between the two contexts; a code-digest mismatch; and studies over <code>noise_seeds</code>, <code>grid_displacements</code> and <code>heads</code> (synthetic head packages as in <code>test_heads.py</code>), one with a failing case.</li>
+<li>The runtime member of search identities off darwin: a unit test with an injected platform.</li>
+<li>Real tier (<code>data_bundle</code>, asked first): on an APFS-cloned scratch root, the requests of examples 1 and 2 run by both CLIs give equal run files, with the timing fields masked (<code>elapsed_seconds</code>, <code>timings_seconds</code>, <code>total_elapsed_seconds</code>).</li>
+</ul>
+</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> the runtime member of search identities end to end (slice 18).</li>
+<li><strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> large.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>cli/run.py</code> and <code>schemas/options.py</code> (<code>data_prior_from_file</code>) implement <code>eeglayoutlab evaluate</code>, <code>search</code> and <code>study</code> following U8, U10 and U11, lazy-loading Pydantic and job modules only when invoked, writing zero service records, and matching Node's run, error and study JSON files and exit codes byte for byte across all synthetic roots (<code>tests/cli/test_evaluate_search_study.py</code>). Needs Linux: runtime member of search identities end to end (slice 18).</p>
+<h3 id="slice-7--examples">Slice 7 — examples<a class="headerlink" href="#slice-7--examples" title="Permanent link">&para;</a></h3>
+<p><code>cli/examples.py</code>: <code>eeglayoutlab examples run [--root R] [--out-dir D] [--skip-cross-head] [--update-expected]</code> (0002's change 5).</p>
+<ul>
+<li>It runs the 13 steps of <code>run-examples.mjs</code> in process, with the same output layout (<code>01-standard64</code>, <code>02-compact-search</code>, <code>03-cross-head/study-input.json</code> and its cases).</li>
+<li>It checks the heads by <code>results/v2/heads/&lt;id&gt;/table.json</code>, as the identity does.</li>
+<li>It compares with <code>R/examples/expected.json</code> under Node's rules: absolute tolerance 1e-6, a type check, and a missing example counts as a difference unless <code>--skip-cross-head</code>.</li>
+<li><code>--update-expected</code> needs all three examples and a checkout. Outputs go where U14 says.</li>
+<li><code>examples/README.md</code> describes <code>eeglayoutlab examples run</code> and the data packages each example needs; <code>docs/command-line.md</code> gains the command.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/cli/examples.py</code>, <code>cli/main.py</code>, <code>tests/cli/test_examples.py</code>, <code>examples/README.md</code>, <code>docs/command-line.md</code>.</li>
+<li><strong>Tests and parity:</strong><ul>
+<li>Unit tests on fake-worker roots: the step order, the comparison, the messages for skipped and missing heads, the output-directory guard, exit codes. The installed form on slice 2's fake prefix: the defaults, and a directory inside R refused.</li>
+<li>Real tier on this Mac (asked first): a scratch root made of an APFS clone of this worktree's code, the installation's <code>base</code> data and <code>.runtime</code>, and the heads of <code>artifacts/qa-portable-heads-2026-11-23</code>. The installation has no heads and no nominal table; the older heads of <code>artifacts/qa-memory-2026-11-20</code> hold home-directory paths and are not used. Python must match <code>expected.json</code>, and its run files must equal the Node runner's on the same root and interpreter: keys equal, timings masked.</li>
+</ul>
+</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> slices 10 and 18.</li>
+<li><strong>Downloads:</strong> none here, since the data is local. A fresh machine needs <code>data install</code> (slice 8).</li>
+<li><strong>Size:</strong> small.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>cli/examples.py</code> implements <code>eeglayoutlab examples run</code> (<code>--root</code>, <code>--out-dir</code>, <code>--python</code>, <code>--skip-cross-head</code>, <code>--update-expected</code>) following U14 (<code>R/examples/outputs</code> in a checkout, <code>./eeglayoutlab-examples</code> in an installed environment, refusing paths inside an installed R), verified in <code>tests/cli/test_examples.py</code> on both checkout and fake installed prefixes. On an APFS-cloned real-data scratch root (<code>base</code>, <code>scalp-node-table</code> and the 11 heads of <code>artifacts/qa-portable-heads-2026-11-23</code>), <code>examples/expected.json</code> and <code>examples/README.md</code> are refreshed to the <code>v7</code> search algorithm (<code>main</code> 291641c and 8fdbffd), and <code>eeglayoutlab examples run</code> vs <code>node examples/run-examples.mjs</code> produces 10/10 byte-identical coordinate, export, SVG and study-input files and 15/15 key-, identity- and score-equal run JSONs (timings masked). Needs Linux: slices 10 and 18.</p>
+<h3 id="slice-8--data-install-by-name">Slice 8 — data install by name<a class="headerlink" href="#slice-8--data-install-by-name" title="Permanent link">&para;</a></h3>
+<p>Today <code>data install</code> takes exactly one manifest, by path or URL; requirements are reported, not installed; nothing composes after an install; and no code release names the package versions it accepts (<code>docs/data-packages.md</code>).</p>
+<ul>
+<li><strong>A release index pinned by the code,</strong> <code>data/packages.json</code> in R beside <code>data/manifest.json</code> (U18): for each package its name, version, <code>content_sha256</code>, the manifest's SHA-256 and its URLs. <code>data build</code> writes it from <code>catalog.json</code> and a URL base. Whether the index enters any identity is checked against the identity-input guard (it should not).</li>
+<li><strong><code>eeglayoutlab data install [NAME ...]</code>.</strong> With no name it installs the default set (U19). Requirements are resolved from the index; <code>--from URL|DIR</code> names a mirror (a CI cache, a <code>file://</code> directory); a manifest whose SHA-256 differs from the index is refused; the old manifest argument still works. Installed <code>base</code> files are checked against <code>R/data/manifest.json</code>. In the installed form an install composes into R afterwards (<code>--no-compose</code> skips it); in a checkout compose stays explicit.</li>
+<li>Optional: retry and resume for the archives of 1.1 to 1.4 GB, which have neither today (60 s socket timeout).</li>
+<li><code>docs/data-packages.md</code>: the install commands (the placeholder <code>https://…</code> goes) and what each example needs.</li>
+<li>Nothing is published.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/data/cli.py</code>, <code>data/store.py</code>, <code>data/catalog.py</code>, <code>data/index.py</code>, <code>data/packages.json</code>, <code>packaging/conda-forge/eeglayoutlab/build.sh</code>, <code>docs/data-packages.md</code>, <code>tests/test_data_packages.py</code>.</li>
+<li><strong>Tests and parity:</strong> a <code>file://</code> mirror built from the synthetic science fixture: install by name and the default set, requirements pulled in, index and manifest mismatches refused, the old form, compose into a fake installed R (slice 2's helper), a mismatched <code>base</code> refused. Optionally, in the slice's scratch, the 15 manifests of 2026-11-23 (<code>data-packages-2</code> in the recipe session's scratch) with <code>--from-root</code>.</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> the same tests in CI.</li>
+<li><strong>Downloads:</strong> none. Checking that a Zenodo file URL works with <code>urljoin</code> and the https-only redirect handler needs the network and is asked first.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>data/index.py</code>, <code>data/archive.py</code> (<code>archive_digest</code>), <code>data/store.py</code> (<code>_ResumableHttpsStream</code> HTTP Range retry/resume), <code>data/cli.py</code> and checked-in <code>data/packages.json</code> (15 complete packages from <code>artifacts/qa-portable-heads-2026-11-23</code>, 17.93 GB, zero home-directory paths) implement <code>eeglayoutlab data install [NAME ...]</code> (defaulting to <code>base</code> + <code>scalp-node-table</code>, <code>--examples</code>, <code>--from</code>, manifest SHA-256 and <code>base</code> bundle checks, and automatic <code>compose</code> in the installed form unless <code>--no-compose</code>); <code>build.sh</code> copies <code>data/packages.json</code> into installed R; zero checkout key changes. Needs Linux: CI fast tier.</p>
+<h3 id="slice-9--the-recipe-after-0002-and-the-exit-rehearsed-on-this-mac">Slice 9 — the recipe after 0002, and the exit rehearsed on this Mac<a class="headerlink" href="#slice-9--the-recipe-after-0002-and-the-exit-rehearsed-on-this-mac" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>The recipe</strong> (<code>packaging/conda-forge/eeglayoutlab</code>):<ul>
+<li><code>run_test.py</code> drops <code>--root</code>, asserts that <code>default_repository_root()</code> is the real path of R, that <code>runtime_config(R).python</code> is <code>realpath(P)/bin/python</code> and that the environment rows list the six packages, runs <code>data verify</code> on a fixture package it builds, and reads the version from the recipe context instead of <code>0.2.0</code>.</li>
+<li>The fast tests run as package tests (0002, change table), with pytest and httpx in the test requirements.</li>
+<li><code>build.sh</code> copies <code>data/packages.json</code>, and builds the documentation into <code>R/site</code> if U21 is taken.</li>
+<li>The licence files: a list of the npm packages bundled in <code>webapp/dist/client</code> with their licence texts, generated at build time by <code>webapp/scripts/third-party-licenses.mjs</code> and named in <code>license_file</code>. The LGPL <code>@img/sharp-libvips-*</code> binaries and CC-BY <code>caniuse-lite</code> of the lock are build-only and are left out. Whether rattler-build accepts a licence file generated into <code>$SRC_DIR</code> is checked. <code>THIRD_PARTY_NOTICES.md</code> gains cortech, IXI (CC BY-SA 3.0) and the bundled npm packages.</li>
+<li>The README's "What design 0002 still needs" becomes a record of what was done; the checks no longer set <code>EEG_COMPUTE_PYTHON</code>.</li>
+</ul>
+</li>
+<li><strong>Step 1, with no download.</strong> An APFS clone of the 2026-11-23 environment (in the recipe session's scratch) into this slice's scratch, with the current package and R laid over it as <code>build.sh</code> does. <code>serve</code>, the data commands and <code>examples run</code> then run with no <code>--root</code> and no <code>EEG_COMPUTE_PYTHON</code>. The clone's own <code>eeglayoutlab</code> record is stale, which the conda-meta filter (U16) ignores.</li>
+<li><strong>Step 2, asked first.</strong> The cached rattler-build 0.81.0 builds eeglayoutlab (and cortech, or the local cortech channel of 2026-11-23 is reused: osx-arm64, Python 3.11 to 3.13). A new environment is created from the local channel and conda-forge, outside any checkout. With an empty data directory, <code>data install</code> from a <code>file://</code> mirror, then <code>examples run</code>. The mirror's archives: if <code>data-packages-2</code> holds only manifests, <code>data build</code> on an APFS clone makes them (13.75 GB for the three examples).</li>
+<li><strong>Files:</strong> <code>packaging/conda-forge/eeglayoutlab/recipe.yaml</code>, <code>build.sh</code>, <code>run_test.py</code>, <code>README.md</code>, <code>THIRD_PARTY_NOTICES.md</code>, <code>webapp/scripts/third-party-licenses.mjs</code>.</li>
+<li><strong>Tests and parity:</strong> the package tests pass; examples 1 to 3 in the new environment match <code>expected.json</code>; every D identity there carries the environment rows; deliveries no longer answer 503; the checkout's test suite is unchanged.</li>
+<li><strong>On this Mac:</strong> all of it.</li>
+<li><strong>Needs Linux:</strong> the same on Linux (slices 10 and 18).</li>
+<li><strong>Downloads (asked first):</strong> rattler-build has no offline mode. It refreshes the conda-forge repodata shards (a few MB) and fetches what the 2026-11-23 caches lack (rattler-cache 2.8 GB, conda-pkgs 3.3 GB, npm cache 1.8 GB): at least packages for newer pins, and mkdocs-material for the build if U21 is taken. The 2026-11-23 environment held 90 packages in 2.3 GB. Sizes are listed before asking.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26 (step 1 offline installed-prefix rehearsal complete; step 2 rattler-build rebuild awaits network approval under U23). <code>webapp/scripts/third-party-licenses.mjs</code> generates <code>THIRD_PARTY_WEB_LICENSES.txt</code> for the 55 runtime npm packages bundled into <code>webapp/dist/client</code> (excluding <code>@types/*</code> and build-only <code>@img/sharp*</code> and <code>caniuse-lite</code>); <code>THIRD_PARTY_NOTICES.md</code> adds <code>cortech 0.1</code> (GPL-3.0-only), the IXI dataset (CC BY-SA 3.0) and the bundled web package notice; <code>packaging/conda-forge/eeglayoutlab/{recipe.yaml,build.sh,run_test.py,README.md}</code> updates <code>nodejs &gt;=22.18</code>, <code>license_file</code>, <code>EEG_PACKAGE_VERSION</code>, <code>data/packages.json</code> copying, package pytest checks and installed-root assertions without <code>--root</code> or <code>EEG_COMPUTE_PYTHON</code>. Rehearsed on an APFS-cloned conda prefix with <code>build.sh</code>'s layout: <code>run_test.py</code> passes, <code>data install</code> (default <code>.tar</code> archives plus <code>--examples</code>) and <code>data verify</code> validate all 13 example packages and auto-compose into <code>P/share/eeglayoutlab/root</code>, <code>examples run</code> from an external working directory matches all 24 scores of <code>expected.json</code> within 1e-6 under <code>./eeglayoutlab-examples</code>, D identities record <code>environment:bin/python</code>, numerical-closure <code>conda-meta</code> records (invariant under edits to <code>eeglayoutlab</code>'s own record, U16) and the six numerical package metadata files, and loopback static pages plus <code>/api/projects/&lt;id&gt;/export</code> answer 200. Needs Linux: slices 10 and 18.</p>
+<h3 id="slice-10--ci-data-tier-and-package-job">Slice 10 — CI: data tier and package job<a class="headerlink" href="#slice-10--ci-data-tier-and-package-job" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>.github/workflows/data.yml</code>, on pushes to <code>main</code>, nightly and by hand. It restores the default set from <code>actions/cache</code>, keyed by the manifests' SHA-256, then runs <code>data verify</code>, <code>data compose</code> into the checkout, <code>pytest -m data_bundle</code>, the real-root key tier (<code>EEG_KEY_PARITY_ROOT</code> on the composed root) and examples 1 and 2 (<code>--skip-cross-head</code>) against <code>expected.json</code>. A seeding job, by hand only, fetches the packages from the source U26 picks. On Linux the environment is <code>scripts/bootstrap_runtime.py</code> with the linux-64 lock. macOS has no lock without SimNIBS, so the macOS job uses an environment of the conda package with 0002's pins (slice 9).</li>
+<li><code>.github/workflows/package.yml</code>, on tags and by hand. It builds cortech into a local channel and eeglayoutlab (<code>noarch: python</code>) with rattler-build, installs both into new micromamba environments on Linux and macOS arm64, installs the data from the cache, runs <code>eeglayoutlab examples run</code> with example 3 (U26) and compares with <code>expected.json</code>. This is the exit on fresh machines, from a channel the job builds.</li>
+<li><code>CONTRIBUTING.md</code> and <code>docs/data-packages.md</code> describe both.</li>
+<li><strong>Files:</strong> <code>.github/workflows/data.yml</code>, <code>.github/workflows/package.yml</code>, <code>CONTRIBUTING.md</code>, <code>docs/data-packages.md</code>.</li>
+<li><strong>Tests and parity:</strong> the workflows parse; their local equivalents are slices 7 to 9.</li>
+<li><strong>On this Mac:</strong> writing them.</li>
+<li><strong>Needs Linux:</strong> every run, on GitHub's runners after the user pushes. Nothing can be restored until a data source exists (U26).</li>
+<li><strong>Downloads:</strong> on the runners only.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>.github/workflows/data.yml</code> adds a manual <code>seed-cache</code> job (<code>workflow_dispatch</code> with <code>seed_cache</code> and optional <code>release_tag</code>) and a <code>data</code> matrix over <code>ubuntu-24.04</code> (<code>scripts/bootstrap_runtime.py --manifest configs/runtime/manifest-linux-64.json</code>) and <code>macos-15</code> (a micromamba environment with 0002's pinned numerical closure), restoring <code>base</code> and <code>scalp-node-table</code> from <code>actions/cache</code> keyed by their <code>manifest_sha256</code> in <code>data/packages.json</code>, running <code>data verify</code>, <code>data compose</code>, <code>pytest -m 'data_bundle and not native_runtime'</code>, real-root key parity (<code>EEG_KEY_PARITY_ROOT</code>) and <code>eeglayoutlab examples run --skip-cross-head</code>. <code>.github/workflows/package.yml</code> runs on <code>v*</code> tags and <code>workflow_dispatch</code>, building <code>cortech</code> and <code>noarch: python</code> <code>eeglayoutlab</code> with <code>rattler-build</code>, installing them into a fresh micromamba environment outside any checkout, installing the 13 example packages (<code>eeglayoutlab data install --examples --from ...</code>) and running <code>eeglayoutlab examples run</code> with zero <code>--root</code> and zero <code>EEG_COMPUTE_PYTHON</code>. <code>CONTRIBUTING.md</code> and <code>docs/data-packages.md</code> document both workflows, and <code>tests/cli/test_third_party_licenses_and_recipe.py</code> validates all five workflow files with PyYAML. Needs Linux: first CI runs after the user pushes and seeds the data cache (U26).</p>
+<h3 id="slice-11--command-line-pareto-eeg-summary-and-prior">Slice 11 — command line: pareto, eeg-summary and prior<a class="headerlink" href="#slice-11--command-line-pareto-eeg-summary-and-prior" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>core/pareto.py</code> (<code>summaryObjectives</code>, <code>dominates</code>, <code>paretoRanks</code>, <code>paretoAnalysis</code>, <code>PARETO_OBJECTIVES</code>) and the <code>pareto</code> command: the objectives list, the same-condition rule, excluded rows, the ranked TSV on stdout and <code>eeglayoutlab-cli-pareto/1</code>. <code>robustnessSummary</code> is reused from <code>jobs/reception_records.py</code>.</li>
+<li><code>eeg-summary</code> and <code>prior</code> run <code>scripts/eeg_data.py</code> with threads 1 and 4 and limits of 30 and 60 minutes, with no identity. Also: finding summary files in directories by schema, the case-insensitive check of clashing recording names before the environment, <code>dataPriorFromFile</code> and the gains TSV on stdout.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/core/pareto.py</code>, <code>cli/science.py</code>, <code>cli/run.py</code>, <code>tests/cli/test_pareto.py</code>, <code>tests/cli/test_eeg_data.py</code>, <code>tests/service/node_tests.toml</code>, <code>docs/command-line.md</code>.</li>
+<li><strong>Tests and parity:</strong> generated sets of evaluate and search runs (missing objectives, NaN, ties, robustness blocks) give byte-equal report JSON and stdout; check-pareto's CLI site becomes P. With a fake worker, written files, stdout and exit codes equal the Node CLI's, the name clash of check-channel-subset included. <code>native_runtime</code>: a real summary and prior on the small recordings of <code>tests/test_eeg_recording.py</code>, byte-equal between the CLIs.</li>
+<li><strong>On this Mac:</strong> all of it. <strong>Needs Linux:</strong> CI. <strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>core/pareto.py</code>, <code>cli/science.py</code> and <code>cli/run.py</code> implement <code>eeglayoutlab pareto</code> (<code>eeglayoutlab-cli-pareto/1</code>, same-condition dominance, V8 sort order and ranked TSV stdout), <code>eeg-summary</code> (threads 1, 30 min, directory discovery by schema and case-insensitive recording-name clash check before environment setup) and <code>prior</code> (threads 4, 60 min, <code>data_prior_from_file</code> validation and gains TSV stdout); <code>check-pareto.mjs</code>'s CLI site is mapped as <code>P</code> to <code>tests/cli/test_pareto_eeg_channels.py</code>, verified byte for byte on generated evaluate/search sets, fake-worker runs and a real 60 s synthetic EDF recording against Node. Needs Linux: CI.</p>
+<h3 id="slice-12--command-line-channel-subsets">Slice 12 — command line: channel subsets<a class="headerlink" href="#slice-12--command-line-channel-subsets" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>core/channel_subset.py</code>: the universe at 90 % presence, <code>restrict</code>, Cholesky with a ridge, the reconstructor and its error, the greedy order, mulberry32 (<code>Math.imul</code>, <code>&gt;&gt;&gt;</code>), random draws, statistics, <code>toPrecision(6)</code> and the split checks with their Chinese messages, in pure Python floats in V8's order of operations. <code>figures/channel_subset.py</code> for the SVG; the stdout table in Node's format.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/core/channel_subset.py</code>, <code>figures/channel_subset.py</code>, <code>cli/science.py</code>, <code>tests/cli/parity/channels.mjs</code>, <code>tests/cli/test_channels.py</code>, <code>tests/service/node_tests.toml</code>, <code>docs/command-line.md</code>.</li>
+<li><strong>Tests and parity:</strong> generated SPD covariances (up to 64 channels, with and without a prior, held-out sets, counts that do not fit, values at <code>toPrecision</code> ties): report JSON, SVG and stdout byte-equal. check-channel-subset's CLI site becomes P. Pure-Python run time is measured against the Node CLI.</li>
+<li><strong>On this Mac:</strong> all of it. <strong>Needs Linux:</strong> CI. <strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>core/channel_subset.py</code> (90 % presence universe, <code>restrict</code>, Cholesky with <code>1e-12</code> trace ridge, greedy order, 32-bit mulberry32 PRNG, IEEE-754 left-to-right float64 statistics, <code>toPrecision(6)</code> and verbatim Chinese split checks) and <code>figures/channel_subset.py</code> (<code>channelSubsetFigureSvg</code>) implement <code>eeglayoutlab channels</code> (<code>--figure</code>, <code>--prior</code>, <code>--eval</code>, <code>--counts</code>, <code>--draws</code>, <code>--seed</code>), verified byte for byte against Node in <code>tests/cli/test_pareto_eeg_channels.py</code>; <code>check-channel-subset.mjs</code>'s CLI site becomes <code>P</code>, leaving zero <code>CLI</code> sites in <code>tests/service/node_tests.toml</code>. Needs Linux: CI.</p>
+<h3 id="slice-13--command-line-mni-and-head-frame-coordinates">Slice 13 — command line: MNI and head-frame coordinates<a class="headerlink" href="#slice-13--command-line-mni-and-head-frame-coordinates" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>export --format mni</code>; <code>design</code> from MNI BIDS pairs, CapTrak-like BIDS with landmarks, and <code>.elc</code>/<code>.sfp</code> (<code>--unit</code>). Slice 4's refusals go.</li>
+<li>Ports: <code>verifiedSurface</code> (SHA-256 of <code>webapp/public/models/ernie/scalp.bin</code> and <code>data/ernie-scalp-mni.bin</code> read from R, float32 to float64 ×1000, uint16 faces), the transfer and closest point, <code>projectOntoScalp</code> with its uniform grid, <code>similarityFit</code> (power-iteration eigenvector), <code>registerHeadPoints</code> (up to 500 iterations), V8's <code>acos</code> for <code>rotation_deg</code>, <code>placeOnErnie</code>, <code>importedRegions</code> and <code>parseMontageFile</code>, with the <code>.elc</code> and <code>.sfp</code> readers.</li>
+<li><code>rotation_deg</code> is written raw into <code>source_metadata</code>, which enters electrode-name annotation identities, so its last bit matters.</li>
+<li><strong>Files:</strong> <code>src/eeglayoutlab/core/ernie_mni.py</code>, <code>core/head_registration.py</code>, <code>core/head_frame.py</code>, <code>core/bids.py</code>, <code>core/montage.py</code>, <code>core/jsmath.py</code>, <code>tests/cli/parity/coordinates.mjs</code>, <code>tests/cli/test_mni_head_frame.py</code>, <code>tests/service/node_tests.toml</code>.</li>
+<li><strong>Tests and parity:</strong> byte-equal designs (with <code>source_metadata</code>) and MNI exports on the fixtures of check-coordinate-interop and check-head-registration (whose own checks stay N) and check-cli's montage site, which becomes P; on generated head frames (random similarity transforms, noise, units, landmark aliases, 1 to 6 regions, refusals off the scalp); and on tampered buffers. A time budget for registration in pure Python (500 iterations × 67 projections at most).</li>
+<li><strong>On this Mac:</strong> all of it. <strong>Needs Linux:</strong> CI. <strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> large.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26 (delivered together with slice 4). <code>core/ernie_mni.py</code>, <code>core/head_registration.py</code> (500-iteration similarity ICP with power-iteration eigenvector and fdlibm <code>acos</code> matching <code>rotation_deg</code> to the last bit), <code>core/montage.py</code> and <code>core/bids.py</code> implement <code>export --format mni</code> and <code>design</code> from MNI BIDS pairs, digitized head frames with landmarks, and <code>.elc</code>/<code>.sfp</code> montages (<code>--unit</code>), verified byte for byte in <code>tests/cli/test_design_export.py</code>. Needs Linux: CI parity.</p>
+<h3 id="slice-14--documentation-for-the-installed-application">Slice 14 — documentation for the installed application<a class="headerlink" href="#slice-14--documentation-for-the-installed-application" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>docs/installation.md</code> and <code>docs/installation.zh-CN.md</code>: <code>conda create</code> from conda-forge, <code>data install</code>, <code>serve</code>, <code>examples run</code>; that records live in the environment and <code>conda env remove</code> deletes them (0002, decision 1); that reception v2 needs SimNIBS and is not available in the installed form; the refusal of a read-only prefix.</li>
+<li>The navigation: installation first, source installation second, and the Node host's pages in a group "Legacy Node host (until phase 4)".</li>
+<li><code>docs/command-line.md</code> describes the Python commands only (U8's rule, no Node needed) and points to the Node CLI as the legacy reference; <code>README.md</code> points to the installation page.</li>
+<li><code>CHANGELOG.md</code> as the release notes, since an identity change must be announced there (0001, decision 8).</li>
+<li><code>server/static.py</code>: the 503 for an unbuilt site gives installed-form advice instead of "run mkdocs build at the top of the repository".</li>
+<li>The private-repository wording stays until the switch (checklist).</li>
+<li><strong>Files:</strong> <code>docs/installation.md</code>, <code>docs/installation.zh-CN.md</code>, <code>mkdocs.yml</code>, <code>README.md</code>, <code>docs/command-line.md</code>, <code>examples/README.md</code>, <code>CHANGELOG.md</code>, <code>src/eeglayoutlab/server/static.py</code>, <code>tests/service/test_static.py</code>.</li>
+<li><strong>Tests and parity:</strong> <code>mkdocs build --strict</code> (a venv with the exact pins of <code>docs/requirements.txt</code> in another session's scratch built this branch cleanly at 6bdfd43: 37 pages, 5.7 MB, no warning); the static tests for the new message. No identity input is touched.</li>
+<li><strong>On this Mac:</strong> all of it. <strong>Needs Linux:</strong> none (<code>docs.yml</code> builds on CI).</li>
+<li><strong>Downloads:</strong> none while that venv exists; otherwise <code>pip install -r docs/requirements.txt</code>, about 15 MB (estimate), asked first.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>docs/installation.md</code> and <code>docs/installation.zh-CN.md</code> document the <code>conda-forge</code> installation workflow (<code>conda create</code>, <code>eeglayoutlab data install</code>, <code>eeglayoutlab serve</code>, <code>eeglayoutlab examples run --skip-cross-head</code>), read-only prefix refusal, unavailability of SimNIBS <code>source-reception/2</code> in the Conda package, and deletion of <code>$CONDA_PREFIX/share/eeglayoutlab/root/results/v2</code> records on <code>conda env remove</code> (0002, decision 1). <code>CHANGELOG.md</code> records Phase 2 and Phase 3 additions and scientific-identity rules (0001, decision 8). <code>mkdocs.yml</code> places Installation first under <code>Run locally:</code>, groups legacy Node pages under <code>Legacy Node host (until phase 4):</code>, and adds <code>0001: Phase 3 plan</code> and <code>CHANGELOG.md</code>; <code>README.md</code>, <code>docs/getting-started.zh-CN.md</code> and <code>docs/command-line.md</code> lead with the installed-application workflow; <code>server/static.py</code> (<code>DOCS_NOT_BUILT_PAGE</code>) and <code>tests/service/test_static.py</code> update the 503 unbuilt-documentation page with installed-form advice. Zero identity inputs touched.</p>
+<h3 id="slice-15--showcase-on-the-python-service">Slice 15 — showcase on the Python service<a class="headerlink" href="#slice-15--showcase-on-the-python-service" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>webapp/scripts/build-showcase-data.mjs</code> signs in through <code>helpers/service-session.mjs</code> (<code>EEG_SERVICE_RUNTIME</code>). Today every request it makes to <code>eeglayoutlab serve</code> gets 401, so only the frozen Node host can regenerate the showcase's data.</li>
+<li>Its stub of the signal records writes <code>scope: 'workspace'</code>, as the Python service answers.</li>
+<li><code>SHOWCASE_INSTALL_URL</code> (<code>webapp/lib/showcase.ts</code>) points to the site's installation page; the GitHub README it names today is a 404 while the repository is private, and describes the source installation.</li>
+<li><code>docs/showcase.md</code> describes regeneration from <code>serve --cache-only</code>. The committed data in <code>webapp/showcase/api</code> is not regenerated unless the user asks, and then only on an APFS clone.</li>
+<li><strong>Files:</strong> <code>webapp/scripts/build-showcase-data.mjs</code>, <code>webapp/lib/showcase.ts</code>, <code>webapp/components/showcase-banner.tsx</code>, <code>webapp/scripts/check-showcase.mjs</code>, <code>docs/showcase.md</code>.</li>
+<li><strong>Tests and parity:</strong> <code>test:fast</code> (check-showcase; check-i18n if the banner text changes), <code>npm run build:showcase</code>, <code>serve-showcase.mjs</code> and a pass in Chrome; none of these has run since phase 2's slice 10.</li>
+<li><strong>On this Mac:</strong> all of it. <strong>Needs Linux:</strong> none. <strong>Downloads:</strong> none.</li>
+<li><strong>Size:</strong> small.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>webapp/scripts/build-showcase-data.mjs</code> signs in to <code>eeglayoutlab serve</code> via <code>helpers/service-session.mjs</code> (<code>EEG_SERVICE_RUNTIME</code>, <code>--runtime</code>, <code>EEG_SERVICE_TOKEN</code> or <code>--token</code>, keeping <code>--from</code> alone for a legacy Node host) and writes <code>scope: 'workspace'</code> in <code>/api/community/records</code> (<code>showcaseCommunityRecords</code>); <code>webapp/lib/showcase.ts</code> and <code>webapp/components/showcase-banner.tsx</code> point <code>SHOWCASE_INSTALL_URL</code> to <code>/docs/installation/</code> (<code>/docs/installation.zh-CN/</code> in Chinese); <code>docs/showcase.md</code> documents regeneration from <code>eeglayoutlab serve --cache-only</code>, leaving <code>webapp/showcase/api</code> untouched; verified by <code>check-showcase.mjs</code>, <code>check-i18n.mjs</code>, <code>npm run typecheck</code> and <code>npm run lint</code>.</p>
+<h3 id="slice-16--ci-browser-tier">Slice 16 — CI: browser tier<a class="headerlink" href="#slice-16--ci-browser-tier" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A fixture builder (<code>webapp/scripts/build-browser-fixtures.mjs</code>, or a subcommand of the Python command line) computes the records the cache-only scripts need on a composed root: the golden design request, the AL + AR 35 mm layout, the 8 cases of <code>tests/service/fixtures/robustness</code>, a v1 signal simulation, and a stored v2 signal result.</li>
+<li><code>.github/workflows/browser.yml</code> runs <code>eeglayoutlab serve --cache-only</code> and the key-workflow scripts: check-head-viewer, check-workspace-projects-browser, the two coordinate checks, check-robustness-browser, check-research-workflow-browser <code>--stage2</code> and <code>--stage3</code>, check-project-workflow-browser <code>--with-delivery</code>, and check-workflows-browser without its v2 computation. It sets <code>EEG_SERVICE_RUNTIME</code> and <code>EEG_BROWSER_EXECUTABLE</code> to the runner's Chrome, and uploads <code>EEG_QA_OUTPUT</code>.</li>
+<li>Reception v2 computation, <code>--native</code> and check-radius-recovery-live stay manual on the Mac (U26).</li>
+<li><strong>Files:</strong> the fixture builder, <code>.github/workflows/browser.yml</code>, <code>webapp/scripts/check-*-browser.mjs</code> (fixture variables only), <code>CONTRIBUTING.md</code>.</li>
+<li><strong>Tests and parity:</strong> locally, on an APFS clone with Chrome, every selected script passes against <code>serve --cache-only</code>.</li>
+<li><strong>On this Mac:</strong> the builder and the scripts. <strong>Needs Linux:</strong> the CI run, headless WebGL through SwiftShader included.</li>
+<li><strong>Downloads:</strong> none locally (Chrome is installed); the runner's preinstalled Chrome in CI.</li>
+<li><strong>Size:</strong> large. It needs slice 10's data source.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>webapp/scripts/build-browser-fixtures.mjs</code> computes and exports (<code>fixtures.env</code>) the cached records for a composed root (<code>AL,AR</code> 35 mm search, 63-electrode edit, golden 64-point evaluation, the 8 robustness cases, v1 signal simulation, and optional v2 signal simulation + older delivery unless <code>--skip-v2</code>); <code>check-coordinate-names-browser.mjs</code>, <code>check-coordinate-review-browser.mjs</code> and the delivery/association helpers accept <code>EEG_GOLDEN_REQUEST</code> and <code>EEG_OLDER_DELIVERY</code>; <code>check-workflows-browser.mjs</code> adds <code>--cache-only</code> (<code>EEG_BROWSER_CACHE_ONLY=1</code>) so its 7 non-v2 checks run cleanly against <code>eeglayoutlab serve --cache-only</code>; <code>.github/workflows/browser.yml</code> wires fixture precomputation, <code>--cache-only</code> service startup, real Chrome (<code>EEG_BROWSER_EXECUTABLE</code> with SwiftShader WebGL) and <code>EEG_QA_OUTPUT</code> artifact upload on <code>ubuntu-24.04</code> and <code>macos-15</code>, documented in <code>CONTRIBUTING.md</code>. Needs Linux: first CI run after seeding the data cache (U26).</p>
+<h3 id="slice-17--release-workflow-and-versioned-documentation">Slice 17 — release workflow and versioned documentation<a class="headerlink" href="#slice-17--release-workflow-and-versioned-documentation" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>.github/workflows/release.yml</code>, on <code>v*</code> tags: the slice 10 package build, the interface bundle (<code>webapp/dist/client</code>) as a tarball with its SHA-256, the <code>showcase-dist</code> tarball, <code>mike deploy X.Y</code> with the alias <code>latest</code> (and <code>dev</code> from <code>main</code>) under the <code>docs/</code> prefix of a storage branch, and a draft GitHub release holding the assets, which only the user publishes.</li>
+<li><code>pages.yml</code> assembles the showcase at the root with the documentation versions from the storage branch (U27). It deploys only after the checks pass, and its <code>configure-pages</code> step gets <code>pages: read</code> or is dropped.</li>
+<li><code>mike</code> goes into <code>docs/requirements.txt</code>, and <code>extra.version.provider: mike</code> into <code>mkdocs.yml</code>.</li>
+<li>Release metadata: <code>CITATION.cff</code>, <code>.zenodo.json</code> and <code>SECURITY.md</code>.</li>
+<li><strong>Files:</strong> <code>.github/workflows/release.yml</code>, <code>pages.yml</code>, <code>docs.yml</code>, <code>docs/requirements.txt</code>, <code>mkdocs.yml</code>, <code>CONTRIBUTING.md</code>, <code>CITATION.cff</code>, <code>.zenodo.json</code>, <code>SECURITY.md</code>.</li>
+<li><strong>Tests and parity:</strong> <code>mkdocs build --strict</code>; <code>mike deploy</code> into a throwaway local repository in scratch, never pushed, to check the version selector and the 404 page; the workflows parse. The real run needs a tag pushed by the user.</li>
+<li><strong>On this Mac:</strong> all of it but the run. <strong>Needs Linux:</strong> the run on CI.</li>
+<li><strong>Downloads (asked first):</strong> mike and its pinned dependencies from PyPI, well under 1 MB (estimate).</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: done on macOS, 2026-11-26. <code>.github/workflows/release.yml</code> builds <code>cortech</code> (<code>linux-64</code>, <code>osx-arm64</code>) and <code>noarch: python</code> <code>eeglayoutlab</code>, archives <code>webapp/dist/client</code> and <code>webapp/showcase-dist</code> with SHA-256 checksums and <code>THIRD_PARTY_WEB_LICENSES.txt</code>, deploys <code>X.Y</code> (<code>latest</code>) via <code>mike</code> into <code>docs-versions</code> under the <code>docs/</code> prefix, and stages a draft GitHub Release on <code>v*</code> tags; <code>pages.yml</code> adds interface typecheck/lint, <code>pages: read</code> on <code>build</code> and overlays <code>origin/docs-versions</code> beside <code>dev</code> from <code>main</code> (falling back cleanly before the first tag); <code>docs.yml</code> verifies strict MkDocs builds and throwaway local <code>mike deploy</code>; <code>docs/requirements.txt</code> pins <code>mike==2.1.3</code> and pure-Python dependencies, <code>mkdocs.yml</code> configures <code>extra.version.provider: mike</code>, and root <code>CITATION.cff</code>, <code>.zenodo.json</code> and <code>SECURITY.md</code> (allowlisted in <code>.gitignore</code>) are added and verified in <code>tests/cli/test_third_party_licenses_and_recipe.py</code>. Needs Linux: tag/dry-run CI execution.</p>
+<h3 id="slice-18--linux-verification-needs-linux">Slice 18 — Linux verification (needs Linux)<a class="headerlink" href="#slice-18--linux-verification-needs-linux" title="Permanent link">&para;</a></h3>
+<p>Every "needs Linux" step of slices 1 to 17 in one run, on a CI runner after the user pushes or on a machine the user names:</p>
+<ul>
+<li>the fast tier, the parity suites of slices 4 to 13 (V8's sin and cos on Linux against the port), and the runtime fingerprint in search identities end to end;</li>
+<li>the noarch package built and installed from a linux-64 cortech channel, <code>data install</code>, <code>examples run</code> against <code>expected.json</code>;</li>
+<li>in that environment, D keys that carry both the fingerprint and the environment rows.</li>
+<li><strong>Files:</strong> <code>.github/workflows/checks.yml</code> if a run needs it, <code>packaging/conda-forge/eeglayoutlab/run_test.py</code>, the results in both recipe READMEs.</li>
+<li><strong>Downloads:</strong> runner packages and data packages, listed with sizes at that time.</li>
+<li><strong>Size:</strong> medium.</li>
+</ul>
+<p>Result: prepared on macOS, 2026-11-26; awaiting user push for the first Linux CI run. <code>packaging/conda-forge/eeglayoutlab/run_test.py</code> now asserts on non-macOS (<code>sys.platform != 'darwin'</code>) that <code>runtime_identity</code> succeeds alongside numerical-closure <code>environment:</code> rows, and <code>tests/cli/test_third_party_licenses_and_recipe.py</code> verifies that installed D identities carry both <code>identity['runtime']</code> and <code>environment:</code> rows simultaneously; <code>checks.yml</code>, <code>data.yml</code>, <code>package.yml</code>, <code>browser.yml</code> and <code>release.yml</code> cover the full Linux fast, parity, data, fresh-conda-install (<code>examples run</code>) and browser tiers once pushed.</p>
+<h2 id="public-steps-a-checklist-for-the-user">Public steps: a checklist for the user<a class="headerlink" href="#public-steps-a-checklist-for-the-user" title="Permanent link">&para;</a></h2>
+<p>These are not slices: each one makes something public, and only the user takes it.</p>
+<ul>
+<li><strong>When.</strong> The repository goes public at the SoftwareX or JNE submission or preprint, not before (U28). Until then the work above continues privately. Check whether <code>pages.yml</code> has already deployed the method pages to the showcase's domain (<code>docs/showcase.md</code> says it is hosted).</li>
+<li><strong>Before the switch</strong> (prepared privately in slices 9, 14 and 17): <code>THIRD_PARTY_NOTICES.md</code> with cortech, IXI and the bundled npm packages; <code>CITATION.cff</code>, <code>.zenodo.json</code>, <code>SECURITY.md</code>, <code>CHANGELOG.md</code>; third-party actions pinned to commit SHAs with dependabot updates, which needs network lookups.</li>
+<li><strong>Wording that names the private repository:</strong> <code>README.md:58</code>, <code>data/README.md:18</code>, <code>docs/data-and-reproducibility.md:15</code> and <code>:29</code>, <code>docs/source-installation.md:16</code> and <code>:27</code>, and 0001's note on macOS runner minutes.</li>
+<li><strong>History.</strong> Publish it as it is: rewriting breaks the tags v0.1.1 to v0.2.0 and <code>node-host-freeze</code> and the release links. Four early commits (73559b4, ec0602e, 069e922, 36c052f) carry wording that later commits corrected, and the commits use two email addresses. Do not push the local branches <code>claude/charming-mccarthy-451647</code> and <code>claude/web-app-deployment-plan-3ee36e</code>: six of their commits carry attribution trailers, and none of them is on <code>origin</code> or in <code>HEAD</code>.</li>
+<li><strong>Licences.</strong> The CC BY-NC Ernie display data tracked in git and its history becomes downloadable; its attribution is in place and the NonCommercial terms apply. The IXI decision (U20) comes before any head package is published.</li>
+<li><strong>After the switch:</strong> macOS CI on every push (U25); the <code>SHOWCASE_CNAME</code> variable for <code>pages.yml</code>; the data release (U18); cortech on conda-forge after the upstream agreement and an SPDX licence (U22), then eeglayoutlab from a release tarball; then the exit on a fresh Mac and a fresh Linux machine with nothing local.</li>
+</ul>
+<h2 id="not-in-phase-3">Not in phase 3<a class="headerlink" href="#not-in-phase-3" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Python 3.12 and 3.13</strong> (0001, decision 10): <code>&lt;3.12</code> stays in <code>pyproject.toml</code> and the recipe until the suite passes on both versions on both platforms and the Linux lock moves; cortech already builds and projects bit-identically there. Widening changes the interpreter digests, and so the keys, of new installations.</li>
+<li><strong>The Node CLI, the Node host and their tests</strong> leave in phase 4, with the plugin API and the 1.0 identity decision (0003).</li>
+<li><strong>Searches with fewer than 64 electrodes</strong> in the command line (U15).</li>
+<li><strong>The open decisions of phase 2's slice 9</strong> (the legacy import's scope and collisions).</li>
+</ul>
+<h2 id="where-byte-equality-can-break">Where byte equality can break<a class="headerlink" href="#where-byte-equality-can-break" title="Permanent link">&para;</a></h2>
+<p>The command line's written files and the installed form's identities can differ from the reference in these places.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Break point</th>
+<th>Rule in Python</th>
+<th>Slice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C1</td>
+<td><code>JSON.stringify(v, null, 2)</code>: spacing, V8 key order, compact <code>[]</code> and <code>{}</code></td>
+<td><code>jsjson.stringify(indent=2)</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td>C2</td>
+<td><code>toFixed</code> and <code>toPrecision</code> ties, sign and exponent spellings</td>
+<td><code>core/jsmath.py</code></td>
+<td>4, 12</td>
+</tr>
+<tr>
+<td>C3</td>
+<td><code>Number()</code> parsing of text fields</td>
+<td>the port in <code>jobs/identity.py</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>JavaScript's <code>\d</code>, <code>\s</code>, <code>trim</code>, <code>toUpperCase</code> and <code>toLowerCase</code></td>
+<td>explicit classes and <code>js_trim</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td>C5</td>
+<td>V8's <code>Array.prototype.sort</code> in region assignment</td>
+<td><code>jobs/jssort.py</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td>C6</td>
+<td>V8's <code>Math.atan2</code>, <code>acos</code>, <code>sin</code>, <code>cos</code>, last bit</td>
+<td>fdlibm ported, compared on 10^6 inputs</td>
+<td>5, 13</td>
+</tr>
+<tr>
+<td>C7</td>
+<td><code>Intl.Segmenter</code> grapheme clusters (ICU's Unicode against Python 3.11's Unicode 14)</td>
+<td>UAX #29 on <code>unicodedata</code>; differences listed</td>
+<td>5</td>
+</tr>
+<tr>
+<td>C8</td>
+<td>mulberry32 (<code>Math.imul</code>, <code>&gt;&gt;&gt;</code>)</td>
+<td>32-bit masks</td>
+<td>12</td>
+</tr>
+<tr>
+<td>C9</td>
+<td>The worker interpreter per command</td>
+<td>U8</td>
+<td>6</td>
+</tr>
+<tr>
+<td>C10</td>
+<td>The failure text of a worker</td>
+<td>the last error event, else the last stderr line of the first chunk</td>
+<td>6</td>
+</tr>
+<tr>
+<td>C11</td>
+<td>Worker timings in real runs</td>
+<td>masked in comparisons</td>
+<td>6, 7</td>
+</tr>
+<tr>
+<td>C12</td>
+<td>Environment rows</td>
+<td>installed form only; a checkout is byte-identical</td>
+<td>3</td>
+</tr>
+</tbody>
+</table>
+<h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
+<p>The user accepted the recommended default of each on 2026-11-25.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Recommended default</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>U8</td>
+<td>Worker interpreter of the Python command line (U5; 0002, "CLI interpreter")</td>
+<td>Follow the service: <code>search</code> runs and fingerprints the compute interpreter (<code>--python</code>, else <code>EEG_COMPUTE_PYTHON</code>, else the managed runtime, else the installed <code>P/bin/python</code>, else <code>python3</code>); <code>evaluate</code>, <code>study</code>, <code>eeg-summary</code> and <code>prior</code> use the native interpreter</td>
+<td><code>docs/command-line.md</code> promises the web service's key, and <code>--python</code> then means what the help says. It departs from the Node CLI only off macOS, with a managed runtime and <code>EEG_COMPUTE_PYTHON</code> or <code>--python</code> set; the docs say so</td>
+</tr>
+<tr>
+<td>U9</td>
+<td>Which commands move to Python in phase 3</td>
+<td>All nine scientific commands and <code>examples run</code>. Only design, export, evaluate, search, study and the examples (slices 4 to 7) gate the exit; pareto, eeg-summary, prior, channels and the MNI and head-frame inputs (slices 11 to 13) may follow it</td>
+<td>The conda package has no Node at run time, so a command left in Node is lost to installed users</td>
+</tr>
+<tr>
+<td>U10</td>
+<td>The Node CLI and <code>run-examples.mjs</code></td>
+<td>Kept unchanged as the parity reference until phase 4, with the docs pointing to <code>eeglayoutlab …</code>. Like Node's, the Python command line writes no records, queue or workspace files</td>
+<td>Node stays the reference while it exists; the command line's documentation promises it writes nothing of the service's</td>
+</tr>
+<tr>
+<td>U11</td>
+<td>Parity bar of the command line</td>
+<td>Written files, stdout tables and exit codes byte-equal with the Node CLI on fixtures and generated inputs; the shared validators' messages verbatim; Node's option names, with usage errors as exit 2 and an <code>error:</code> line; progress on stderr free</td>
+<td>Phase 2's bar; stderr carries no science</td>
+</tr>
+<tr>
+<td>U12</td>
+<td>V8 numerics and graphemes</td>
+<td>Port V8's <code>atan2</code>, <code>acos</code>, <code>sin</code> and <code>cos</code>; UAX #29 on <code>unicodedata</code>; accept a difference only for characters newer than Python's Unicode, and document it. Pure Python floats in <code>core/</code> and <code>figures/</code>, no numpy</td>
+<td>The SVG (<code>toFixed(2)</code>) and <code>rotation_deg</code> are visible in bytes; numpy reorders sums</td>
+</tr>
+<tr>
+<td>U13</td>
+<td>Where design and export read the Ernie mapping and surface</td>
+<td><code>R/webapp/public</code> from <code>repository_root()</code>, so <code>--root</code> applies to them too</td>
+<td>The installed form has <code>webapp/public</code> only in R; Node reads its own code folder, which is R in a checkout</td>
+</tr>
+<tr>
+<td>U14</td>
+<td>Where <code>examples run</code> writes</td>
+<td>In a checkout <code>R/examples/outputs</code>, as Node. In the installed form <code>./eeglayoutlab-examples</code> unless <code>--out-dir</code>, and never inside R. <code>--update-expected</code> only in a checkout</td>
+<td>0002 says outputs go to a directory the user names; package files must not change</td>
+</tr>
+<tr>
+<td>U15</td>
+<td>Searches with fewer than 64 electrodes in the command line</td>
+<td>Keep Node's behaviour (design refuses them; the figure's subtitle says 64) and fix both later</td>
+<td>Parity first; variable electrode counts came with <code>main</code> 8fdbffd, and the Node CLI was not updated</td>
+</tr>
+<tr>
+<td>U16</td>
+<td>Which conda-meta records become identity rows</td>
+<td>Only the numerical closure (python, numpy, scipy, numba, llvmlite, nibabel, cortech, the BLAS packages, and their dependencies from the records' <code>depends</code>), never eeglayoutlab's own record or service-only packages; 0002 is amended</td>
+<td>0002's literal <code>conda-meta/*.json</code> changes every D, E, V2 and St key at each release and at any unrelated <code>conda install</code>, against 0002's requirement 5</td>
+</tr>
+<tr>
+<td>U17</td>
+<td>When the environment interpreter and rows apply</td>
+<td>Only when the package is installed, not in a checkout, and R is the installed root; P spelled as its real path</td>
+<td><code>eeglayoutlab --root &lt;checkout&gt;</code> from an environment then keeps the checkout's rules and keys; integrity compares real paths</td>
+</tr>
+<tr>
+<td>U18</td>
+<td>Where the data packages are published, and how the code names them</td>
+<td>One Zenodo record per data release, holding all 15 manifests and archives side by side (36 % of one record, 30 files, one DOI), and the index <code>data/packages.json</code> in R with URLs and digests. A <code>file://</code> mirror until then; nothing is published without the user</td>
+<td>0001, decision 7; private release assets need a sign-in; an archive must sit beside its manifest</td>
+</tr>
+<tr>
+<td>U19</td>
+<td><code>eeglayoutlab data install</code> with no argument</td>
+<td><code>base</code> and <code>scalp-node-table</code> (1.8 GB); <code>--examples</code> adds the eleven heads of example 3 (13.34 GB). In the installed form it composes into R afterwards (<code>--no-compose</code>); a checkout composes explicitly</td>
+<td>The installed form has no FEM, so new coordinates need the table; the heads are large and their licence is open; the exit names only <code>data install</code> and the examples</td>
+</tr>
+<tr>
+<td>U20</td>
+<td>The IXI licence and example 3</td>
+<td>Decide the IXI head licence, or move <code>mapping.npz</code> into its own package, before any head is published; until then example 3 runs only from a local mirror or the CI cache</td>
+<td>Example 3 needs ten IXI heads under combined CC BY-SA and CC BY-NC terms</td>
+</tr>
+<tr>
+<td>U21</td>
+<td>Documentation in the installed package</td>
+<td>Build the site at package time into <code>R/site</code> (about 5.7 MB), and change the 503 text in either case. The installation inventory proposed not building it; this plan prefers shipping it</td>
+<td><code>serve</code> serves <code>/docs/</code> from <code>R/site</code>, offline and matching the installed version. Cost: mkdocs-material in the recipe's build requirements</td>
+</tr>
+<tr>
+<td>U22</td>
+<td>cortech on conda-forge</td>
+<td>The user contacts the SimNIBS maintainers now (an upstream agreement, the SPDX licence, a stable source); rehearsals use a local cortech channel; eeglayoutlab is submitted after cortech's feedstock exists</td>
+<td>The exit says conda-forge, and cortech's feedstock waits on people, not code</td>
+</tr>
+<tr>
+<td>U23</td>
+<td>Local builds and downloads</td>
+<td>Reuse what is on disk: rattler-build 0.81.0 with its caches and the local cortech channel (2026-11-23 scratch), <code>~/miniforge3</code>, the docs venv, Chrome. Ask before each download with source and size: the conda-forge repodata and missing packages (slice 9), the docs pins if the venv is gone (slice 14), mike (slice 17), optionally actionlint</td>
+<td>Those caches live in other sessions' temporary scratch, which a reboot can remove; rattler-build has no offline mode</td>
+</tr>
+<tr>
+<td>U24</td>
+<td><code>test_iid_pin</code>, which fails on <code>main</code></td>
+<td>Find and fix the cause before CI is enabled, not mark it expected to fail</td>
+<td>It pins the iid arithmetic bit for bit; quarantining it would hide a science regression, and leaving it keeps CI red on both platforms</td>
+</tr>
+<tr>
+<td>U25</td>
+<td>CI runners and versions</td>
+<td><code>ubuntu-24.04</code> and a pinned macOS arm64 label; Node 24.22.3 on both and 26.5.0 on Linux, engines <code>&gt;=22.18.0</code>; Python 3.11 only; macOS on pull requests to <code>main</code>, pushes to <code>main</code> and by hand while private, on every push once public</td>
+<td>Fixed OS versions and exact Node versions, so that a toolchain change cannot look like a science change (a hosted label still gets a new image about weekly, and the run log names it); phase 2's parity ran on exactly these Node versions; macOS minutes cost more while private</td>
+</tr>
+<tr>
+<td>U26</td>
+<td>Data and browsers in CI</td>
+<td>The cache is seeded from a private pre-release holding the package archives (each at most 1.40 GB), made by the user, until the Zenodo release. Examples 1 and 2 on pushes to <code>main</code> and nightly (1.81 GB cached); example 3 only in the package job or by hand. Browser tier: cache-only scripts with fixtures computed in the job; reception v2, <code>--native</code> and radius recovery stay manual</td>
+<td>Works while private with the job's token; the Actions cache holds 10 GB per repository by default and all examples need about 15 GB; native runs need about 10 GB; the radius fixture is a scientific choice</td>
+</tr>
+<tr>
+<td>U27</td>
+<td>What the website follows</td>
+<td>The showcase and the documentation's <code>latest</code> follow the latest release tag, <code>dev</code> follows <code>main</code>; mike writes versions to a storage branch that <code>pages.yml</code> copies under the showcase</td>
+<td>Visitors see what conda-forge installs; the versions survive each artifact deploy</td>
+</tr>
+<tr>
+<td>U28</td>
+<td>When the repository goes public</td>
+<td>At the SoftwareX or JNE submission or preprint, not before; history published as it is</td>
+<td>The methods are unpublished. conda-forge needs a public source, so the literal exit follows this switch</td>
+</tr>
+</tbody>
+</table>
+<h2 id="risks">Risks<a class="headerlink" href="#risks" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The literal exit waits on public steps:</strong> the public repository (U28), cortech's feedstock (U22), the data release and the IXI decision (U18, U20), and a push for every Linux run. Until then the exit is shown only as rehearsals.</li>
+<li><strong>The first CI run is the first ever.</strong> Linux B9, the Linux run path and the macOS runner never ran there, so several failures may come at once. The 20-minute limit was never timed on runner hardware, and the <code>check-operations.mjs</code> hang can make <code>test:fast</code> flaky.</li>
+<li><strong>Last-bit numerics.</strong> A port of V8's <code>atan2</code>, <code>acos</code>, <code>sin</code> and <code>cos</code> can still differ from the reference build in the last bit; after <code>toFixed(2)</code> that rarely shows in the SVG, but <code>rotation_deg</code> is written raw into <code>source_metadata</code>. <code>toFixed</code> and <code>toPrecision</code> ties differ from Python's formatting (for example 0.5078125 to 6 digits).</li>
+<li><strong>Unicode versions.</strong> <code>Intl.Segmenter</code> follows ICU in Node 26 and 24, Python 3.11 has Unicode 14; JavaScript's regular expressions and case mapping differ from Python's. A literal translation passes the fixtures and fails generated names, as <code>trim</code> did in phase 2.</li>
+<li><strong>Pure-Python speed</strong> (a guess until measured): registration runs up to 500 iterations of 67 projections, and channel subsets draw about 200 random sets per count. Expect seconds to minutes where Node takes under a second; numpy would break bit parity.</li>
+<li><strong>Real-run comparisons</strong> must mask worker timings, and the radius search's 135 s soft deadline can make a search's result depend on load. (Since 0.3.0 the search stops at a fixed work budget, so only a search its time limit cuts, which is flagged and not cached, depends on load.)</li>
+<li><strong>The interpreter rule.</strong> Whichever rule U8 picks, the two command lines differ in one configuration (a managed runtime with <code>EEG_COMPUTE_PYTHON</code> or <code>--python</code>). On macOS keys carry no runtime member, so another interpreter changes results without changing keys; the service has the same gap today.</li>
+<li><strong>Pydantic is only in the service extra.</strong> <code>evaluate</code>, <code>search</code> and <code>study</code> need it; the recipe must keep it a run dependency.</li>
+<li><strong>No Node counterpart for the installed form.</strong> Its root, interpreter and rows rest on Python tests alone, while checkout keys must stay byte-identical against Node.</li>
+<li><strong>Shared hard links.</strong> Composing a data file into a second environment changes its inode's ctime, which invalidates the integrity memo; a request being hashed at that moment fails once with <code>输入文件正在变化</code>.</li>
+<li><strong>Local builds are fragile.</strong> rattler-build is not offline, its binary and caches sit in another session's temporary scratch, and the 2026-11-23 package and environment predate phase 2's slices 8 to 10.</li>
+<li><strong>conda-forge review</strong> may object to exact pins in a noarch recipe (0002, decision 2) and to <code>npm ci</code> during the build; cortech's source is a GitHub tag archive whose SHA-256 is not guaranteed to stay stable.</li>
+<li><strong>Data volume.</strong> Archives of 1.1 to 1.4 GB, about 15 GB for all examples with the table, without resume or retry and with a 60 s timeout. The Actions cache holds 10 GB by default and runner disks have about 14 GB free.</li>
+<li><strong>Documentation toolchain.</strong> Material for MkDocs reaches end of life on 2027-05-05 and Zensical does not run the hooks; mike's branch model conflicts with artifact deploys. The strict build relies on a venv in another session's scratch.</li>
+<li><strong>Licences.</strong> The NonCommercial Ernie data in git becomes downloadable with the public switch; the IXI ShareAlike plus NonCommercial combination is unresolved; the notices lack cortech, IXI and the npm packages until slice 9.</li>
+<li><strong>Node 24.22.3</strong> is not on <code>PATH</code>: phase 2 ran it from <code>/Applications/ChatGPT.app/Contents/Resources/cua_node/bin</code>, an application's bundled copy that an update of that application can replace.</li>
+<li><strong>The Node test map.</strong> Each CLI-mapped site must become P in the slice that adds its Python target, or <code>test_node_test_map.py</code> fails.</li>
+<li><strong>Users must be told</strong> that reception v2 is not available in the installed form and that <code>conda env remove</code> deletes the environment's records.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../0001-phase-2-plan/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 0001: Phase 2 plan">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                0001: Phase 2 plan
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../0001-phase-4-plan/" class="md-footer__link md-footer__link--next" aria-label="Next: 0001: Phase 4 plan">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                0001: Phase 4 plan
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>
