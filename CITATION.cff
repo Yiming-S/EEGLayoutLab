@@ -5,6 +5,8 @@ type: software
 authors:
   - family-names: Shen
     given-names: Yiming
+repository-code: "https://github.com/Yiming-S/EEGLayoutLab"
+url: "https://eeglayout.org/"
 version: 1.0.0
 date-released: "2026-12-16"
 license: GPL-3.0-only
