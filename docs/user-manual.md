@@ -313,10 +313,12 @@ Once ready, click **Evaluate the current layout on this head** to score beside `
 Watch how simulated brain activity looks on your layout versus `standard64`:
 
 1. **Pick a compatible layout**: Supports `8–64` channel layouts searched under default independent noise without a data prior, or default-protocol coordinate evaluations (`K < 64` layouts receive on their own `K` average-referenced channels and reconstruct onto the same 64 target spots; edited layouts are not simulated).
-2. **Pick a brain-source mode**:
-   - **Multi-source regional activity (`v1`)**: Works in every installation (needs only `base`). Pick a brain region (e.g., occipital or frontal), waveform (`burst`, `oscillation`, `erp`), and artifact level.
-   - **Single-source cortical dipole (`v2`, `dk40-six-roi-v1`)**: Pick one frozen test dipole (`0..255`). Running a *new* `v2` job needs SimNIBS; saved `v2` runs and deliveries play back anywhere.
-3. **Hit play**: Click **Play time marker** (or drag the time slider) to watch both 3D heads light up in sync (red positive, blue negative), switch channels with **Inspect electrode** to compare traces, and click **Export scenario JSON** to save the waveforms.
+2. **Pick a brain-source mode** (`v2`; regions from `dk40-six-roi-v1`: frontal, central, parietal, occipital, left temporal, right temporal):
+   - **Six local sources**: Six sources inside one region. Runs new simulations in every installation (needs only `base`).
+   - **Cross-region sources (1–6)**: One source in each region you tick.
+   - **Single-source exploration with a fixed normal**: One frozen test source (`0..255`).
+   - **Waveform and artifacts**: **Burst oscillations** (`burst`) or **Continuous oscillations** (`rhythm`), and a simulated ECG/EOG artifact multiplier (`0, 0.5, 1, 2, 4`); the artifacts are hypothetical fields, not a validated ECG/EOG model. A *new* cross-region or single-source run needs the SimNIBS cortical-normal solver (an Apple Silicon macOS source install); saved runs and deliveries play back anywhere.
+3. **Hit play**: Click **Play time marker** (or drag the time slider) to watch both 3D heads light up in sync on one shared color scale, switch channels with **Inspect electrode** to compare traces, and click **Export this scenario as JSON** to save the result. Its waveforms are the 8 s, 50 Hz display preview; the scores use the full 20 s at 200 Hz.
 
 ## 9. Using recorded EEG: priors and channel subsets
 
@@ -382,7 +384,7 @@ Group layouts, edits, signal runs, and notes into one portable folder under **Wo
 
 ## 11. Command-line automation quick reference
 
-Every scientific workflow runs headlessly without Node.js or a browser (see [Command line](command-line.md); in a source checkout, prefix with `.venv/bin/`). Rejected requests write `<name>.error.json` and exit `1`.
+The nine scientific commands (`design`, `export`, `search`, `evaluate`, `study`, `pareto`, `eeg-summary`, `prior`, `channels`) run headlessly without Node.js or a browser (see [Command line](command-line.md); in a source checkout, prefix with `.venv/bin/`). Signal simulation, the electrode editor, personal head builds and hardware sizing stay in the web app (`eeglayoutlab serve`). Rejected requests write `<name>.error.json` and exit `1`.
 
 | Subcommand | Purpose | Typical example |
 | --- | --- | --- |
