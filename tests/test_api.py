@@ -504,13 +504,24 @@ finish(records=records, progress=progress, fem=sorted(name for name in sys.modul
 
 
 @REAL_BANK
-@pytest.mark.skipif(NOMINAL_TABLE.is_file(), reason='the root holds the scalp-node table: new coordinates need no FEM')
 def test_new_coordinates_without_the_table_are_refused_before_anything_is_computed(bank_design, tmp_path,
                                                                                      control_pools):
+    extra: dict[str, str] = {}
+    if NOMINAL_TABLE.is_file():
+        base_only = tmp_path / 'base-only'
+        (base_only / 'results/v2').mkdir(parents=True)
+        if (ROOT / 'webapp').exists():
+            (base_only / 'webapp').symlink_to(ROOT / 'webapp')
+        excluded = {'current_scalp_node_table.json', 'scalp_node_tables', 'scalp_node_table_scenarios', 'heads'}
+        for entry in (ROOT / 'results/v2').iterdir():
+            if entry.name not in excluded:
+                (base_only / 'results/v2' / entry.name).symlink_to(entry)
+        extra['root'] = str(base_only)
     design = json.loads(bank_design.read_text())
     moved = [[x + .5, y, z] for x, y, z in design['xyz_mm']]
-    calls = [('evaluate_design', {'xyz_mm': moved, 'region_indices': design['region_indices']}),
-             ('evaluate_design', {'xyz_mm': moved, 'region_indices': design['region_indices'], 'robustness': True})]
+    calls = [('evaluate_design', {'xyz_mm': moved, 'region_indices': design['region_indices'], **extra}),
+             ('evaluate_design', {'xyz_mm': moved, 'region_indices': design['region_indices'], 'robustness': True,
+                                  **extra})]
     out = fresh(REFUSE, tmp_path, {'calls': calls})
     for record in out['records']:
         refused(record, 'NeedsFEM', 'scalp-node-table')

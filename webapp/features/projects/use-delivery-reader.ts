@@ -22,7 +22,7 @@ export function useDeliveryReader() {
       if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > DELIVERY_INPUT_LIMIT) throw new Error('交付包超过大小上限');
       const raw = await file.text();
       if (controller.signal.aborted || current.current !== controller) return;
-      const delivery = await openResearchDelivery(raw, controller.signal);
+      const delivery = await openResearchDelivery(raw, controller.signal, { retainOriginalText: false });
       if (controller.signal.aborted || current.current !== controller) return;
       setOpened({ delivery, file }); setSelectedId(delivery.entries[0]?.entry.id ?? ''); setStatus('ready');
     } catch (caught) {

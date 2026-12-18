@@ -439,8 +439,13 @@ function workflowShape(workflow, entries) {
   }
 }
 
-/** Read only local delivered bytes. No project credentials, API calls or computation. */
-export async function openResearchDelivery(raw, signal) {
+/**
+ * Read only local delivered bytes. No project credentials, API calls or computation.
+ * @param {string} raw
+ * @param {AbortSignal} [signal]
+ * @param {{ retainOriginalText?: boolean }} [options]
+ */
+export async function openResearchDelivery(raw, signal, options) {
   abort(signal);
   requireValue(
     typeof raw === 'string' && bytes(raw).byteLength <= DELIVERY_INPUT_LIMIT,
@@ -663,7 +668,7 @@ export async function openResearchDelivery(raw, signal) {
     },
     entries,
     readme: files.get('README.md').content,
-    original_text: raw,
+    original_text: options?.retainOriginalText === false ? '' : raw,
     manifest_sha256: value.manifest_sha256,
     exported_at: value.exported_at,
     total_bytes: total,

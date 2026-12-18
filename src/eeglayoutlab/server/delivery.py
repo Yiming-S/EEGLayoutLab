@@ -599,18 +599,23 @@ class VerifiedDeliverySnapshot:
 
     __slots__ = ('sha256', 'size_bytes', 'kind', 'record_id', 'annotation_id', 'reading_payload')
 
+    @staticmethod
+    def _opt(value: Any) -> Any:
+        return None if value is UNDEFINED or type(value).__name__ in ('_Undefined', '_Missing') else value
+
     def __init__(self, *, sha256: str, size_bytes: int, kind: Any, record_id: Any, annotation_id: Any,
                  reading_payload: dict):
         self.sha256 = sha256
         self.size_bytes = size_bytes
         self.kind = kind
         self.record_id = record_id
-        self.annotation_id = annotation_id
+        self.annotation_id = self._opt(annotation_id)
         self.reading_payload = reading_payload
 
     def matches(self, *, sha256: str, size_bytes: int, kind: Any, record_id: Any, annotation_id: Any) -> bool:
         return (self.sha256 == sha256 and self.size_bytes == size_bytes and _same(self.kind, kind)
-                and _same(self.record_id, record_id) and _same(self.annotation_id, annotation_id))
+                and _same(self.record_id, record_id)
+                and _same(self.annotation_id, self._opt(annotation_id)))
 
 
 class _PreparedDelivery(dict):

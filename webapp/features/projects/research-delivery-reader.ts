@@ -18,10 +18,14 @@ export type OpenResearchDelivery = {
   exported_at: string;
   total_bytes: number;
 };
+export type OpenResearchDeliveryOptions = {
+  retainOriginalText?: boolean;
+};
 /** The wire validator checks every entry before exposing typed, read-only data. */
 export async function openResearchDelivery(
   raw: string,
   signal?: AbortSignal,
+  options?: OpenResearchDeliveryOptions,
 ): Promise<OpenResearchDelivery> {
-  return (await readDelivery(raw, signal)) as OpenResearchDelivery;
+  return (await readDelivery(raw, signal, options)) as OpenResearchDelivery;
 }

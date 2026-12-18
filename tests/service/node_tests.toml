@@ -424,6 +424,9 @@ disposition = "N"
 [sites."check-delivery-reader-controller.mjs::download descriptors retain exact original Blob bytes and original snapshot and readme strings"]
 disposition = "N"
 
+[sites."check-delivery-reader-controller.mjs::controller releases duplicate outer package text while keeping original File download intact"]
+disposition = "N"
+
 # --- check-delivery-upload-contract.mjs -------------------------------------------------------------------------------
 
 [sites."check-delivery-upload-contract.mjs:29"]
@@ -698,6 +701,9 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-extension-records.mjs::the showcase copies and renders a plugin record with no discovery and no request"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::comparison JSON export and layout figure filenames strip page isolates and bidi controls"]
 disposition = "N"
 
 # --- check-first-use.mjs ----------------------------------------------------------------------------------------------

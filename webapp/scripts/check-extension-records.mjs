@@ -447,3 +447,75 @@ void test('the showcase copies and renders a plugin record with no discovery and
   for (const file of ['lib/extension-records.ts', 'components/extension-record-panel.tsx'])
     assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /\bfetch\(|apiFetch|\/api\//, file);
 });
+
+void test('comparison JSON export and layout figure filenames strip page isolates and bidi controls', () => {
+  const buttonMod = loadUI('components/ui/button.tsx');
+  const downloadMod = loadUI('features/decision/decision-download.ts');
+  const { ComparisonRecordsPanel } = loadUI('features/decision/comparison-records-panel.tsx');
+  const { LayoutFigureExport } = loadUI('components/layout-figure-export.tsx');
+  const odd = structuredClone(records.noise);
+  odd.extensions[NOISE].label = { en: 'AR \u202enoise', 'zh-CN': '指数 AR \u202e噪声' };
+  const ISOLATES = /[\u2066-\u2069]/;
+  const BIDI = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/;
+  const thresholds = decision.jointDecisionThresholds(90);
+
+  for (const locale of ['zh-CN', 'en']) {
+    const name = odd.extensions[NOISE].label[locale];
+    const notes = decision.comparisonNotes([odd, records.both], locale);
+    const conclusion = decision.comparisonConclusion(odd, records.both, thresholds);
+    assert.ok(notes.some(note => ISOLATES.test(note)));
+
+    const clicks = [], files = [];
+    const origButton = buttonMod.Button, origDownload = downloadMod.downloadTextFile;
+    buttonMod.Button = props => { if (props.onClick) clicks.push(props); return origButton(props); };
+    downloadMod.downloadTextFile = (filename, content) => { files.push({ filename, content }); };
+    try {
+      render(ComparisonRecordsPanel, {
+        shown: [odd, records.both], ids: [odd.id, records.both.id], thresholds,
+        notes, result: null, recordA: odd, recordB: records.both, conclusion,
+      }, locale);
+      for (const btn of clicks) btn.onClick();
+    } finally {
+      buttonMod.Button = origButton;
+      downloadMod.downloadTextFile = origDownload;
+    }
+    const exported = files.find(item => item.filename === 'eeg-comparison.json');
+    assert.ok(exported, `missing eeg-comparison.json (${locale})`);
+    const parsed = JSON.parse(exported.content);
+    assert.doesNotMatch(parsed.notes.join('\n'), ISOLATES);
+    assert.ok(parsed.notes.join('\n').includes(name));
+    assert.doesNotMatch((parsed.conclusion.scoreIssues ?? []).join('\n'), ISOLATES);
+
+    const figClicks = [], downloads = [];
+    const prevDocDesc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const createDesc = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const revokeDesc = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    buttonMod.Button = props => { if (props.onClick) figClicks.push(props); return origButton(props); };
+    const makeAnchor = () => {
+      const link = { href: '', download: '', click: () => { downloads.push(link.download); } };
+      return link;
+    };
+    Object.defineProperty(globalThis, 'document', {
+      value: Object.fromEntries([['createElement', makeAnchor]]),
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, 'createObjectURL', { value: () => 'blob:test', configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: () => {}, configurable: true, writable: true });
+    try {
+      render(LayoutFigureExport, {
+        design: { name: localizedRecordTitle(odd, locale), xyz_mm: odd.layout.xyzMm, region_indices: odd.layout.regionIndices },
+      }, locale);
+      figClicks[0].onClick();
+    } finally {
+      buttonMod.Button = origButton;
+      if (prevDocDesc) Object.defineProperty(globalThis, 'document', prevDocDesc);
+      else Reflect.deleteProperty(globalThis, 'document');
+      if (createDesc) Object.defineProperty(URL, 'createObjectURL', createDesc);
+      if (revokeDesc) Object.defineProperty(URL, 'revokeObjectURL', revokeDesc);
+    }
+    assert.equal(downloads.length, 1);
+    assert.match(downloads[0], /_layout\.svg$/);
+    assert.doesNotMatch(downloads[0], BIDI);
+  }
+});

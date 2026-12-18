@@ -1208,6 +1208,61 @@ def test_exports_build_off_the_event_loop(monkeypatch):
     assert threads == [False]
 
 
+def test_export_parses_each_snapshot_once_and_reuses_verified_wire_bytes(tmp_path, monkeypatch):
+    from eeglayoutlab.server.workspace_projects import ProjectStore
+
+    stub, snapshot = saved_source_project()
+    rich_snapshot = {
+        **snapshot,
+        'payload': {
+            **snapshot['payload'],
+            'conditions': [{'condition': 'clean', 'field_retention': 0.96}],
+            'waveforms': {'time_s': [0.0, 0.0025], 'candidate': {'brain_uv': [[1.0, 2.0]]}},
+        },
+    }
+    text = jsjson.stringify(rich_snapshot)
+    digest = sha(text)
+    entry = {**stub.record['entries'][0], 'snapshot_sha256': digest, 'snapshot_bytes': len(text.encode('utf-8'))}
+    record = {**stub.record, 'entries': [entry]}
+
+    project_dir = tmp_path / 'projects' / UUIDS[0]
+    (project_dir / 'snapshots').mkdir(parents=True)
+    (project_dir / 'project.json').write_bytes(jsjson.stringify(record).encode('utf-8'))
+    (project_dir / 'snapshots' / f'{digest}.json').write_bytes(text.encode('utf-8'))
+    store = ProjectStore(str(tmp_path / 'projects'))
+
+    inputs = store.read_delivery_inputs_sync(UUIDS[0])
+    [row] = inputs['entries']
+    assert 'snapshot' not in row
+    verified = row['_verified_snapshot']
+    assert isinstance(verified, D.VerifiedDeliverySnapshot)
+    assert 'conditions' in verified.reading_payload
+    assert 'waveforms' not in verified.reading_payload
+
+    delivery_parses = []
+    real_parse = D.jsjson.parse
+
+    def tracked_delivery_parse(raw_text, *args, **kwargs):
+        delivery_parses.append(len(raw_text))
+        return real_parse(raw_text, *args, **kwargs)
+
+    monkeypatch.setattr(D.jsjson, 'parse', tracked_delivery_parse)
+    exported = run(D.ProjectDelivery(store, versions=lambda: {}).export(UUIDS[0]))
+    # VerifiedDeliverySnapshot proof parses snapshot_json once in store and 0 times in build_research_delivery.
+    assert delivery_parses.count(len(text)) == 1
+
+    expected_bytes = D.delivery_json(exported).encode('utf-8')
+    monkeypatch.setattr(D, 'delivery_json', lambda *_args, **_kwargs: (_ for _ in ()).throw(
+        AssertionError('delivery_bytes should reuse verified wire bytes without re-serializing')))
+    wire = D.delivery_bytes(exported)
+    assert wire == expected_bytes
+
+    # Mutating the exported dict invalidates cached wire bytes and falls back to delivery_json.
+    monkeypatch.undo()
+    exported['exported_at'] = '2026-12-18T00:00:00.000Z'
+    assert D.delivery_bytes(exported) == D.delivery_json(exported).encode('utf-8')
+
+
 if __name__ == '__main__':
     FIXTURES.mkdir(parents=True, exist_ok=True)
     for fixture_name, fixture_text in fixture_texts().items():

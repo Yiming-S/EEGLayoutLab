@@ -91,3 +91,21 @@ void test('download descriptors retain exact original Blob bytes and original sn
   assert.equal(deliveryReadmeDownload(result).content, '# Study\r\n脑电研究\n');
   assert.match(original.filename, /^eeg-research-project-.*-r7\.json$/);
 });
+
+void test('controller releases duplicate outer package text while keeping original File download intact', async t => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { openResearchDelivery } = await import('../features/projects/research-delivery-reader.ts');
+  const raw = readFileSync(resolve(import.meta.dirname, '../../tests/service/fixtures/delivery/reader.json'), 'utf8');
+  let receivedOptions;
+  const harness = await controller(t, async (text, signal, options) => {
+    receivedOptions = options;
+    return openResearchDelivery(text, signal, options);
+  });
+  const input = new File([raw], 'reader.json', { type: 'application/json' });
+  await harness.act(state => state.openFile(input));
+  assert.deepEqual(receivedOptions, { retainOriginalText: false });
+  assert.equal(harness.current.status, 'ready');
+  assert.equal(harness.current.opened.delivery.original_text, '');
+  assert.equal(originalDeliveryDownload(harness.current.opened.delivery, harness.current.opened.file).content, input);
+});
