@@ -76,13 +76,13 @@ All three retention scores use whole-head `standard64` under the same conditions
 
 | Metric label in UI | JSON field | Plain-English meaning |
 | --- | --- | --- |
-| **Model-based field reconstruction retention (`R_field`)** | `field_relative` | **How much of the overall signal survives?** How well your layout reconstructs the full-head scalp voltage pattern compared to `standard64` (higher is better) |
+| **Model-based field reconstruction retention (`R_field`)** | `field_relative` | **How well does the layout reconstruct the scalp voltage pattern?** The energy explained by the layout divided by the energy explained by `standard64` under the same simulation conditions (higher is better) |
 | **Sensitivity Lower-Tail Retention (`R_sens`)** | `sensitivity_tail` | **Are there blind spots?** Focuses on the weakest **10% of the cortex** (usually farthest or deepest from your patches) to show how much signal amplitude remains (higher is better) |
 | **Source Localization Retention (`R_loc`)** | `localization_relative` | **How well can you pinpoint brain sources?** Out-of-sample localization score across `256` test sources relative to `standard64` (higher is better) |
 | **Median / P90 Localization Error (`mm`)** | `median_mm`, `p90_mm` | Localization error in millimetres: typical (median) and worst-10% (P90) (**lower is better**; compare with `reference_median_mm` / `reference_p90_mm`) |
 | **Union Patch Area (`cm²`)** | `union_area_cm2` | Total scalp surface area covered by your patches |
 
-**Example of reading all three scores:** Suppose an 8-channel around-ear layout scores `R_field = 63%`, `R_sens = 19%`, `R_loc = 20%`. That means it recovers over 60% of the whole-head scalp field (great for many rhythms or evoked responses), but loses ~80% of amplitude in the hardest 10% of cortex and struggles with fine 3D localization.
+Suppose an 8-channel around-ear layout scores `R_field = 63%`, `R_sens = 19%`, `R_loc = 20%`. Its explained field energy, amplitude metric for the weakest 10% of sources and localization utility are 63%, 19% and 20% of their respective `standard64` values under the same simulation conditions. Measure task decoding accuracy separately on labeled EEG recordings.
 
 **How `R_field` is calculated:** Both layouts apply their own LMMSE estimator to reconstruct the clean `standard64` field (default noise calibrated to 20 dB SNR at `standard64`). If your layout explains 72% of target energy and `standard64` explains 80%, `R_field = 72% / 80% = 90%`. Always inspect the two absolute explained-energy values alongside the ratio.
 
@@ -149,6 +149,14 @@ In **Region Design**, set the placement area, radius cap per region, and minimum
 - **Explore spacing and electrode counts together.** Minimum spacing defaults to `4 mm` and accepts decimals. In the advanced settings, select several spacings and electrode counts. The table shows the status of each combination, its actual minimum spacing, and the lowest field retention across the selection heads. For example, compare `32`, `48`, and `64` electrodes at `4`, `4.5`, and `5 mm`. Fixed-coordinate evaluation at 64 electrodes requires balanced quotas. The table distinguishes a search that finds no layout within budget, missing results, and scores below a requested threshold.
 
 Keep the page open during a run. Stopping or leaving the page ends further submissions. An already submitted task can finish, and a repeat run can reuse eligible results.
+
+**Comparing electrode counts on one head**
+
+With performance requirements, the table compares the highest model-based field reconstruction retention among layouts that meet every requirement at each count. It also shows the highest score across all candidates and whether that layout meets the requirements. Without performance requirements, it compares the highest scores among layouts that pass the geometry checks.
+
+The table reports differences in percentage points using unrounded scores. It identifies the nearest lower count with a comparable result from the same run, skipping incomplete counts and counts with no eligible layout. Each difference compares two complete layouts.
+
+**Synthetic example.** A 32-electrode layout retains 72% with a median localization error of 15 mm. Two 48-electrode layouts score 80% at 25 mm (A) and 75% at 15 mm (B). With a median error limit of 20 mm, A exceeds the limit and B qualifies. B improves on the 32-electrode layout by **3.00 percentage points**. With the same candidates and no performance requirements, the table compares A with the 32-electrode layout, a difference of **+8.00 percentage points**.
 
 ### Layout sweeps (bottom of `/design`)
 
@@ -326,7 +334,7 @@ Watch how simulated brain activity looks on your layout versus `standard64`:
 
 1. Open **Analysis → Channel Subsets (`/channels`)** in your browser.
 2. Click **Load example summaries** to run the built-in 32-channel 10-05 dataset directly in browser memory.
-3. Compare **Greedy selection**, **10-20 subsets**, and **200 random subsets** across channel counts `K`, and export the SVG/PNG curve.
+3. Compare reconstruction errors for **Greedy selection**, **10-20 subsets**, and **200 random subsets** across channel counts `K`, and export the SVG/PNG curve. On the same recordings, a lower error means the selected channels reconstruct the original signals more closely.
 
 ### Using your own recordings (`EDF`/`EDF+C`, `BDF`, BrainVision `.vhdr`, EEGLAB `.set`)
 

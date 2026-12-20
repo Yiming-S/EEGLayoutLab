@@ -347,6 +347,28 @@ def test_k_results_keep_the_64_electrode_format(bank):
     assert len(small["evaluated_xyz_mm"]) == 8 and len(full["evaluated_xyz_mm"]) == 64
 
 
+def test_an_extension_metric_with_the_same_name_cannot_replace_a_nominal_score(bank):
+    """Exercise the real scoring path on synthetic fields with and without a metric."""
+    raw = request(bank["data"]["candidate_xyz_mm"][layout(bank, 48)], labels_for(48))
+    plain = evaluate(bank, raw)
+    selected = [{"id": "example.other", "options": {}}]
+
+    class Metric:
+        def metrics(self, items, seed, inputs):
+            assert items == selected and seed == raw["seed"]
+            assert inputs["scores"] == plain["nominal"]
+            return {"example.other": {"field_relative": -1.0}}
+
+        def finish(self):
+            return {"metrics:example.other": {"describe": {}}}
+
+    extended = evaluate(bank, {**raw, "extension_metrics": selected}, plugins=Metric())
+    assert "extension_metrics" not in plain
+    assert extended["extension_metrics"]["example.other"]["field_relative"] == -1.0
+    assert extended["nominal"] == plain["nominal"]
+    assert extended["evaluated_xyz_mm"] == plain["evaluated_xyz_mm"]
+
+
 def test_a_result_names_the_digest_of_the_code_of_the_worker_that_computed_it(bank):
     """Phase 4, slice 14 (``design-evaluation/2``): ``provenance.code_sha256`` is the digest of the code the service's
     identity names for that worker on the root (``jobs.identity.code_digests``: its closure with its resources), the

@@ -1,10 +1,68 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { recommendMultiHead, recommendSingleHead } from '../lib/layout-recommendation.ts';
+import { electrodeCountComparisons } from '../features/design/recommendation-comparison.ts';
 
 const metrics = (field, rest = {}) => ({ field_relative: field, sensitivity_tail: 0.4, median_mm: 22, p90_mm: 38, ...rest });
 const layout = (id, electrodeCount, field, rest = {}) => ({ id, electrodeCount, metrics: metrics(field), ...rest });
 const byId = rows => rows.map(row => row.candidate.id);
+
+const trial = (id, count, field, median_mm, extra = {}) =>
+  layout(id, count, field, { metrics: metrics(field, { median_mm }), ...extra });
+const compare = (candidates, thresholds, searches = []) => electrodeCountComparisons({
+  searchedCounts: [...new Set([...candidates, ...searches].map(entry => entry.electrodeCount))],
+  searches, single: recommendSingleHead(candidates, thresholds),
+});
+
+void test('count comparisons follow the passing layout, the exact boundary, and the stable tie rule', () => {
+  const r = trial('R', 32, .72, 15), a = trial('A', 48, .80, 25), b = trial('B', 48, .75, 15);
+  for (const [thresholds, winner] of [[{}, a], [{ maxMedianMm: 20 }, b], [{ maxMedianMm: 25 }, a]]) {
+    for (const order of [[b, a, r], [a, r, b]]) {
+      const [first, next] = compare(order, thresholds);
+      assert.equal(first.change, null);
+      assert.equal(next.primary.candidate, winner);
+      assert.equal(next.overall.candidate, a);
+      assert.equal(next.reference.candidate, r);
+      assert.equal(next.change, (winner.metrics.field_relative - r.metrics.field_relative) * 100);
+      assert.deepEqual(next.overall.failed, winner === b ? ['median_mm'] : []);
+    }
+  }
+  for (const row of compare([a, b, r], { maxMedianMm: 14 })) {
+    assert.equal(row.blocked, 'none_pass');
+    assert.equal(row.primary, null);
+    assert.equal(row.change, null);
+  }
+  const tie = { ...b, id: 'C' };
+  for (const order of [[tie, b], [b, tie]]) assert.equal(compare(order, { maxMedianMm: 20 })[0].primary.candidate, b);
+  const invalid = compare([a, r], { maxMedianMm: -1 });
+  assert.ok(invalid.every(row => row.blocked === 'invalid_thresholds' && !row.primary && !row.overall));
+});
+
+void test('a reference must be complete and eligible, even when a skipped count has a score', () => {
+  const r = trial('R', 32, .72, 15), a = trial('A', 48, .80, 25), b = trial('B', 48, .75, 15);
+  const c = trial('C', 64, .77, 15);
+  const search = { electrodeCount: 48, status: 'candidate' };
+  for (const { reason, middle, searches, expectedHigh } of [
+    { reason: 'none_pass', middle: [a], expectedHigh: 'A' },
+    { reason: 'missing_thresholds', middle: [b, trial('X', 48, .8, null)], expectedHigh: 'X' },
+    { reason: 'missing_field', middle: [b, trial('X', 48, null, 18)] },
+    { reason: 'missing_field', middle: [b, { ...a, status: 'unavailable' }] },
+    { reason: 'geometry_refused', middle: [{ ...a, status: 'geometry_refused' }] },
+    { reason: 'no_layout', middle: [], searches: [{ ...search, status: 'no_layout' }] },
+    { reason: 'deadline', middle: [a, b], searches: [{ ...search, deadlineLimited: true }] },
+    { reason: 'search_failed', middle: [a, b], searches: [search, { ...search, status: 'unavailable' }] },
+  ]) {
+    const [, skipped, last] = compare([r, ...middle, c], { maxMedianMm: 20 }, searches);
+    assert.equal(skipped.blocked, reason);
+    assert.equal(skipped.overall?.candidate.id, expectedHigh);
+    assert.equal(skipped.primary, null);
+    assert.equal(skipped.change, null);
+    assert.equal(last.reference.candidate, r);
+    assert.equal(last.change.toFixed(2), '5.00');
+  }
+  const open = compare([r, { ...a, status: 'geometry_refused' }, c], {});
+  assert.equal(open[2].reference.candidate, r);
+});
 
 void test('single head chooses the fewest passing electrodes and reports the independent highest field', () => {
   const compact = layout('compact', 8, 0.69, { metrics: metrics(0.69, { sensitivity_tail: 0.2 }) });

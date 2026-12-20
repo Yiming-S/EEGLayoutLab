@@ -17,7 +17,7 @@ import {
 } from '@/lib/data-readiness';
 import { ERNIE_HEAD_OPTION } from '@/lib/head-search';
 import { layoutHref } from '@/lib/layout-page';
-import type { RecommendationAssessment, RecommendationHeadGroup, RecommendationMetrics } from '@/lib/layout-recommendation';
+import type { RecommendationAssessment, RecommendationHeadGroup, RecommendationMetric, RecommendationMetrics, RecommendationThresholds } from '@/lib/layout-recommendation';
 import type { ComputeRequest } from '@/lib/local-compute';
 import { headOptionText } from '@/lib/personal-heads';
 import { SHOWCASE } from '@/lib/showcase';
@@ -25,6 +25,7 @@ import { isSpacingMm, MAX_SPACING_MM, MIN_SPACING_MM, requestSpacingMm, SPACING_
 import { metricDistance, metricPercent } from '@/lib/ui-language';
 import { ELECTRODE_COUNTS, objectiveModeLabel } from '../../contracts/scientific-options.mjs';
 import type { DesignHeadLists } from './head-select';
+import { electrodeCountComparisons, type ScoredLayout, type SingleResult } from './recommendation-comparison';
 import { useLayoutRecommendation } from './use-layout-recommendation';
 
 const CRITERIA = [
@@ -33,7 +34,13 @@ const CRITERIA = [
   ['maxMedianMm', '定位误差中位数上限（mm）'],
   ['maxP90Mm', '定位误差第90百分位上限（mm）'],
 ] as const;
-const METRICS = ['场重建保留率', '幅度保留率（最弱10%）', '定位误差中位数', '定位误差第90百分位'] as const;
+const PERFORMANCE = {
+  field_relative: { label: '场重建保留率', key: 'minFieldPercent', unit: '%', sign: '≥' },
+  sensitivity_tail: { label: '幅度保留率（最弱10%）', key: 'minAmplitudePercent', unit: '%', sign: '≥' },
+  median_mm: { label: '定位误差中位数', key: 'maxMedianMm', unit: ' mm', sign: '≤' },
+  p90_mm: { label: '定位误差第90百分位', key: 'maxP90Mm', unit: ' mm', sign: '≤' },
+} as const satisfies Record<RecommendationMetric, { label: string; key: keyof RecommendationThresholds; unit: string; sign: string }>;
+const METRICS = Object.values(PERFORMANCE).map(item => item.label);
 const ASSESSMENTS = {
   qualified: '达到性能要求', below_threshold: '未达到性能要求', evaluated: '已评价布局',
   geometry_refused: '几何条件未通过', unavailable: '评价缺失',
@@ -46,8 +53,7 @@ const SETTINGS_STATES = {
 } satisfies Record<SharedRecommendationSetting['status'], string>;
 const COMPARISON_COUNTS = [32, 48, 64];
 type HeadRole = 'none' | 'design' | 'holdout';
-type Criteria = Partial<Record<typeof CRITERIA[number][0], string>>;
-type SingleResult = Extract<LayoutRecommendationResult, { mode: 'single' }>;
+type Criteria = Partial<Record<typeof CRITERIA[number][0], string | null>>;
 type SharedResult = Extract<LayoutRecommendationResult, { mode: 'shared' }>;
 type SharedCandidate = SharedResult['candidates'][number];
 /** `dataStatus` stands for the page's data status (`useDataStatus`) when it is given (the unit tests). */
@@ -74,10 +80,10 @@ function LayoutRecordLink({ id, ar, head = false }: { id?: string; ar: number; h
   return id ? <a className="lab-link-pill" href={layoutHref({ id }, ar)}>{tx(head ? '查看本头模的评价记录' : '查看候选布局详情')}</a> : null;
 }
 
-function CandidateCard({ title, count, radiusMm, spacingMm, recordId, ar, assessment, metrics, children }: {
+function CandidateCard({ title, count, radiusMm, spacingMm, recordId, ar, metrics, children }: {
   title: string; count: number; radiusMm: number; recordId?: string; ar: number;
   spacingMm?: number;
-  assessment?: RecommendationAssessment; metrics?: RecommendationMetrics | null;
+  metrics?: RecommendationMetrics | null;
   children?: ReactNode;
 }) {
   const { tx } = useLanguage();
@@ -85,7 +91,6 @@ function CandidateCard({ title, count, radiusMm, spacingMm, recordId, ar, assess
     <h4 className="text-sm font-semibold">{tx(title)}</h4>
     <p className="font-mono text-sm tabular-nums">{tx(`${count} 个电极`)} · ≤{radiusMm} mm</p>
     {spacingMm != null && <p className="text-sm text-muted-foreground">{tx('最小电极间距')} · {spacingMm} mm</p>}
-    {assessment && <p className="text-sm text-muted-foreground">{tx(ASSESSMENTS[assessment.state])}{assessment.reason && <> · <RuntimeMessage message={assessment.reason} /></>}</p>}
     {metrics && <dl className="grid gap-1 text-sm">{scores(metrics).map((value, index) => <div key={METRICS[index]} className="flex flex-wrap justify-between gap-x-2">
       <dt className="text-muted-foreground">{tx(METRICS[index])}</dt><dd className="font-mono tabular-nums">{value}</dd>
     </div>)}</dl>}
@@ -140,34 +145,111 @@ function HeadScores({ group, candidate, ar, name, thresholdsActive, title }: {
   </section>;
 }
 
-function ElectrodeCountResults({ result }: { result: SingleResult }) {
+const BLOCKED_COUNTS = {
+  invalid_thresholds: '请输入有效的百分比和非负的定位误差。',
+  deadline: '搜索未完成，已达到时间上限', search_failed: '搜索结果缺失', no_layout: SEARCH_STATES.no_layout,
+  geometry_refused: ASSESSMENTS.geometry_refused, missing_field: '场重建保留率缺失',
+  missing_thresholds: '达标评价不完整', none_pass: '无达标布局',
+};
+
+function FailedLimit({ metric, metrics, thresholds }: { metric: RecommendationMetric; metrics: RecommendationMetrics; thresholds: RecommendationThresholds }) {
   const { tx } = useLanguage();
-  const grouped = new Map(result.single.byElectrodeCount.map((group) => [group.electrodeCount, group]));
-  const rows = [];
-  let previousField: number | null = null;
-  for (const count of result.searchedCounts) {
-    const group = grouped.get(count);
-    const field = group?.highest?.field ?? null;
-    const difference = field === null || previousField === null ? null : ((field - previousField) * 100).toFixed(2);
-    if (field !== null) previousField = field;
-    const trials = result.searches.filter((entry) => entry.electrodeCount === count);
-    const searchIncomplete = trials.some((entry) => entry.deadlineLimited || entry.status === 'unavailable');
-    const assessment = group?.minimum?.state ?? group?.highest?.state ?? group?.rows[0]?.state;
-    const status = searchIncomplete ? '搜索未完成' : assessment ? ASSESSMENTS[assessment] : SEARCH_STATES.no_layout;
-    rows.push({ count, field, difference, status });
-  }
-  return <div className="overflow-x-auto">
-    <table className="w-full min-w-[26rem] text-left text-sm">
-      <caption className="mb-1 text-left text-sm font-semibold">{tx('各档电极数量的试算结果')}</caption>
-      <thead><tr className="border-b border-border text-xs text-muted-foreground">
-        {['电极数量', '场重建保留率最高', '较上一有分数档（百分点）', '状态'].map((label) => <th key={label} scope="col" className="px-2 py-2 font-medium">{tx(label)}</th>)}
+  const { label, key, unit, sign } = PERFORMANCE[metric];
+  const limit = thresholds[key];
+  const value = metrics[metric];
+  if (value == null || limit == null) return null;
+  const actual = unit === '%' ? value * 100 : value;
+  // Don't round a failed value onto the boundary and make the failure look inconsistent.
+  const rounded = Number(actual.toFixed(2));
+  const display = (sign === '≥' ? rounded < limit : rounded > limit) ? rounded : actual;
+  return <p className="text-muted-foreground">{tx(label)} <span className="inline-block tabular-nums">
+    {display}{unit} · {tx('要求')} {sign} {limit}{unit}
+  </span></p>;
+}
+
+type SingleScoreProps = { row: ScoredLayout; thresholds: RecommendationThresholds; ar: number };
+
+function SingleAssessment({ row, thresholds, ar }: SingleScoreProps) {
+  const { tx } = useLanguage();
+  const { candidate, state, failed, missing, reason } = row;
+  const id = candidate.recordId || candidate.layoutRecordId;
+  return <div className="space-y-1 text-xs" data-candidate={candidate.id}>
+    <p>{tx(state === 'evaluated' ? '已评价，未设性能门槛' : ASSESSMENTS[state])}</p>
+    {failed.map(metric => <FailedLimit key={metric} metric={metric} metrics={candidate.metrics ?? {}} thresholds={thresholds} />)}
+    {missing.map(metric => <p key={metric}>{tx(PERFORMANCE[metric].label)} · {tx('评价缺失')}</p>)}
+    {reason && <RuntimeMessage message={reason} />}
+    {state === 'geometry_refused' && candidate.mappedMinimumSpacingMm != null &&
+      <p>{tx('实际最小间距')} · {scoreDistance(candidate.mappedMinimumSpacingMm)}</p>}
+    <p className="flex flex-wrap items-center gap-x-2">
+      <span className="font-mono text-muted-foreground" title={candidate.id}>#{candidate.id.slice(0, 8)}</span>
+      {id && <a className="text-primary underline underline-offset-2" href={layoutHref({ id }, ar)}>
+        {tx(candidate.recordId ? '复评记录' : '搜索记录')}<span className="sr-only"> #{candidate.id.slice(0, 8)}</span>
+      </a>}
+    </p>
+  </div>;
+}
+
+function SingleCard({ title, ...props }: SingleScoreProps & { title: string }) {
+  const { candidate } = props.row;
+  return <CandidateCard title={title} count={candidate.electrodeCount} radiusMm={candidate.radiusMm}
+    ar={props.ar} metrics={candidate.status === 'geometry_refused' || candidate.status === 'unavailable' ? null : candidate.metrics}>
+    <SingleAssessment {...props} />
+  </CandidateCard>;
+}
+
+function CountScore(props: SingleScoreProps) {
+  return <>
+    <p className="font-mono font-semibold tabular-nums">{scorePercent(props.row.field)}</p>
+    <SingleAssessment {...props} />
+  </>;
+}
+
+function CountChange({ change, reference }: { change: number | null; reference: ScoredLayout | null }) {
+  const { tx } = useLanguage();
+  if (change === null || !reference) return <>—</>;
+  // Subtracting two ratios can represent a 0.01 point step as 0.009999999999998899.
+  const tiny = change !== 0 && Math.abs(change) < 0.01 - 100 * Number.EPSILON;
+  return <>
+    <p className="text-xs text-muted-foreground">{tx(`与 ${reference.candidate.electrodeCount} 个电极相比`)}</p>
+    <span className="font-mono tabular-nums">{tiny ? tx(change > 0 ? '提高不足 0.01' : '下降不足 0.01')
+      : `${change > 0 ? '+' : ''}${change.toFixed(2)}`}</span>
+  </>;
+}
+
+function ElectrodeCountResults({ result, ar }: { result: SingleResult; ar: number }) {
+  const { tx } = useLanguage();
+  const { thresholds } = result.plan;
+  const limited = result.single.thresholdsActive;
+  const primaryTitle = limited ? '达标布局的最高场重建保留率' : '本档最高场重建保留率';
+  const changeTitle = '保留率变化（百分点）';
+  const overallTitle = '全部候选的最高场重建保留率';
+  const rows = electrodeCountComparisons(result);
+  const mobileLabel = (label: string) => <span aria-hidden="true" className="block text-xs text-muted-foreground sm:hidden">{tx(label)}</span>;
+  return <div>
+    {(!result.searchComplete || result.single.state === 'incomplete') &&
+      <p className="mb-2 text-sm text-warning">{tx('仅比较已完成档位。')}</p>}
+    <table className="w-full text-left text-sm max-sm:block">
+      <caption className="mb-1 text-left text-sm font-semibold max-sm:block">{tx('各档电极数量的试算结果')}</caption>
+      <thead className="max-sm:sr-only"><tr className="border-b border-border text-xs text-muted-foreground">
+        {['电极数量', primaryTitle, changeTitle, ...(limited ? [overallTitle] : [])].map(label =>
+          <th key={label} scope="col" className="px-2 py-2 font-medium">{tx(label)}</th>)}
       </tr></thead>
-      <tbody>{rows.map(({ count, field, difference, status }) =>
-        <tr key={count} className="border-b border-border last:border-b-0">
-          <th scope="row" className="px-2 py-2 font-mono font-medium tabular-nums">{count}</th>
-          <td className="px-2 py-2 font-mono tabular-nums">{scorePercent(field)}</td>
-          <td className="px-2 py-2 font-mono tabular-nums">{difference === null ? '—' : Number(difference) === 0 ? '0.00' : Number(difference) > 0 ? `+${difference}` : difference}</td>
-          <td className="px-2 py-2">{tx(status)}</td>
+      <tbody className="max-sm:block">{rows.map(({ count, blocked, primary, overall, reference, change }) =>
+        <tr key={count} data-single-count={count} className="border-b border-border align-top last:border-b-0 max-sm:block max-sm:py-2">
+          <th scope="row" className="px-2 py-2 font-mono font-medium tabular-nums max-sm:block">
+            <span className="max-sm:hidden">{count}</span><span className="sm:hidden">{tx(`${count} 个电极`)}</span>
+          </th>
+          <td className="space-y-1 px-2 py-2 max-sm:block" data-result="primary">
+            {mobileLabel(primaryTitle)}
+            {primary ? <CountScore row={primary} thresholds={thresholds} ar={ar} /> : blocked && tx(BLOCKED_COUNTS[blocked])}
+          </td>
+          <td className="px-2 py-2 max-sm:block" data-result="change">
+            {mobileLabel(changeTitle)}<CountChange change={change} reference={reference} />
+          </td>
+          {limited && <td className="space-y-1 px-2 py-2 max-sm:block" data-result="overall">
+            {mobileLabel(overallTitle)}
+            {overall ? <CountScore row={overall} thresholds={thresholds} ar={ar} /> : '—'}
+          </td>}
         </tr>)}</tbody>
     </table>
   </div>;
@@ -259,6 +341,7 @@ export function LayoutRecommendationResults({ result, heads, ar }: {
   const { tx } = useLanguage();
   const name = useHeadName(heads);
   const ranking = result.mode === 'single' ? result.single : result.shared;
+  if (ranking.state === 'invalid_thresholds') return <p role="alert">{tx('请输入有效的百分比和非负的定位误差。')}</p>;
   const guidance = !result.searchComplete ? '' : ranking.state === 'incomplete' ? '候选布局缺少必要的评价，无法完成推荐。'
     : ranking.state === 'none_pass' ? result.mode === 'single' ? '试算的布局中，没有方案达到全部性能要求。' : '没有布局在所有设计头模上达到要求。'
     : ranking.state === 'no_thresholds' || (result.mode === 'shared' && ranking.state === 'ready' && !ranking.thresholdsActive)
@@ -270,18 +353,24 @@ export function LayoutRecommendationResults({ result, heads, ar }: {
     {guidance && <output className="block text-sm">{tx(guidance)}</output>}
     {result.mode === 'single' ? <>
       <p className="text-sm text-muted-foreground">{tx('头模')} · {name(result.plan.designHeads[0] || result.plan.request.head_id || '')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      {result.single.thresholdsActive && <p className="flex flex-wrap gap-x-3 text-sm" data-run-thresholds>
+        <span className="font-medium">{tx('本次性能要求')}</span>
+        {Object.values(PERFORMANCE).map(({ label, key, unit, sign }) => {
+          const limit = result.plan.thresholds[key];
+          return limit == null ? null : <span key={key}>{tx(label)} {sign} {limit}{unit}</span>;
+        })}
+      </p>}
+      <p className="text-xs text-muted-foreground">{tx('保留率是当前头模和设置下的仿真结果。差值比较两套完整布局。')}</p>
+      {result.searchComplete && result.single.state !== 'incomplete' && <div className="grid gap-3 sm:grid-cols-2">
         {([
-          ['达标方案中电极最少', result.single.minimum], ['场重建保留率最高', result.single.highest],
-        ] as const).map(([title, row]) => row && <CandidateCard key={title} title={title} count={row.candidate.electrodeCount}
-          radiusMm={row.candidate.radiusMm} recordId={row.candidate.recordId ?? row.candidate.layoutRecordId} ar={ar} metrics={row.candidate.metrics} assessment={row} />)}
-      </div>
-      <ElectrodeCountResults result={result} />
+          ['达标方案中电极最少', result.single.minimum], ['全部候选的最高场重建保留率', result.single.highest],
+        ] as const).map(([title, row]) => row && <SingleCard key={title} title={title} row={row} thresholds={result.plan.thresholds} ar={ar} />)}
+      </div>}
+      <ElectrodeCountResults result={result} ar={ar} />
       {result.single.rows.length > 0 && <details>
         <summary className="cursor-pointer text-sm font-medium">{tx('所有试算结果')}</summary>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{result.single.rows.map((row) => <CandidateCard key={row.candidate.id}
-          title={`搜索种子 ${row.candidate.seedIndex}`} count={row.candidate.electrodeCount} radiusMm={row.candidate.radiusMm}
-          recordId={row.candidate.recordId ?? row.candidate.layoutRecordId} ar={ar} metrics={row.candidate.metrics} assessment={row} />)}</div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{result.single.rows.map(row => <SingleCard key={row.candidate.id}
+          title={`搜索种子 ${row.candidate.seedIndex}`} row={row} thresholds={result.plan.thresholds} ar={ar} />)}</div>
       </details>}
     </> : <>
       <p className="text-sm text-muted-foreground">{tx('共用布局须在每个设计头模上达标。保留率按得分最低的设计头模比较。')}</p>
@@ -362,12 +451,12 @@ function RecommendationForm({ request, heads, ar, dataStatus }: PanelProps) {
   const invalidSpacing = !isSpacingMm(baseSpacing) || sharedSpacingsMm.some((value) => !isSpacingMm(value) || value < baseSpacing);
   const comparedSpacings = [...new Set([baseSpacing, ...sharedSpacingsMm])];
   const thresholds: LayoutRecommendationPlan['thresholds'] = {};
-  let invalid = false;
+  const invalid = new Set<keyof Criteria>();
   for (const [key] of CRITERIA) {
     const value = criteria[key];
     if (value === undefined || value === '') continue;
     const n = Number(value);
-    if (!Number.isFinite(n) || ((key === 'maxMedianMm' || key === 'maxP90Mm') && n < 0)) invalid = true;
+    if (value === null || !Number.isFinite(n) || ((key === 'maxMedianMm' || key === 'maxP90Mm') && n < 0)) invalid.add(key);
     else thresholds[key] = n;
   }
   const plan: LayoutRecommendationPlan | null = request ? {
@@ -381,7 +470,7 @@ function RecommendationForm({ request, heads, ar, dataStatus }: PanelProps) {
     : shared && unsupportedCount ? '所选电极数量与当前区域数或配额规则不兼容。'
     : !counts.length ? '没有符合当前布置和上限的电极数。'
     : shared && invalidSpacing ? RECOMMENDATION_SPACING_INVALID
-    : invalid ? '请输入有效的百分比和非负的定位误差。'
+    : invalid.size ? '请输入有效的百分比和非负的定位误差。'
     : shared && request?.data_prior ? '共用布局使用各头模的默认源模型。请先取消上方的数据先验。'
     : installedShortfall ? SHARED_TOO_FEW_INSTALLED
     : shared && designHeads.length < 2 ? '请至少选择两个头模参与布局选择。' : '';
@@ -480,7 +569,9 @@ function RecommendationForm({ request, heads, ar, dataStatus }: PanelProps) {
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">{CRITERIA.map(([key, label]) => <label key={key} className="lab-label min-w-0">
           {tx(label)}
           <input type="number" step="any" min={key === 'maxMedianMm' || key === 'maxP90Mm' ? 0 : undefined} inputMode="decimal" className="lab-select mt-1.5 font-mono tabular-nums" value={criteria[key] ?? ''}
-            onChange={(event) => setCriteria({ ...criteria, [key]: event.target.value })} />
+            aria-invalid={invalid.has(key)} onInput={({ currentTarget }) =>
+              setCriteria({ ...criteria, [key]: currentTarget.validity.badInput ? null : currentTarget.value })} />
+          {invalid.has(key) && <span className="text-xs text-danger">{tx('请检查此项输入。')}</span>}
         </label>)}</div>
         <p className="text-xs text-muted-foreground">{tx('留空的指标不参与筛选。')}</p>
       </fieldset>

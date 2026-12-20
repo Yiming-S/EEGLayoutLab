@@ -1051,6 +1051,9 @@ disposition = "N"
 [sites."check-i18n.mjs::recommendation renders recorded counts, held-out scores, and saved layout actions in both languages"]
 disposition = "N"
 
+[sites."check-i18n.mjs::each count links its passing and overall scores to their own assessments in both languages"]
+disposition = "N"
+
 [sites."check-i18n.mjs::pages wait for the base model data, call damaged packages damaged, and tell installed heads from chosen ones"]
 disposition = "N"
 
@@ -1224,6 +1227,13 @@ disposition = "N"
 [sites."check-layout-recommendation-flow.mjs::recommendation captures the plan and evaluates each unique fixed layout after deterministic searches"]
 disposition = "N"
 
+[sites."check-layout-recommendation-flow.mjs:133"]
+disposition = "N"
+note = "Single-head searches distinguish observed scores from final recommendations."
+
+[sites."check-layout-recommendation-flow.mjs::single-head recommendations enforce mapped spacing even without performance thresholds"]
+disposition = "N"
+
 [sites."check-layout-recommendation-flow.mjs::shared layouts enforce full mapped spacing and validate only the frozen winner on holdout heads"]
 disposition = "N"
 
@@ -1258,6 +1268,12 @@ disposition = "N"
 disposition = "N"
 
 # --- check-layout-recommendation.mjs ----------------------------------------------------------------------------------
+
+[sites."check-layout-recommendation.mjs::count comparisons follow the passing layout, the exact boundary, and the stable tie rule"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::a reference must be complete and eligible, even when a skipped count has a score"]
+disposition = "N"
 
 [sites."check-layout-recommendation.mjs::single head chooses the fewest passing electrodes and reports the independent highest field"]
 disposition = "N"

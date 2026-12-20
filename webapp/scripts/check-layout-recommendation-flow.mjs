@@ -129,6 +129,97 @@ void test('recommendation captures the plan and evaluates each unique fixed layo
   assert.deepEqual(progress.at(-1), { phase: 'evaluation', completed: 3, total: 3, headId: '', electrodeCount: 12, spacingMm: 8 });
 });
 
+for (const scenario of ['complete', 'deadline', 'failed seed', 'missing median', 'missing field']) {
+  void test(`single-head searches distinguish observed scores from final recommendations: ${scenario}`, async t => {
+    const request = { mode: 'preset', region_count: 2, radius_mm: 35, mask_codes: ['AL', 'AR'] };
+    const input = plan({ request: { ...request, min_spacing_mm: 4 }, maxElectrodes: 64, thresholds: { maxMedianMm: 20 } });
+    const calls = mockQueue(t, call => {
+      if (call.url === SEARCH) {
+        const count = call.body.electrode_count ?? 64;
+        const seed = call.body.seed_index ?? 0;
+        const id = `s${count}-${call.body.objective_mode ?? 'min'}-${seed}`;
+        if (id === 's48-field-1' && scenario === 'failed seed') {
+          return jobResponse(searchJob(call.body, id, { status: 'failed', message: 'Seed failed' }));
+        }
+        return jobResponse(searchJob(call.body, id, {
+          status: count < 32 ? 'no_layout' : 'completed',
+          offset: count === 48 && seed === 1 ? 5 : 0,
+          message: id === 's48-field-0' && scenario === 'deadline' ? DEADLINE_MESSAGE : '',
+        }));
+      }
+      const count = call.body.design.xyz_mm.length;
+      const id = count === 48 ? fixedOffset(call) === 5 ? 'B' : 'A' : count === 32 ? 'R' : 'C';
+      const job = evalJob('e' + id, { R: 0.72, A: 0.80, B: 0.75, C: 0.77 }[id]);
+      job.result.nominal.median_mm = id === 'A' ? 25 : 15;
+      if (id === 'A' && scenario === 'missing median') job.result.nominal.median_mm = null;
+      if (id === 'A' && scenario === 'missing field') job.result.nominal.field_relative = null;
+      return jobResponse(job);
+    });
+    const { searches, searchComplete, single } = await run(input);
+    const counts = [8, 12, 16, 24, 32, 48, 64];
+    const fixed = scenario === 'failed seed' ? [[32, 0], [48, 0], [64, 0]] : [[32, 0], [48, 0], [48, 5], [64, 0]];
+    assert.deepEqual(calls.map(call => [call.method, call.url]), [
+      ['GET', HEALTH], ...Array(21).fill(['POST', SEARCH]), ...fixed.map(() => ['POST', EVALUATE]),
+    ]);
+    // The protocol omits the default 4 mm spacing, 64 electrodes, seed zero and minimum objective.
+    assert.deepEqual(searchCalls(calls).map(call => call.body), counts.flatMap(count => {
+      const base = count === 64 ? request : { ...request, electrode_count: count };
+      return [{ ...base, objective_mode: 'field' }, { ...base, objective_mode: 'field', seed_index: 1 }, base];
+    }));
+    assert.deepEqual(evaluationCalls(calls).map(call => call.body), fixed.map(([count, offset]) => {
+      const { xyzMm, regionIndices } = coords(count, offset);
+      return {
+        action: 'evaluate', radius_mm: 6, seed: 42,
+        design: { schema: 'eeg-electrode-design/1', coordinate_system: 'ernie_native_mm', unit: 'mm',
+          name: '自动推荐候选布局', xyz_mm: xyzMm, region_indices: regionIndices },
+      };
+    }));
+    const [first, middle, last] = single.byElectrodeCount;
+    assert.deepEqual([first.minimum.candidate.recordId, last.minimum.candidate.recordId], ['eR', 'eC']);
+    assert.equal(single.state, scenario === 'complete' ? 'ready' : 'incomplete');
+    assert.equal(single.minimum?.candidate.id, scenario === 'complete' ? 's32-field-0' : undefined);
+    if (scenario === 'deadline' || scenario === 'failed seed') {
+      const trials = searches.filter(search => search.electrodeCount === 48);
+      assert.equal(searchComplete, false);
+      assert.equal(trials[0].deadlineLimited, scenario === 'deadline');
+      assert.equal(trials[1].status, scenario === 'deadline' ? 'candidate' : 'unavailable');
+      assert.equal(middle.highest.field, 0.8, 'The incomplete count still has a score for inspection');
+      assert.equal(single.highest, null);
+      return;
+    }
+    assert.equal(searchComplete, true);
+    const candidateB = middle.rows.find(row => row.candidate.id === 's48-field-1');
+    assert.deepEqual([candidateB.candidate.recordId, candidateB.field, candidateB.state], ['eB', 0.75, 'qualified']);
+    assert.equal(middle.minimum, scenario === 'complete' ? candidateB : null);
+    assert.equal(single.highest, middle.highest);
+    if (scenario === 'missing field') {
+      assert.equal(middle.highest, null);
+    } else {
+      const { candidate, field, state } = middle.highest;
+      assert.deepEqual([candidate.id, candidate.recordId, field, state],
+        ['s48-field-0', 'eA', 0.8, scenario === 'complete' ? 'below_threshold' : 'unavailable']);
+    }
+  });
+}
+
+void test('single-head recommendations enforce mapped spacing even without performance thresholds', async t => {
+  const input = plan({ request: { ...plan().request, min_spacing_mm: 4 }, designHeads: ['ixi001'] });
+  const calls = mockQueue(t, call => {
+    if (call.url === SEARCH) {
+      const seed = call.body.seed_index ?? 0;
+      return jobResponse(searchJob(call.body, 's' + seed, { offset: seed * 5 }));
+    }
+    return jobResponse(fixedOffset(call) === 0 ? evalJob('too-close', 0.99, 3.99) : evalJob('at-limit', 0.7, 4));
+  });
+  const { single } = await run(input);
+  assert.deepEqual(evaluationCalls(calls).map(({ body }) => body.head_id), ['ixi001', 'ixi001']);
+  assert.equal(single.state, 'no_thresholds');
+  assert.equal(single.minimum, null);
+  assert.equal(single.highest.candidate.recordId, 'at-limit');
+  const refused = single.rows.find(row => row.candidate.recordId === 'too-close');
+  assert.deepEqual([refused.state, refused.field, refused.candidate.mappedMinimumSpacingMm], ['geometry_refused', null, 3.99]);
+});
+
 void test('shared layouts enforce full mapped spacing and validate only the frozen winner on holdout heads', async t => {
   const input = plan({ mode: 'shared', designHeads: ['ixi002', 'ixi001'], holdoutHeads: ['ixi003'], thresholds: { minFieldPercent: 60 } });
   let nextSearch = 0, nextEvaluation = 0;
@@ -206,13 +297,13 @@ void test('shared search freezes both distinct recommendations before evaluating
     mode: 'shared', designHeads, holdoutHeads: ['ixi003'], sharedElectrodeCounts: [12, 16, 24],
     thresholds: { minFieldPercent: 65 },
   });
-  let nextSearch = 0;
+  let nextSearch = 0, refusedOnHoldout = 24;
   const calls = mockQueue(t, call => {
     if (call.url === SEARCH) return jobResponse(searchJob(call.body, `s${++nextSearch}`));
     const { head_id: head, design } = call.body;
     const count = design.xyz_mm.length;
     const field = head === 'ixi003' ? 0.8 : count === 12 ? 0.64 : count === 16 ? 0.69 : 0.72;
-    const spacing = head === 'ixi003' && count === 24 ? 7.5 : 8.1;
+    const spacing = head === 'ixi003' && count === refusedOnHoldout ? 7.5 : 8.1;
     return jobResponse(evalJob(`e-${count}-${head}`, field, spacing));
   });
   const progress = [];
@@ -225,6 +316,19 @@ void test('shared search freezes both distinct recommendations before evaluating
   assert.deepEqual(fixed.map(body => body.head_id), [...designHeads, ...designHeads, ...designHeads, 'ixi003', 'ixi003']);
   assert.deepEqual(fixed.slice(-2).map(body => body.design.xyz_mm), [coords(24).xyzMm, coords(16).xyzMm]);
   assert.deepEqual(progress.at(-1), { phase: 'holdout', completed: 2, total: 2, headId: 'ixi003', electrodeCount: 16, spacingMm: 8 });
+
+  const firstRun = calls.splice(0);
+  nextSearch = 0;
+  refusedOnHoldout = 16;
+  const repeat = await run(input);
+  assert.equal(repeat.shared.winner.holdout.qualified, 1);
+  assert.equal(repeat.shared.minimum.holdout.geometryRefused, 1);
+  const requests = batch => batch.map(({ url, method, body }) => [url, method, body]);
+  const designOrder = shared => shared.ranking.map(({ candidate, design }) => [candidate.id, design]);
+  assert.deepEqual(requests(calls), requests(firstRun));
+  assert.deepEqual(designOrder(repeat.shared), designOrder(result.shared));
+  assert.equal(repeat.shared.winner.candidate.id, result.shared.winner.candidate.id);
+  assert.equal(repeat.shared.minimum.candidate.id, result.shared.minimum.candidate.id);
 });
 
 void test('shared setting validation rejects unsupported counts and spacings before fetching a session', async t => {

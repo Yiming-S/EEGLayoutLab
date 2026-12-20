@@ -206,6 +206,7 @@ void test('recommendation renders recorded counts, held-out scores, and saved la
     assert.match(form, /<option value="extended">/);
     assert.match(form, locale === 'en' ? /Maximum median localization error/ : /定位误差中位数上限/);
     assert.match(singleHtml, /\+6\.00/);
+    assert.match(visibleText(countCell(countRow(singleHtml, 16), 'change')), /8.*\+6\.00/);
     assert.match(singleHtml, new RegExp(`/layout\\?id=${'b'.repeat(64)}&amp;ar=73`));
     assert.match(singleHtml, locale === 'en' ? /No layout found in this search/ : /本次搜索未得到布局/);
     assert.match(sharedHtml, locale === 'en' ? /Highest field retention meeting the requirements/ : /达标方案中模型场重建保留率最高/);
@@ -239,6 +240,94 @@ void test('recommendation renders recorded counts, held-out scores, and saved la
     assert.match(noThresholdsHtml, locale === 'en' ? /Set performance requirements/ : /填写性能要求后/);
     assert.doesNotMatch(noThresholdsHtml, locale === 'en' ? /Fewest electrodes meeting the requirements/ : /达标方案中电极最少/);
     if (locale === 'en') assert.doesNotMatch(visibleText(form + singleHtml + sharedHtml + sameHtml + noThresholdsHtml), /[\u3400-\u9fff]/);
+  }
+});
+
+const countRow = (html, count) => {
+  const row = html.split(`data-single-count="${count}"`)[1];
+  assert.ok(row, `Missing result for ${count} electrodes`);
+  return row.split('</tr>')[0];
+};
+const countCell = (row, name) => row.split(`data-result="${name}"`)[1].split('</td>')[0];
+
+void test('each count links its passing and overall scores to their own assessments in both languages', () => {
+  const { LayoutRecommendationResults } = loadUI('features/design/layout-recommendation-section.tsx');
+  const candidate = (id, electrodeCount, field_relative, median_mm) => ({
+    id, electrodeCount, radiusMm: 35, seedIndex: 0, layoutRecordId: 'f'.repeat(64),
+    metrics: { field_relative, median_mm, sensitivity_tail: .4, p90_mm: 30 }, status: 'evaluated',
+  });
+  const r = candidate('R', 32, .72, 15);
+  const a = { ...candidate('A', 48, .8, 25), recordId: 'a'.repeat(64) };
+  const b = { ...candidate('B', 48, .75, 15), recordId: 'b'.repeat(64), seedIndex: 1 };
+  for (const locale of ['zh-CN', 'en']) {
+    const en = locale === 'en';
+    const show = (thresholds, candidates = [r, a, b], searches = []) => {
+      const result = {
+        mode: 'single', plan: { request: {}, designHeads: [], thresholds }, searches,
+        searchedCounts: [...new Set(candidates.map(c => c.electrodeCount))], searchComplete: !searches.length,
+        candidates, single: recommendSingleHead(candidates, thresholds),
+      };
+      const html = render(LayoutRecommendationResults, { result, heads: { heads: [] }, ar: 73 }, locale);
+      if (en) assert.doesNotMatch(visibleText(html), /[\u3400-\u9fff]/);
+      return html;
+    };
+    const limit = { maxMedianMm: 20 };
+    const html = show(limit);
+    assert.match(visibleText(html.split('data-run-thresholds')[1].split('</p>')[0]), /≤ 20 mm/);
+    const row = countRow(html, 48);
+    const passing = countCell(row, 'primary'), overall = countCell(row, 'overall');
+    assert.match(passing, /75\.00%/);
+    assert.match(passing, en ? /Requirements met/ : /达到性能要求/);
+    assert.match(passing, new RegExp(`id=${b.recordId}&amp;ar=73`));
+    assert.doesNotMatch(passing, /80\.00%|id=aaaa|id=ffff/);
+    assert.match(overall, /80\.00%/);
+    assert.match(overall, en ? /Below requirements/ : /未达到性能要求/);
+    assert.match(overall, /25(?:\.00)? mm.*≤ 20 mm/);
+    assert.match(overall, new RegExp(`id=${a.recordId}&amp;ar=73`));
+    assert.doesNotMatch(overall, /75\.00%|id=bbbb|id=ffff/);
+    assert.match(visibleText(countCell(row, 'change')), /32.*\+3\.00/);
+    assert.match(countCell(countRow(html, 32), 'primary'), en ? /Search record/ : /搜索记录/);
+    assert.doesNotMatch(countRow(show(limit, [{ ...r, layoutRecordId: undefined }]), 32), /href=/);
+
+    const open = countRow(show({}), 48);
+    assert.match(open, /80\.00%/);
+    assert.match(open, /\+8\.00/);
+    assert.match(open, en ? /no performance thresholds/i : /未设性能门槛/);
+    assert.doesNotMatch(open, /data-result="overall"|Requirements met|达到性能要求/);
+    const late = show(limit, [r, a, b, candidate('C', 64, .77, 15)],
+      [{ electrodeCount: 48, deadlineLimited: true, status: 'candidate', objective: 'field', seedIndex: 0, spacingMm: 4 }]);
+    assert.doesNotMatch(countRow(late, 48), /80\.00|75\.00|\+8\.00|\+3\.00/);
+    assert.match(countRow(late, 48), en ? /time limit/i : /时间上限/);
+    assert.match(visibleText(countCell(countRow(late, 64), 'change')), /32.*\+5\.00/);
+    assert.doesNotMatch(late.split('<table')[0], /<h4/);
+    const limits = { minFieldPercent: 81, minAmplitudePercent: 50, maxMedianMm: 20, maxP90Mm: 29 };
+    const failed = countRow(show(limits), 48);
+    assert.match(countCell(failed, 'primary'), en ? /No qualifying layout/ : /无达标布局/);
+    const required = en ? 'Required' : '要求';
+    for (const reason of [`80% · ${required} ≥ 81%`, `40% · ${required} ≥ 50%`, `25 mm · ${required} ≤ 20 mm`, `30 mm · ${required} ≤ 29 mm`]) {
+      assert.ok(visibleText(countCell(failed, 'overall')).includes(reason), reason);
+    }
+    assert.doesNotMatch(countCell(failed, 'change'), /\+8\.00/);
+    const close = countRow(show(limit, [r, candidate('X', 48, .8, 20.001), b]), 48);
+    assert.match(visibleText(countCell(close, 'overall')), /20\.001 mm.*≤ 20 mm/);
+    const partial = countRow(show(limit, [r, candidate('X', 48, .8, null), b]), 48);
+    assert.match(countCell(partial, 'primary'), en ? /Qualification incomplete/ : /达标评价不完整/);
+    assert.match(countCell(partial, 'overall'), /80\.00%/);
+    const missing = countRow(show(limit, [r, candidate('X', 48, null, 12), b]), 48);
+    assert.doesNotMatch(missing, /75\.00%|\+3\.00/);
+    assert.match(missing, en ? /Field retention unavailable/ : /场重建保留率缺失/);
+    const refused = countRow(show({}, [r, { ...a, status: 'geometry_refused' }]), 48);
+    assert.match(refused, en ? /Geometry requirements failed/ : /几何条件未通过/);
+    assert.doesNotMatch(refused, /80\.00%/);
+    const invalid = show({ maxP90Mm: -1 });
+    assert.match(invalid, /role="alert"/);
+    assert.doesNotMatch(invalid, /<table|<h4/);
+    for (const [field, pattern] of [[.70, /-2\.00/], [.72, /\b0\.00/], [.7201, /\+0\.01/], [.7199, /-0\.01/],
+      [.72001, en ? /Gain below 0\.01/ : /提高不足 0\.01/], [.71999, en ? /Loss below 0\.01/ : /下降不足 0\.01/]]) {
+      const change = countCell(countRow(show(limit, [r, candidate('F', 48, field, 15)]), 48), 'change');
+      assert.match(change, pattern);
+      assert.doesNotMatch(change, /[+-]0\.00/);
+    }
   }
 });
 

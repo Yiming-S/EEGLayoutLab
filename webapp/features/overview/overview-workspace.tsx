@@ -25,7 +25,7 @@ function GettingStarted({ ar }: { ar: number }) {
   const { tx } = useLanguage();
   const steps = [
     { title: '查看已有结果', text: '比较1–6个区域在相同面积下保留多少信号。', href: '#area-comparison' },
-    { title: '设计新布局', text: '按实验场景选择部位、8–64导与每区半径，搜索并保存最佳布局。', href: '/design?ar=' + ar },
+    { title: '设计新布局', text: '设置部位、导数（8–64 导）和每区半径，保存本次搜索按指定指标选出的布局。', href: '/design?ar=' + ar },
     { title: '信号仿真', text: '用同一模拟脑源，对照标准64导与新布局的接收信号。', href: '/reception?ar=' + ar },
   ];
   return (

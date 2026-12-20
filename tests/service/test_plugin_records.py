@@ -228,6 +228,24 @@ def test_comparison_groups_add_the_noise_plugins_identity(site, no_process):
     assert comparison_group(other) != comparison_group(noise)  # other plugin code never shares a group
 
 
+def test_changing_only_the_noise_plugin_code_separates_cache_and_ranking(monkeypatch):
+    """Both records name the same plugin, version, declaration and options."""
+    original = fixtures.cache('noise', '1.0')
+    modules = fixtures.ENTRIES[fixtures.NOISE][3]
+    monkeypatch.setitem(modules, 'example_noise.exponential', 'class Exponential: scale = 2')
+    changed = fixtures.cache('noise', '1.0')
+    first, second = original['result'], changed['result']
+    assert first['request'] == second['request']
+    before = first['provenance']['extensions'][NOISE_KEY]
+    after = second['provenance']['extensions'][NOISE_KEY]
+    assert before['declaration'] == after['declaration']
+    assert before['code_sha256'] != after['code_sha256']
+    assert original['key'] != changed['key']
+    assert not design_result.plugin_identity_matches(original['identity'], second)
+    with pytest.raises(ValueError, match='compare one condition at a time'):
+        api.rank_results([first, second])
+
+
 def test_the_records_of_0_5_and_1_0_are_ranked_as_the_library_groups_them(tmp_path, no_process):
     """Plan 0006, P13, one rule for the library, the command line's report and the Python interface
     (``eligibility.noise_identity``): the noise records of 0.5 and 1.0, under plugin code of other identities, are in

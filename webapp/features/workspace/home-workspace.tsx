@@ -77,13 +77,13 @@ function ArchitecturalMatrix({
 function StartHere({ ar, onClose }: { ar: number; onClose: () => void }) {
   const { tx } = useLanguage();
   const goals = [
-    { href: '/design?ar=' + ar, icon: Search, title: '按实验场景搜索最佳布局', text: '结合任务脑源先验（EEG/fMRI）、佩戴部位与8–64导通道预算，数字仿真寻优最佳电极排布。' },
+    { href: '/design?ar=' + ar, icon: Search, title: '按实验场景搜索布局', text: '设置任务脑源先验（EEG/fMRI）、佩戴部位和导数（8–64 导），按指定指标从本次仿真中选出布局。' },
     { href: '/coordinates?ar=' + ar, icon: Import, title: '个体头型适配与坐标评估', text: '导入BIDS/.elc/.sfp坐标做仿真评价，或按头围、头长宽指数与正侧面照片把布局几何拟合到个体头型，并在相近头模上评分。' },
     { href: '/robustness?ar=' + ar, icon: FlaskConical, title: '硬件分尺码与公差设计参考', text: '评估不同头型（S/M/L及长头/圆头）的电极偏移、弹性行程与跨被试稳健性，输出硬件CAD参考。' },
   ];
   const rules = [
     '三项模型指标分别比较：同一 standard64 目标电位场的重建解释能量比、最弱10%目标脑源的电位差幅度保留率，以及定位相对效用（另附毫米误差）。',
-    '100%仅代表同条件全头64导的物理归一化刻度尺，并非所有应用都要追求全头64导；耳周、前额等轻便设备只需关注目标脑区效用与导联性价比。',
+    '三项保留率均以相同条件下的全头 64 导为 100%。任务解码准确率需要用带任务标签的实测脑电另行评估。',
     '场景参考线 τ（可一键切换35% / 60% / 85%）仅用于辅助横向筛选，调整它不会重新运行有限元计算。',
   ] as const;
   const here = '/?ar=' + ar;
@@ -149,7 +149,7 @@ function NewLayout({ ar }: { ar: number }) {
       <ArchitecturalMatrix
         framed
         items={[
-          { href: '/design?ar=' + ar, icon: Search, title: '按区域搜索', text: '按实验场景选择部位、8–64导与每区半径，搜索并保存最佳布局。' },
+          { href: '/design?ar=' + ar, icon: Search, title: '按区域搜索', text: '设置部位、导数（8–64 导）和每区半径，保存本次搜索按指定指标选出的布局。' },
           { href: '/coordinates?ar=' + ar, icon: Import, title: '坐标导入', text: '读取已有电极坐标文件，在当前条件下评价。' },
           { href: '/library?ar=' + ar, icon: PencilRuler, title: '复制并编辑', text: '从布局列表打开一个布局，移动或停用电极。' },
         ]}
