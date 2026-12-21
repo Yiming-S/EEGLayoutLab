@@ -45,7 +45,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-重跑 `scripts/setup_local.py` 会跳过已完成的步骤，加 `--plan` 可先预览计划。[Linux 安装](#linux-x86_64)需要的头皮节点表（`scalp-node-table`）和 Ernie 头模（`head-ernie_xh`）已发布在 GitHub 发布页 [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0)，可按名称安装；[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)还需要 10 套 IXI 头模，它们尚未公开发布，需要维护者提供的模型镜像。
+重跑 `scripts/setup_local.py` 会跳过已完成的步骤，加 `--plan` 可先预览计划。[Linux 安装](#linux-x86_64)需要的头皮节点表（`scalp-node-table`）和 Ernie 头模（`head-ernie_xh`）已发布在 GitHub 发布页 [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0)，可按名称安装。使用 Apple 芯片的 Mac 复跑[图 2 和表 1](installation.zh-CN.md#复现论文中的四个示例)只需 Ernie 基础包。可选的示例 3 还需要 10 套尚未公开的 IXI 头模。
 
 ## 分步手动安装（参考）
 
@@ -144,7 +144,7 @@ python3 scripts/setup_local.py --install-table --smoke
 .venv/bin/eeglayoutlab quickstart
 ```
 
-初始化会先装好节点表，再运行坐标评价自检。完整复现见[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)。
+初始化会先装好节点表，再运行坐标评价自检。运行全部四个示例请看[跨头模安装步骤](installation.zh-CN.md#复现论文中的四个示例)。
 
 若只想单独配置 `.runtime/compute-linux-64/` 计算环境（不建 `.venv`、不构建前端、不装节点表）：
 

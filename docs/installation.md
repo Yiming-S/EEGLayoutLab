@@ -14,7 +14,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-This sets up the base data, runs a quick check, and opens the app in your browser. The public `v0.2.0` base archive covers regional layout search on macOS. The coordinate table and the Ernie head are published as well and install by name (`.venv/bin/eeglayoutlab data install scalp-node-table`); the two skull-conductivity tables and the ten IXI heads are not published yet and need a maintainer-supplied model mirror (`--from`). For Linux x86_64, see the [Linux instructions](source-installation.md#linux-x86_64); for all four examples and eleven heads, see [complete SoftwareX replay](reproduce-softwarex.md).
+This sets up the base data, runs a quick check, and opens the app in your browser. The public `v0.2.0` base archive covers regional layout search on macOS. The coordinate table and the Ernie head are published as well and install by name (`.venv/bin/eeglayoutlab data install scalp-node-table`). The two skull-conductivity tables and the ten IXI heads are not published yet and need a maintainer-supplied model mirror (`--from`). For Linux x86_64, see the [Linux instructions](source-installation.md#linux-x86_64). To reproduce Figure 2 and Table 1, follow the [SoftwareX v1.0.0 guide](reproduce-softwarex.md).
 
 ## 1. Choose your installation route
 
@@ -97,7 +97,7 @@ eeglayoutlab doctor --smoke
 
 ![Expected terminal output checkpoints for data verification, Python runtime bootstrap, and starting the local service](images/install-terminal-checkpoints.svg)
 
-With `scalp-node-table` installed (or the Mac source runtime with SimNIBS), `doctor --smoke` runs Examples 1, 2, and 4 in a temporary directory and checks every metric against [`examples/expected.json`](../examples/expected.json) within `1e-6` (~26 s on the reference Mac; longer on a first direct FEM solve). Run `eeglayoutlab doctor` without `--smoke` for a non-computing check. For all four examples including cross-head validation, see [complete SoftwareX replay](reproduce-softwarex.md).
+With `scalp-node-table` installed (or the Mac source runtime with SimNIBS), `doctor --smoke` runs Examples 1, 2, and 4 in a temporary directory and checks every metric against [`examples/expected.json`](../examples/expected.json) within `1e-6` (~26 s on the reference Mac, longer on a first direct FEM solve). Run `eeglayoutlab doctor` without `--smoke` for a non-computing check. For example 3, see the [optional cross-head instructions](reproduce-softwarex.md#optional-cross-head-example).
 
 ### In-browser missing-data guidance & hot reload
 
