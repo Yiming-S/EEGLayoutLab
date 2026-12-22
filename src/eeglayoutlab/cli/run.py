@@ -183,7 +183,8 @@ async def _run_worker_async(
                 last_progress[0] = pct
                 raw_msg = event.get('message', None)
                 msg_str = '' if raw_msg is None or raw_msg is UNDEFINED else _js_string(raw_msg)
-                sys.stderr.write(f'  {label}: {pct}% {msg_str}\n')
+                from .english import english  # the worker's stage text is the service's; the terminal reads English
+                sys.stderr.write(f'  {label}: {pct}% {english(msg_str)}\n')
                 sys.stderr.flush()
         if _same(ev_type, 'result'):
             terminal[0] = event.get('result', UNDEFINED)

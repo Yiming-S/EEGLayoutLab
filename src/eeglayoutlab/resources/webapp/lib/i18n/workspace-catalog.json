@@ -339,6 +339,38 @@
     "source": "收敛交换与中心重填（起点 {{0}}/{{1}} · 第 {{2}} 轮）",
     "en": "Convergent exchange & center refill (finalist {{0}}/{{1}}, round {{2}})"
   },
+  "stage_region_combinations": {
+    "source": "筛查区域组合 {{0}}/{{1}}",
+    "en": "Screening region combinations {{0}}/{{1}}"
+  },
+  "stage_shared_head_metrics": {
+    "source": "评价冻结布局在头模 {{0}} 上的指标",
+    "en": "Evaluating the frozen layout on head model {{0}}"
+  },
+  "stage_recording_epochs": {
+    "source": "读取、滤波并分段",
+    "en": "Reading, filtering and cutting into epochs"
+  },
+  "stage_prior_forward": {
+    "source": "读取头皮节点表，计算记录通道处的前向场",
+    "en": "Reading the scalp-node table and computing the forward field at the recorded channels"
+  },
+  "stage_prior_fit": {
+    "source": "拟合区域源功率与噪声结构",
+    "en": "Fitting region source power and noise structure"
+  },
+  "stage_prior_each": {
+    "source": "逐个摘要拟合 {{0}}/{{1}}",
+    "en": "Fitting each summary {{0}}/{{1}}"
+  },
+  "stage_prior_held_out": {
+    "source": "留出检验 {{0}}/{{1}}",
+    "en": "Held-out check {{0}}/{{1}}"
+  },
+  "stage_prior_write": {
+    "source": "写出数据先验",
+    "en": "Writing the data prior"
+  },
   "objective_title": {
     "source": "搜索优化目标",
     "en": "Search optimization objective"

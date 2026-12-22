@@ -247,7 +247,7 @@ export function PositionEvaluationSection({
             : '固定所选布局，检查网格位置偏移前后的重建表现；外部坐标在布局设计的坐标导入中评价。',
         )}
       </p>
-      <div className="mt-4 grid items-start gap-5 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <div className="space-y-3.5">
           {mode === 'compare' && (
             <label className="lab-label">
@@ -561,7 +561,7 @@ export function PositionEvaluationSection({
               </div>
             </details>
           )}
-          {design && <CoordinateReviewPanel design={design} result={result} />}
+          {design && <CoordinateReviewPanel design={design} record={mode === 'compare' ? selectedTargetRecord : undefined} result={result} />}
           {design && mode === 'coordinates' && <CoordinateStudyLink design={design} spacing={spacing} />}
           {mode === 'coordinates' && design && <CoordinateFileExports design={design} formats={formats} onReloadFormats={reloadOffer} />}
           {mode === 'coordinates' && design && <LayoutFigureExport design={design} />}

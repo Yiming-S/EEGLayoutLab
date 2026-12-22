@@ -421,6 +421,24 @@ def test_ctrl_c_stops_the_worker_and_exits_130_without_a_traceback(tmp_path):
                 os.kill(pid, signal.SIGKILL)
 
 
+def test_progress_is_printed_in_english(tmp_path, monkeypatch, capsys):
+    """A worker's stage is the service's text; the terminal gives it as the app shows it in English."""
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
+    worker = tmp_path / 'worker-python'
+    lines = [json.dumps({'type': 'progress', 'progress': value, 'message': text}, ensure_ascii=False)
+             for value, text in ((0.2, '构建共享信号协方差缓存'), (0.5, '留出检验 1/2'), (0.6, '未知阶段'))]
+    worker.write_text('#!/bin/sh\ncat > /dev/null\n' + ''.join(f"echo '{line}'\n" for line in lines) + 'exit 1\n',
+                      encoding='utf-8')
+    worker.chmod(0o755)
+    status = science.run_science(['evaluate', '--design', _write(tmp_path / 'design.json', _design()), '--root',
+                                  design_root(tmp_path / 'root', table=True), '--python', str(worker), '--out-dir',
+                                  str(tmp_path / 'out')])
+    err = capsys.readouterr().err
+    assert status == 1, err
+    assert '20% Building the shared signal-covariance cache' in err and '50% Held-out check 1/2' in err, err
+    assert '60% 未知阶段' in err  # a text no catalog knows is printed as it is
+
+
 # --- S10: the error file's reason ---------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('mode, code, reason', [

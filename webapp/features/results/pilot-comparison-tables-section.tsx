@@ -263,7 +263,7 @@ export function PilotComparisonTablesSection({
                 const loc = atSnr(row.values, snr);
                 return (
                   <tr key={row.name} className="border-b border-border/65 last:border-0">
-                    <th scope="row" className="px-4 py-3 font-medium">{row.name}</th>
+                    <th scope="row" className="px-4 py-3 font-medium">{tx(row.name)}</th>
                     <td className="px-3 py-3 font-mono tabular-nums">{tx(mm(loc?.median_mm))}</td>
                     <td className="px-3 py-3 font-mono tabular-nums">{tx(mm(loc?.p90_mm))}</td>
                     <td className="px-4 py-3 font-mono tabular-nums">{tx(mm(loc?.p95_mm))}</td>
@@ -284,7 +284,7 @@ export function PilotComparisonTablesSection({
           <a
             href="/data/fixed64_results.json"
             download="fixed64_results.json"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            className={buttonVariants({ variant: 'outline', size: 'sm', className: 'max-md:h-auto max-md:shrink max-md:py-1.5 max-md:whitespace-normal' })}
           >
             <Download className="size-4" />
             {tx("下载结果与64点坐标")}

@@ -261,6 +261,7 @@ export function CoordinateImportFields({
           <Button
             size="sm"
             variant="outline"
+            className="max-w-full max-md:h-auto max-md:shrink max-md:py-1.5 max-md:whitespace-normal"
             onClick={() =>
               downloadTextFile(
                 'eeg-design-template.json',

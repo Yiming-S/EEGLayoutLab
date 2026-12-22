@@ -3,17 +3,22 @@ import React from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import type { ElectrodeDesign, DesignResult } from '@/lib/design-decision';
+import { localizedRecordTitle } from '@/lib/i18n/records';
+import type { SavedSummary } from '@/lib/local-library';
 import { coordinateReview } from './coordinate-review';
 import { coordinateSourceFiles } from '@/contracts/coordinate-source.mjs';
 
 export function CoordinateReviewPanel({
   design,
+  record,
   result,
 }: {
   design: ElectrodeDesign;
+  /** The saved record the design was taken from, titled as elsewhere; a design from a file keeps its own name. */
+  record?: SavedSummary;
   result: DesignResult | null;
 }) {
-  const { tx } = useLanguage(),
+  const { tx, locale } = useLanguage(),
     review = coordinateReview(design, result);
   const [sortByMovement, setSortByMovement] = React.useState(false);
   const source = design.source_metadata;
@@ -61,7 +66,7 @@ export function CoordinateReviewPanel({
       <summary className="cursor-pointer font-medium">{tx('逐电极坐标检查')}</summary>
       <p className="mt-3 text-sm">{tx('坐标声明：Ernie原生空间，单位mm。此接口不执行坐标配准。')}</p>
       <p className="mt-2 break-words text-xs text-muted-foreground">
-        {tx('坐标来源')} · {source ? coordinateSourceFiles(source) : design.name}
+        {tx('坐标来源')} · {source ? coordinateSourceFiles(source) : record ? localizedRecordTitle(record, locale) : design.name}
       </p>
       {source && (
         <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">

@@ -119,7 +119,7 @@ export function HardwareParametersEditor({
           )}
         </p>
 
-        <fieldset className="space-y-1.5">
+        <fieldset className="min-w-0 space-y-1.5">
           {legend('安装结构阈值', 'mount_limits')}
           <div className="lab-table-frame">
             <table className="w-full min-w-[420px] text-left text-xs">
@@ -156,7 +156,7 @@ export function HardwareParametersEditor({
           </p>
         </fieldset>
 
-        <fieldset className="space-y-1.5">
+        <fieldset className="min-w-0 space-y-1.5">
           {legend('尺码与头型极值', 'sizes')}
           <div className="lab-table-frame">
             <table className="w-full min-w-[620px] text-left text-xs">
@@ -196,7 +196,7 @@ export function HardwareParametersEditor({
           </p>
         </fieldset>
 
-        <fieldset className="space-y-1.5">
+        <fieldset className="min-w-0 space-y-1.5">
           {legend('三尺码覆盖系数', 'three_size_tier_factor')}
           {input('threeSizeTierFactor')}
           <p className="leading-5 text-muted-foreground">

@@ -152,7 +152,7 @@ export default function OverviewWorkspace() {
           <p className="mt-3 text-xs text-muted-foreground">{tx('曲线虚线对应当前所选指标的场景参考线 τ；下方汇总要求三项相对指标均高于参考线 τ。')}</p>
           <h3 className="mt-5 text-sm font-semibold">{tx('各区域数相对场景参考线 τ 的面积分布')}</h3>
           <ul className="mt-2.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{conclusions(data.records).map(({ text, counts }) => <li key={text} className={cn('flex items-start gap-3 rounded-lg border p-3 text-sm', text.startsWith('首个高于参考线') ? 'border-success/30 bg-success-surface/75' : 'border-border bg-secondary/40')}>
-            <span className="flex shrink-0 flex-wrap gap-1">{counts.map(n => <span key={n} className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums">{tx(`${n}区`)}</span>)}</span>
+            <span className="flex flex-wrap gap-1">{counts.map(n => <span key={n} className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums">{tx(`${n}区`)}</span>)}</span>
             <span className={cn('text-[0.8125rem] font-medium', text.startsWith('首个高于参考线') ? 'text-success' : 'text-ink-soft')}>{tx(text)}</span></li>)}</ul>
           <p className="mt-3 text-xs text-muted-foreground">{tx('“首个高于参考线 τ”指三个已计算面积档位中三项均高于当前参考线 τ 的最小面积上限。本历史批次固定64导、单Ernie头模；8–64导场景搜索请前往布局设计。')}</p>
         </section>

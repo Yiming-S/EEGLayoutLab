@@ -127,7 +127,7 @@ export default function ReceptionPage() {
             </p>
           ),
         )}
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
           <section className="lab-panel h-full" aria-label={tx('布局')}>
             <h2 className="text-base font-semibold">{tx('1 · 选择布局')}</h2>
             <label className="lab-label mt-3 block">

@@ -358,7 +358,7 @@ export default function ResultsPage() {
             </section>
             <RadiusBatchAuditSection data={data} />
             <footer className="flex flex-wrap items-center justify-between gap-4 py-3 text-xs leading-6 text-ink-soft">
-              <div className="font-mono">
+              <div className="min-w-0 break-all font-mono">
                 {tx("运行 ")}{tx(data.provenance.run_id)}
                 <br />
                 {tx("数据SHA256 ")}{tx(data.provenance.report_sha256)}

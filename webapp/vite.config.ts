@@ -73,7 +73,10 @@ export default defineConfig(({ command }) => {
           codeSplitting: {
             groups: [
               { name: 'three-vendor', test: /[\\/]node_modules[\\/]three[\\/]/, priority: 20 },
-              { name: 'charts-vendor', test: /[\\/]node_modules[\\/](?:recharts|d3-|victory-vendor)[\\/]/, priority: 15 },
+              // Its own modules only: with their dependencies this chunk would also hold React and clsx, which every
+              // page needs, so every page would download the chart library.
+              { name: 'charts-vendor', test: /[\\/]node_modules[\\/](?:recharts|d3-|victory-vendor)[\\/]/, priority: 15,
+                includeDependenciesRecursively: false },
             ],
           },
         },

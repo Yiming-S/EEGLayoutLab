@@ -323,7 +323,8 @@ body {
     @apply rounded-lg border border-border/80 bg-secondary/45 p-3.5;
   }
   .lab-table-frame {
-    @apply overflow-x-auto rounded-lg border border-border bg-card;
+    /* relative: screen-reader text inside a wide table is absolutely placed, and would widen the page on a phone. */
+    @apply relative overflow-x-auto rounded-lg border border-border bg-card;
   }
   .lab-hero {
     position: relative;

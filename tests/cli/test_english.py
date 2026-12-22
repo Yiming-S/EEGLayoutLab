@@ -6,6 +6,7 @@ refusals and texts that test the edges (white space, isolated runs, the plural o
 """
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 import re
@@ -101,6 +102,33 @@ def test_a_refusal_of_the_command_line_is_printed_in_english(tmp_path, monkeypat
     assert not CJK.search(err), err
     assert json.loads((tmp_path / 'search.error.json').read_text(encoding='utf-8'))['error'] == \
         schema_options.SEED_INDEX_VALUE
+
+
+def _stage_texts() -> dict[str, str]:
+    """The text of every ``progress(…)`` and ``report(…)`` call of the package, a value as ``7``, and its file."""
+    def texts(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+        elif isinstance(node, ast.JoinedStr):
+            yield ''.join(part.value if isinstance(part, ast.Constant) else '7' for part in node.values)
+        elif isinstance(node, ast.IfExp):
+            yield from texts(node.body)
+            yield from texts(node.orelse)
+
+    found = {}
+    for path in sorted((ROOT / 'src/eeglayoutlab').rglob('*.py')):
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None)) in ('progress',
+                                                                                                          'report'):
+                for argument in (*node.args, *(keyword.value for keyword in node.keywords)):
+                    found.update((text, str(path.relative_to(ROOT))) for text in texts(argument) if CJK.search(text))
+    return found
+
+
+def test_every_stage_a_worker_reports_has_an_english_text():
+    found = _stage_texts()
+    assert len(found) > 40
+    assert not {text: file for text, file in found.items() if CJK.search(english(text))}
 
 
 def _summary(label: str, file: str, recording_sha256: str) -> dict:

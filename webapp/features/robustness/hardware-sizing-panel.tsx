@@ -248,7 +248,7 @@ export function HardwareSizingPanel({
         onChange={setParameterDrafts}
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[1.12fr_0.88fr]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.12fr_0.88fr]">
         <div className="space-y-4">
           <label className="lab-label">
             {tx('选择用于硬件结构评估的布局方案（8–64导）')}
@@ -359,6 +359,7 @@ export function HardwareSizingPanel({
             <Button
               type="button"
               size="sm"
+              className="max-md:h-auto max-md:shrink max-md:py-1.5 max-md:whitespace-normal"
               onClick={() => {
                 setExportError('');
                 downloadDataUrl(

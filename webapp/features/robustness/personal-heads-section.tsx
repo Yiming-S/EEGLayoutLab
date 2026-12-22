@@ -149,7 +149,7 @@ export function PersonalHeadsView(props: PersonalHeadsViewProps) {
           <Button type="button" size="sm" variant="outline" onClick={onRecheck} data-personal-heads-recheck>{tx(CHECK_AGAIN)}</Button>
         </div>
         {listing ? (
-          <ul className="mt-2.5 grid gap-1.5 text-sm sm:grid-cols-2">
+          <ul className="mt-2.5 grid grid-cols-1 gap-1.5 text-sm wrap-anywhere sm:grid-cols-2">
             {rows.map((row) => (
               <li key={row.id} className="flex items-start gap-2" data-requirement={row.id} data-ok={String(row.ok)}>
                 {row.ok ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" /> : <X aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />}

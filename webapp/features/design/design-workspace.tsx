@@ -104,7 +104,7 @@ export default function DesignWorkspace() {
           <h1 className="text-2xl font-semibold tracking-[-0.028em] sm:text-[1.65rem]">{tx(state.title)}</h1>
           {state.detail && <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground" aria-live="polite">{tx(state.detail)}</p>}
         </div>
-        {!SHOWCASE && ready && !source && <a className={buttonVariants({ size: 'sm' })} href={'/robustness?ar=' + ar + '#personal-layout-presets'}>{tx('使用推荐的48导耳周布局')}</a>}
+        {!SHOWCASE && ready && !source && <a className={buttonVariants({ size: 'sm', className: 'max-md:h-auto max-md:shrink max-md:py-1.5 max-md:whitespace-normal' })} href={'/robustness?ar=' + ar + '#personal-layout-presets'}>{tx('使用推荐的48导耳周布局')}</a>}
         {state.action && state.action !== 'configure' && <Button size="sm" variant={state.action === 'new-radius' ? 'default' : 'outline'} onClick={state.action === 'new-radius' ? startRadius : revealSettings}>{tx(state.actionLabel)}</Button>}
       </header>
       <DataNotice scope="design" className="mb-4" />
