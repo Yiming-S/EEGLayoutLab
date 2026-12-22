@@ -643,9 +643,10 @@ A plugin may narrow these bounds in its `capabilities`, never widen them. A sele
 | `browser.yml` | Browser | nightly 04:47, dispatch | Computes fixtures with a writable `serve`, then runs `serve --cache-only` with Playwright in Chrome |
 | `package.yml` | Package | `v*` tags, dispatch | rattler-build of `cortech` and `eeglayoutlab`, a fresh micromamba environment, `data install`, `doctor --smoke` and `quickstart` (served, then stopped with Ctrl+C) without `--root`, `examples run --skip-cross-head`, the example plugins |
 | `install.yml` | Install routes | weekly, dispatch | The documented Linux source route and the Intel Mac Docker route |
+| `application.yml` | Application install | weekly, dispatch, pushes that touch the installer or the channel | `install.sh` on five Linux distributions and macOS, `conda env create` and `conda create`, from a channel of the published releases; weekly also from eeglayout.org |
 | `release.yml` | Release | `v*` tags, dispatch (dry run) | Conda packages and the static client |
 | `docs.yml` | Docs | every push and pull request | mkdocs strict build |
-| `pages.yml` | Website | after Fast checks pass on `main` (`workflow_run`), dispatch | Builds and deploys the site |
+| `pages.yml` | Website | after Fast checks pass on `main` (`workflow_run`), dispatch | Builds and deploys the site, with the Conda channel, `install.sh` and `environment.yml` (`scripts/conda_channel.py`) |
 
 The Native tier (SimNIBS, direct FEM) is manual on Apple Silicon macOS (`CONTRIBUTING.md`, "Verification tiers"). Bit-identical numbers are a macOS arm64 rule; Linux is checked within recorded tolerances (plan 0007 Q10).
 

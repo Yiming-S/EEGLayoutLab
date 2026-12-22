@@ -1,12 +1,30 @@
 # Installation Manual
 
-Open the [online showcase](https://eeglayout.org/) to browse and download saved layouts without installing anything. To run calculations on your own machine, follow the [source installation guide](source-installation.md).
+Open the [online showcase](https://eeglayout.org/) to browse and download saved layouts without installing anything. To run calculations on your own machine, [install the application](#3-install-the-application) with one command.
 
 [User Manual](user-manual.md) · [Source Installation (for Contributors & SimNIBS FEM)](source-installation.md)
 
-## Start locally on Apple Silicon macOS
+## Quick start
 
-Install the prerequisites in the [source installation guide](source-installation.md), then run:
+Without Conda (nothing else is needed, and no administrator rights):
+
+```sh
+curl -fsSL https://eeglayout.org/install.sh | sh
+```
+
+With Conda:
+
+```sh
+conda env create -f https://eeglayout.org/environment.yml
+conda activate eeglayoutlab
+eeglayoutlab quickstart
+```
+
+[Section 3](#3-install-the-application) describes both, for Apple Silicon macOS and Linux x86_64.
+
+## Start from source on Apple Silicon macOS
+
+For development, direct SimNIBS solves, new single-dipole simulations and personal MRI heads. Install the prerequisites in the [source installation guide](source-installation.md), then run:
 
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git && cd EEGLayoutLab
@@ -21,10 +39,10 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 | Route | Who it is for | Prerequisites | Time & disk |
 | --- | --- | --- | --- |
 | **1. Online Read-Only Showcase** (`eeglayout.org`) | Collaborators or reviewers inspecting the 30-condition Pareto results, 3D head, comparisons, or saved delivery packages | Modern browser with WebGL | Instant · `0 GB` |
-| **2. Source installation** ([guide](source-installation.md)) | Local calculations and development; on macOS, also direct SimNIBS solves and custom head builds | `python3 >= 3.9`, Conda, `Node.js >= 22.18.0`, Git | ~5–15 min · `0.41 GB` base / `1.80 GB` + table / `15.1 GB` 11-head mirror (+ ~3–5 GB runtime) |
-| **3. Conda build from a local channel** | Labs and maintainers testing the packaged app | Conda or micromamba and a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md) | ~3–10 min · `0.41 GB` base / `1.80 GB` + table / `15.1 GB` 11-head mirror (+ Conda env) |
+| **2. The application** ([section 3](#3-install-the-application)) | Research on your own computer or a server: search, evaluation, robustness studies, v1 signal simulation | None with `install.sh`; or Conda, mamba or micromamba | ~1–5 min + model data · `0.41 GB` base / `1.80 GB` + table / `15.1 GB` 11-head mirror (+ `0.6 GB` application) |
+| **3. Source installation** ([guide](source-installation.md)) | Development; on macOS, also direct SimNIBS solves, new single-dipole simulations and custom head builds | `python3 >= 3.9`, Conda, Git, and `Node.js >= 22.18.0` unless a [release provides the interface](source-installation.md#requirements) | ~5–15 min · `0.41 GB` base / `1.80 GB` + table / `15.1 GB` 11-head mirror (+ ~3–5 GB runtime) |
 
-![Three installation routes side by side: Online Read-Only Showcase, Source Installation, and Packaged Conda Application from a local channel](images/install-routes.svg)
+![Three installation routes side by side: Online Read-Only Showcase, the application installed with one command or Conda, and Source Installation](images/install-routes.svg)
 
 ## 2. System and directory requirements
 
@@ -37,15 +55,59 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 
 **Where calculations are kept:** Records and calculation caches are written to your data directory (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`), never into the Conda environment, so the environment may be read-only (a system prefix like `/opt` works). `eeglayoutlab serve` exits with code `2` when the data directory is not writable. The environment holds no model data: packages are read where they are installed, and `eeglayoutlab data compose`, which places package files in a source checkout, refuses an installed environment (exit `2`).
 
-## 3. Install from a local Conda channel
+## 3. Install the application
 
-`eeglayoutlab` and `cortech` are not on public conda-forge yet. With a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md):
+The website serves a Conda channel, `https://eeglayout.org/conda`, with the packages of every release from 1.0.0 on. Both ways below install the same packages from it; everything else comes from conda-forge.
+
+### Without Conda: `install.sh`
 
 ```sh
-conda create -y -n eeglayoutlab --override-channels -c /path/to/local-channel -c conda-forge eeglayoutlab
+curl -fsSL https://eeglayout.org/install.sh | sh
+```
+
+[`install.sh`](../scripts/install.sh) downloads micromamba, checks it against the SHA-256 written in the script, and installs the application in a folder of its own, `~/.local/opt/eeglayoutlab` (about 130 MB to download on macOS, 175 MB on Linux). The `eeglayoutlab` command goes to `~/.local/bin`; if that folder is not on your `PATH`, the installer prints the line that adds it.
+
+- **Nothing else changes.** It needs no administrator rights, and neither reads nor changes a Conda you already have or your shell's files.
+- **Model data.** In a terminal it asks what to download (all default data, the base data only, or nothing yet) and then starts the application. Without a terminal it installs the application only and prints the next command.
+- **Servers.** Without a desktop session it opens no browser; it prints the SSH port-forwarding command for your own computer.
+
+Options go after `sh -s --`:
+
+```sh
+# Install a fixed version, for example to repeat a study
+curl -fsSL https://eeglayout.org/install.sh | sh -s -- --version 1.0.0
+
+# Ask nothing, and download the base model data (use `full` for all default data)
+curl -fsSL https://eeglayout.org/install.sh | sh -s -- --data base
+
+# Show all options
+curl -fsSL https://eeglayout.org/install.sh | sh -s -- --help
+```
+
+### With Conda, mamba or micromamba
+
+```sh
+conda env create -f https://eeglayout.org/environment.yml
 conda activate eeglayoutlab
 eeglayoutlab quickstart
 ```
+
+`environment.yml` installs the newest version. Each version also has a file of its own, such as `https://eeglayout.org/environment-1.0.0.yml`, to keep with a study or attach to a paper. The same without a file:
+
+```sh
+conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda -c conda-forge eeglayoutlab
+```
+
+### Update or remove
+
+| | `install.sh` | Conda |
+| --- | --- | --- |
+| **Update** | Run the installer again | `conda env remove -n eeglayoutlab`, then create it again |
+| **Remove** | `curl -fsSL https://eeglayout.org/install.sh \| sh -s -- --uninstall` | `conda env remove -n eeglayoutlab` |
+
+Both keep your model data, calculation records and workspaces ([section 6](#6-where-files-live-upgrading-and-safe-uninstallation)), and both ways of installing share them, so the model data is downloaded once.
+
+To build the packages yourself, see the [package recipe](../packaging/conda-forge/eeglayoutlab/README.md).
 
 ### What happens on first launch vs. daily launches
 
@@ -54,7 +116,7 @@ eeglayoutlab quickstart
    - Installs the default `1.80 GB` of model files if missing, downloaded from the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) with every SHA-256 checked (`--from /path/to/model-mirror` installs them from an offline mirror instead), reusing verified packages already in your data store (they are read there; nothing is copied into the environment).
    - Creates your workspace at `~/eeglayoutlab-workspace` (its `.eeglayoutlab/` state folder, which holds the session token, gets `0700` permissions), starts `eeglayoutlab serve` on a free `127.0.0.1` port, and opens your browser with a one-time session token.
 2. **Daily runs:**
-   - Run `conda activate eeglayoutlab` then `eeglayoutlab quickstart`. Existing model files are reused automatically.
+   - Run `eeglayoutlab quickstart` (after `conda activate eeglayoutlab` in a Conda installation). Existing model files are reused automatically.
    - Leave the terminal open while working and press **Control + C** to stop.
 
 ![Annotated Workspace home screen on first launch showing the five top-bar areas, connected task queue badge, language and theme switcher, and starting options](images/workspace-first-launch.svg)

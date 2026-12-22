@@ -5,8 +5,10 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tarfile
 
 import pytest
 
@@ -308,6 +310,74 @@ def test_setup_local_plan_mode_runs_read_only_with_system_python() -> None:
     assert res.returncode == 0, res.stderr
     assert 'EEGLayoutLab local source setup' in res.stdout
     assert 'Plan complete (--plan: no files were modified).' in res.stdout
+
+
+
+@pytest.fixture
+def release_checkout(tmp_path: Path, monkeypatch) -> Path:
+    """A repository on the tag v1.1.0, and `setup_local` downloading that release's interface from ``assets``."""
+    import setup_local
+
+    root = tmp_path / 'checkout'
+    (root / 'webapp/dist').mkdir(parents=True)
+    (root / '.gitignore').write_text('webapp/dist\n', encoding='utf-8')
+    (root / 'source.txt').write_text('released', encoding='utf-8')
+    git = ['git', '-C', str(root), '-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false',
+           '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null']
+    for command in (['init', '-q'], ['add', '.'], ['commit', '-q', '-m', 'release'], ['tag', 'v1.1.0']):
+        subprocess.run([*git, *command], check=True)
+    assets = tmp_path / 'assets'
+    (assets / 'client/assets').mkdir(parents=True)
+    (assets / 'client/index.html').write_text('interface of v1.1.0', encoding='utf-8')
+    (assets / 'client/assets/app.js').write_text('1', encoding='utf-8')
+    archive = assets / 'eeglayoutlab-webapp-client-v1.1.0.tar.gz'
+    with tarfile.open(archive, 'w:gz') as tar:
+        tar.add(assets / 'client', 'client')
+    checksum = f'{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n'
+    (assets / f'{archive.name}.sha256').write_text(checksum, encoding='utf-8')
+
+    def download(url: str, destination: Path, label: str) -> None:
+        assert url.startswith('https://github.com/Yiming-S/EEGLayoutLab/releases/download/v1.1.0/')
+        shutil.copyfile(assets / url.rsplit('/', 1)[1], destination)
+
+    monkeypatch.setattr(setup_local, '_download_https', download)
+    return root
+
+
+def test_setup_local_uses_the_interface_a_release_built_without_node(release_checkout: Path) -> None:
+    import setup_local
+
+    client = release_checkout / 'webapp/dist/client'
+    assert setup_local._release_tag(release_checkout) == 'v1.1.0' and setup_local._unmodified(release_checkout)
+    assert not setup_local._interface_ready(client, 'v1.1.0')
+    setup_local._install_released_interface(client, 'v1.1.0')
+    assert (client / 'index.html').read_text() == 'interface of v1.1.0' and (client / 'assets/app.js').is_file()
+    assert [path.name for path in client.parent.iterdir()] == ['client']
+    # The interface of one release does not serve another; one built here (no marker) always counts.
+    assert setup_local._interface_ready(client, 'v1.1.0') and not setup_local._interface_ready(client, 'v1.2.0')
+    assert not setup_local._interface_ready(client, None)
+    (client / setup_local.INTERFACE_MARKER).unlink()
+    assert setup_local._interface_ready(client, None)
+    # A changed or later checkout is built with Node.js.
+    (release_checkout / 'source.txt').write_text('changed', encoding='utf-8')
+    assert not setup_local._unmodified(release_checkout)
+    subprocess.run(['git', '-C', str(release_checkout), '-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c',
+                    'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-qam', 'later'], check=True)
+    assert setup_local._release_tag(release_checkout) is None
+
+
+def test_setup_local_refuses_a_released_interface_that_does_not_match(release_checkout: Path) -> None:
+    import setup_local
+
+    client = release_checkout / 'webapp/dist/client'
+    client.mkdir()
+    (client / 'index.html').write_text('built here', encoding='utf-8')
+    checksum = release_checkout.parent / 'assets/eeglayoutlab-webapp-client-v1.1.0.tar.gz.sha256'
+    checksum.write_text(f'{"0" * 64}  archive\n', encoding='utf-8')
+    with pytest.raises(setup_local.SetupError, match='does not match its SHA-256'):
+        setup_local._install_released_interface(client, 'v1.1.0')
+    assert (client / 'index.html').read_text() == 'built here'
+    assert [path.name for path in client.parent.iterdir()] == ['client']
 
 
 def _valid_queue_task(task_id: str, seq: int, status: str, **extra) -> dict:

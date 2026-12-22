@@ -1,6 +1,6 @@
 # Repository scripts (`scripts/`)
 
-This directory holds **15 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
+This directory holds **17 setup, build and release scripts** in five roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
 
 The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the code tree (the checkout's `src`, or the installed package) first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
 
@@ -44,7 +44,7 @@ Used when setting up or verifying a development source checkout ([source install
 
 | Script | Role |
 | --- | --- |
-| [`setup_local.py`](setup_local.py) | Stdlib-only (`python3 >= 3.9`) one-command source setup for Apple Silicon macOS and Linux `x86_64` (base data download + SHA-256 check, `.runtime/`, `.venv`, `webapp/` build, optional `--smoke`) |
+| [`setup_local.py`](setup_local.py) | Stdlib-only (`python3 >= 3.9`) one-command source setup for Apple Silicon macOS and Linux `x86_64` (base data download + SHA-256 check, `.runtime/`, `.venv`, the web interface as a release built it or a `webapp/` build, optional `--smoke`) |
 | [`bootstrap_runtime.py`](bootstrap_runtime.py) | Installs the locked scientific Conda + pip runtime (`.runtime/simnibs-4.6.0` on macOS or `.runtime/compute-linux-64` on Linux); defaults to a read-only plan unless `--execute` is passed |
 | [`check_environment.py`](check_environment.py) | Verifies Python, numerical package versions, and surface projection (`--native`) without mutating data or cache manifests |
 | [`data_bundle.py`](data_bundle.py) | Stdlib-only installer, exporter, and SHA-256 verifier for the 21-file base data archive (`data/manifest.json`) |
@@ -72,3 +72,12 @@ The legacy Node host left the repository in phase 4, and the tools that load it 
 | Script | Role |
 | --- | --- |
 | [`backup_service.py`](backup_service.py) | Previews, creates, and restores offline snapshots of a legacy Node host's queue and records |
+
+## 5. Installing the application from the website (2 files)
+
+What [`pages.yml`](../.github/workflows/pages.yml) adds to the website, checked by [`application.yml`](../.github/workflows/application.yml) ([installation manual](../docs/installation.md#3-install-the-application)):
+
+| Script | Role |
+| --- | --- |
+| [`install.sh`](install.sh) | The one-line installer (`curl -fsSL https://eeglayout.org/install.sh \| sh`): micromamba by pinned SHA-256 and the application in a folder of its own; run again to update, `--uninstall` to remove |
+| [`conda_channel.py`](conda_channel.py) | Adds the Conda channel of the published releases, `install.sh` and the `environment*.yml` files to a built site; needs `rattler-index` and `zstd` |

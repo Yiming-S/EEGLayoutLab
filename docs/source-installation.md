@@ -9,7 +9,7 @@ This page starts with **Apple Silicon macOS**. [Linux x86_64](#linux-x86_64) use
 ## Requirements
 
 - Apple Silicon Mac on macOS **14 or newer**.
-- Node.js **22.18.0 or newer** (with npm) to build the frontend.
+- Node.js **22.18.0 or newer** (with npm) to build the frontend. Not needed on an unmodified checkout of a release after 1.0.0 (`git clone --branch vX.Y.Z`): setup downloads the interface which that release built and checks its SHA-256.
 - Any **Python 3.9 or newer** (`python3`) to run `scripts/setup_local.py`. You do **not** need a separate Python 3.11 or `gh`: setup installs the pinned **Python 3.11** scientific runtime ([runtime manifest](../configs/runtime/manifest.json)) and creates `.venv` from it.
 - Native Apple Silicon Miniforge or Conda (no need to activate it beforehand).
 - Git, Apple Command Line Tools, and an internet connection.

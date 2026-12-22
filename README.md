@@ -37,9 +37,27 @@ EEGLayoutLab lets you design and test compact EEG layouts on 3D finite-element h
 
 Open **[eeglayout.org](https://eeglayout.org)** for a read-only preview with saved layouts, 3D head views, and comparisons.
 
-### Option 2: Run locally (Apple Silicon macOS)
+### Option 2: Install with one command (Apple Silicon macOS, Linux x86_64)
 
-Install [Miniforge (arm64) and Node.js](docs/source-installation.md#requirements), then run:
+Without Conda, and without administrator rights:
+
+```sh
+curl -fsSL https://eeglayout.org/install.sh | sh
+```
+
+If you already use Conda:
+
+```sh
+conda env create -f https://eeglayout.org/environment.yml
+conda activate eeglayoutlab
+eeglayoutlab quickstart
+```
+
+Both install the same packages. The first start downloads the model data (`1.80 GB`, or `0.41 GB` for layout search only) and opens the app in your browser (supports English and 简体中文). Fixed versions, remote servers, updating and removal: [Installation manual](docs/installation.md#3-install-the-application) · [中文安装手册](docs/installation.zh-CN.md#3-安装应用).
+
+### Option 3: Run from source
+
+For development, and on a Mac for direct FEM, new single-dipole simulations and personal MRI heads. Install the [prerequisites](docs/source-installation.md#requirements), then run:
 
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git
@@ -48,11 +66,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-This downloads and verifies the `282.5 MiB` base dataset, runs the starter examples, and opens the app in your browser (supports English and 简体中文).
-
-- **Linux x86_64:** [Linux setup guide](docs/source-installation.md#linux-x86_64)
-- **Conda package:** [Local Conda channel install](docs/installation.md#3-install-from-a-local-conda-channel)
-- **All install paths:** [Installation manual](docs/installation.md) · [中文安装手册](docs/installation.zh-CN.md)
+This downloads and verifies the `282.5 MiB` base dataset, runs the starter examples, and opens the app. On Linux, follow the [Linux setup guide](docs/source-installation.md#linux-x86_64).
 
 ## How to use
 

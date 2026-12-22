@@ -1,0 +1,142 @@
+name: Application install
+
+# What the website offers for installing the application (docs/installation.md, section 3), from a site built here as
+# pages.yml builds it: the Conda channel with the packages of the published releases, install.sh and environment.yml.
+# install.sh runs as an ordinary user in a fresh container of each Linux the documentation names and on macOS; then
+# `conda env create -f URL` and the documented `conda create` run with the runner's Miniconda. Weekly and by hand,
+# the same commands also run against the public site. The application itself is checked by package.yml.
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/install.sh
+      - scripts/conda_channel.py
+      - .github/scripts/application-install.sh
+      - .github/workflows/application.yml
+  pull_request:
+    paths:
+      - scripts/install.sh
+      - scripts/conda_channel.py
+      - .github/scripts/application-install.sh
+      - .github/workflows/application.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LOCAL_SITE: http://127.0.0.1:8000
+
+jobs:
+  site:
+    name: Channel and installer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up the channel tools
+        uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
+        with:
+          micromamba-version: '2.0.5-0'
+          environment-name: channel
+          create-args: >-
+            -c conda-forge
+            rattler-index=0.34.12
+            zstd
+          init-shell: bash
+          cache-downloads: true
+      - name: Build the channel from the published releases
+        shell: bash -el {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir site
+          python3 scripts/conda_channel.py --site site --site-url "$LOCAL_SITE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site
+          path: site
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    name: install.sh (${{ matrix.image }})
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'rockylinux:8', 'rockylinux:9']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+      - name: Install as an ordinary user, run again and uninstall
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" >/dev/null 2>&1 &
+          docker run --rm --network host -e "SITE=$LOCAL_SITE" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/.github/scripts,target=/checks,readonly" \
+            "${{ matrix.image }}" bash /checks/application-install.sh container
+
+  macos:
+    name: install.sh (macos-15)
+    needs: site
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+      - name: Install, run again and uninstall
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" >/dev/null 2>&1 &
+          SITE="$LOCAL_SITE" bash .github/scripts/application-install.sh
+
+  conda:
+    name: conda env create and conda create
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+      - name: Install from the environment file and from the channel
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" >/dev/null 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused -o /dev/null "$LOCAL_SITE/conda/latest"
+          "$CONDA/bin/conda" env create -q -y -f "$LOCAL_SITE/environment.yml"
+          "$CONDA/bin/conda" run -n eeglayoutlab eeglayoutlab --version
+          "$CONDA/bin/conda" create -q -y -n again --override-channels -c "$LOCAL_SITE/conda" -c conda-forge eeglayoutlab
+          "$CONDA/bin/conda" run -n again eeglayoutlab --version
+
+  published:
+    name: The public site (${{ matrix.os }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install from eeglayout.org, run again and uninstall
+        run: SITE=https://eeglayout.org bash .github/scripts/application-install.sh
+      - name: Install from the public environment file
+        if: runner.os == 'Linux'
+        run: |
+          "$CONDA/bin/conda" env create -q -y -f https://eeglayout.org/environment.yml
+          "$CONDA/bin/conda" run -n eeglayoutlab eeglayoutlab --version

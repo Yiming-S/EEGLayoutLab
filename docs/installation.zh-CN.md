@@ -1,12 +1,30 @@
 # 完整安装手册
 
-只想看已有布局和对比结果，直接打开[在线展示站](https://eeglayout.org/)即可。要在自己电脑上计算新布局，按[源码安装说明](source-installation.zh-CN.md)配置。
+只想看已有布局和对比结果，直接打开[在线展示站](https://eeglayout.org/)即可。要在自己电脑上计算新布局，用一条命令[安装应用](#3-安装应用)。
 
 [完整使用手册（图文版）](user-manual.zh-CN.md) · [源码安装说明](source-installation.zh-CN.md)
 
-## 在 Apple Silicon Mac 上启动
+## 快速开始
 
-先按[源码安装说明](source-installation.zh-CN.md)准备好基础工具，再执行：
+没有 Conda（不需要预装其他工具，也不需要管理员权限）：
+
+```sh
+curl -fsSL https://eeglayout.org/install.sh | sh
+```
+
+已有 Conda：
+
+```sh
+conda env create -f https://eeglayout.org/environment.yml
+conda activate eeglayoutlab
+eeglayoutlab quickstart
+```
+
+两种方式都支持 Apple 芯片的 Mac 和 Linux x86_64，说明见[第 3 节](#3-安装应用)。
+
+## 在 Apple Silicon Mac 上从源码启动
+
+适合开发，以及直接有限元求解、新的单偶极子仿真和个人 MRI 头模。先按[源码安装说明](source-installation.zh-CN.md)准备好基础工具，再执行：
 
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git && cd EEGLayoutLab
@@ -21,10 +39,10 @@ python3 scripts/setup_local.py --smoke
 | 路线 | 适用场景 | 前置要求 | 预计耗时与空间 |
 | --- | --- | --- | --- |
 | **1. 在线只读展示站**（`eeglayout.org`） | 快速查看 30 组总面积研究布局、三维头模、方案对比和离线交付包 | 支持 WebGL 的现代浏览器 | 即开即用 · `0 GB` |
-| **2. 源码安装**（[说明](source-installation.zh-CN.md)） | 本机计算和源码开发；macOS 还支持直接跑 SimNIBS 有限元求解和构建个人头模 | `python3 >= 3.9`、Conda、`Node.js >= 22.18.0`、Git | 约 5–15 分钟 · 基础包 `0.41 GB` / 含节点表 `1.80 GB` / 11 头模镜像 `15.1 GB`（另需约 3–5 GB 运行环境） |
-| **3. 从本地通道安装 Conda 版** | 课题组和维护者测试打包版 | Conda 或 micromamba，以及含应用和 `cortech` 的本地通道 | 约 3–10 分钟 · 基础包 `0.41 GB` / 含节点表 `1.80 GB` / 11 头模镜像 `15.1 GB`（另需 Conda 环境） |
+| **2. 安装应用**（[第 3 节](#3-安装应用)） | 在自己的电脑或服务器上做研究：布局搜索、坐标评价、稳健性研究、一代信号仿真 | 用 `install.sh` 时无；或 Conda、mamba、micromamba | 约 1–5 分钟，另加下载模型数据 · 基础包 `0.41 GB` / 含节点表 `1.80 GB` / 11 头模镜像 `15.1 GB`（应用本身约 `0.6 GB`） |
+| **3. 源码安装**（[说明](source-installation.zh-CN.md)） | 源码开发；macOS 还支持直接跑 SimNIBS 有限元求解、新的单偶极子仿真和构建个人头模 | `python3 >= 3.9`、Conda、Git；`Node.js >= 22.18.0`（[正式版本可免装](source-installation.zh-CN.md#准备条件)） | 约 5–15 分钟 · 基础包 `0.41 GB` / 含节点表 `1.80 GB` / 11 头模镜像 `15.1 GB`（另需约 3–5 GB 运行环境） |
 
-![三种使用与安装路线并排对比图：01 在线只读展示站、02 源码安装与 SimNIBS 环境、03 本地通道 Conda 独立应用版](images/install-routes.zh-CN.svg)
+![三种使用与安装路线并排对比图：01 在线只读展示站、02 用一条命令或 Conda 安装应用、03 源码安装与 SimNIBS 环境](images/install-routes.zh-CN.svg)
 
 ## 2. 操作系统与目录权限要求
 
@@ -37,15 +55,59 @@ python3 scripts/setup_local.py --smoke
 
 **计算结果存放位置：** 计算记录和计算缓存写入你的数据目录（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；或 `$EEGLAYOUTLAB_DATA_DIR`），从不写入 Conda 环境，因此环境可以是只读的（装在 `/opt` 等系统目录也能用）。数据目录不可写时 `eeglayoutlab serve` 以退出码 `2` 中止。环境里不放模型数据：数据包在安装位置直接读取；`eeglayoutlab data compose` 只把数据包文件放进源码仓，在 Conda 安装版中会拒绝执行（退出码 `2`）。
 
-## 3. 从本地 Conda 通道安装
+## 3. 安装应用
 
-`eeglayoutlab` 和 `cortech` 尚未上传到公开 conda-forge 通道。拿到本地通道后运行（两个本地通道时分别传 `-c`）：
+网站提供 Conda 通道 `https://eeglayout.org/conda`，其中有 1.0.0 起每个版本的安装包。下面两种方式从这里安装相同的包，其余依赖都来自 conda-forge。
+
+### 没有 Conda：`install.sh`
 
 ```sh
-conda create -y -n eeglayoutlab --override-channels -c /path/to/local-channel -c conda-forge eeglayoutlab
+curl -fsSL https://eeglayout.org/install.sh | sh
+```
+
+[`install.sh`](../scripts/install.sh) 会下载 micromamba，按脚本里写明的 SHA-256 核对，再把应用装进单独的目录 `~/.local/opt/eeglayoutlab`（macOS 约下载 130 MB，Linux 约 175 MB）。`eeglayoutlab` 命令放在 `~/.local/bin`；如果这个目录不在 `PATH` 里，脚本会打印需要添加的那一行。
+
+- **不影响其他环境。** 不需要管理员权限，也不读取或改动你已有的 Conda 和终端配置文件。
+- **模型数据。** 在终端里运行时，脚本会询问下载哪些数据（全部默认数据、只要基础包，或暂不下载），然后启动应用。没有终端时只安装应用，并打印下一步命令。
+- **服务器。** 没有桌面时不打开浏览器，脚本会打印在你自己电脑上运行的 SSH 端口转发命令。
+
+选项写在 `sh -s --` 后面：
+
+```sh
+# 安装指定版本，例如为了复现一项研究
+curl -fsSL https://eeglayout.org/install.sh | sh -s -- --version 1.0.0
+
+# 不询问，直接下载基础包（全部默认数据用 full）
+curl -fsSL https://eeglayout.org/install.sh | sh -s -- --data base
+
+# 查看全部选项
+curl -fsSL https://eeglayout.org/install.sh | sh -s -- --help
+```
+
+### 已有 Conda、mamba 或 micromamba
+
+```sh
+conda env create -f https://eeglayout.org/environment.yml
 conda activate eeglayoutlab
 eeglayoutlab quickstart
 ```
+
+`environment.yml` 安装最新版本。每个版本另有自己的文件，例如 `https://eeglayout.org/environment-1.0.0.yml`，可以随研究保存或附在论文里。不用文件时可以这样写：
+
+```sh
+conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda -c conda-forge eeglayoutlab
+```
+
+### 升级与卸载
+
+| | `install.sh` | Conda |
+| --- | --- | --- |
+| **升级** | 重新运行安装命令 | 先 `conda env remove -n eeglayoutlab`，再重新创建 |
+| **卸载** | `curl -fsSL https://eeglayout.org/install.sh \| sh -s -- --uninstall` | `conda env remove -n eeglayoutlab` |
+
+模型数据、计算记录和工作区都会保留（见[第 6 节](#6-三层存储结构版本升级与安全卸载)）。两种安装方式共用这些数据，所以模型数据只需下载一次。
+
+想自己构建安装包，见[打包说明](../packaging/conda-forge/eeglayoutlab/README.md)。
 
 ### 首次运行与日常启动全流程
 
@@ -54,7 +116,7 @@ eeglayoutlab quickstart
    - 按需安装约 `1.80 GB` 的默认模型数据：从 GitHub 发布页 [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) 下载并逐一核对 SHA-256（加 `--from /path/to/model-mirror` 则改从离线镜像安装），并复用数据仓库里已校验的包（程序直接从仓库读取，不向环境里复制）。
    - 创建工作区（默认 `~/eeglayoutlab-workspace`；其中保存会话令牌的状态目录 `.eeglayoutlab/` 权限为 `0700`），在 `127.0.0.1` 的空闲端口启动服务，并用一次性令牌打开浏览器。
 2. **日常启动**：
-   - 执行 `conda activate eeglayoutlab` 和 `eeglayoutlab quickstart`，已装数据会自动复用。
+   - 执行 `eeglayoutlab quickstart`（Conda 安装的先执行 `conda activate eeglayoutlab`），已装数据会自动复用。
    - 使用期间保持终端开着，结束时按 **Control + C** 停止。
 
 ![首次打开浏览器工作区中文标注示意图：顶栏五大功能板块、任务队列连接角标、中英与主题切换以及三大核心工作流入口](images/workspace-first-launch.zh-CN.svg)

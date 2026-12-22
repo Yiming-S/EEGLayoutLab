@@ -4,6 +4,11 @@ All notable user-visible, packaging and scientific-identity changes to EEGLayout
 
 ## Unreleased
 
+### Added
+
+- **Installation with one command (no key changes, public surface unchanged).** `curl -fsSL https://eeglayout.org/install.sh | sh` installs the application on macOS (Apple Silicon) and Linux x86_64 without Conda, Node.js or administrator rights, in a folder of its own; run again, it updates, and `--uninstall` removes it. With Conda, `conda env create -f https://eeglayout.org/environment.yml` installs the same packages. The website now serves them as a Conda channel, `https://eeglayout.org/conda`, built from the published releases (`scripts/conda_channel.py`, `scripts/install.sh`), and `environment-X.Y.Z.yml` fixes a version.
+- **Source setup without Node.js on a release (no key changes).** On an unmodified checkout of a release after 1.0.0, `scripts/setup_local.py` downloads the web interface that release built and checks its SHA-256. `--rebuild-webapp` still builds it.
+
 ### Changed
 
 - **Unified top-level command-line help (`eeglayoutlab`, `help`, `--help` and `-h`; plan 0007, A5; no key changes, public surface unchanged).** Bare `eeglayoutlab`, `eeglayoutlab help`, `eeglayoutlab --help` and `eeglayoutlab -h` now exit `0` with one byte-identical summary covering every public command, subcommand, option and version form in `contracts/public-surface.json`, omitting the checkout-only maintainer interfaces `data build` and `examples run --update-expected` (S8) while keeping exit `2` when `help` or `version`/`--version`/`-V` is given extra arguments.

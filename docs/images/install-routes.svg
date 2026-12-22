@@ -3,8 +3,8 @@
   <rect x="0.75" y="0.75" width="1178.5" height="444.5" rx="15.25" stroke="#E2DFD7" stroke-width="1.5" />
   <g transform="translate(36, 26)">
     <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">INSTALLATION ROUTES · THREE WAYS TO RUN</text>
-    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">Choose Your Route: Online Preview, Source Install, or Local Conda Channel</text>
-    <text x="0" y="64" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#63615C">Public users should start with Route 02 (source setup with the public v0.2.0 base bundle); Route 03 needs a local Conda channel and model mirror.</text>
+    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">Choose Your Route: Online Preview, One-Command Application, or Source</text>
+    <text x="0" y="64" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#63615C">Start with Route 02 for calculations on your own computer or a server; Route 03 is for development and, on a Mac, direct SimNIBS solves.</text>
   </g>
   <g transform="translate(36, 108)">
     <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
@@ -22,28 +22,28 @@
   <g transform="translate(412, 108)">
     <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#2451D8" stroke-width="2" />
     <rect x="18" y="18" width="166" height="24" rx="6" fill="#2451D8" />
-    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">02 · PUBLIC RECOMMENDED</text>
+    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">02 · RECOMMENDED</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#18181B">The Application (Mac / Linux)</text>
+    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">Best for: research on your own computer or a server</text>
+    <rect x="18" y="102" width="320" height="58" rx="8" fill="#18181B" />
+    <text x="28" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#E4E4E7">curl -fsSL https://eeglayout.org/install.sh | sh</text>
+    <text x="28" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#93C5FD">or: conda env create -f …/environment.yml</text>
+    <text x="18" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Nothing to prepare: no Node.js, no administrator rights</text>
+    <text x="18" y="210" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Base data 0.41 GB / with coordinate table 1.80 GB</text>
+    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">— New v2 dipole simulation &amp; charm require Route 03</text>
+  </g>
+  <g transform="translate(788, 108)">
+    <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
+    <rect x="18" y="18" width="166" height="24" rx="6" fill="#18181B" />
+    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">03 · FROM SOURCE</text>
     <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#18181B">Source Installation (Mac / Linux)</text>
-    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">Best for: local research, development &amp; SimNIBS FEM</text>
+    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">Best for: development &amp; SimNIBS FEM</text>
     <rect x="18" y="102" width="320" height="58" rx="8" fill="#18181B" />
     <text x="28" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#E4E4E7">$ python3 scripts/setup_local.py --smoke</text>
     <text x="28" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#93C5FD">$ .venv/bin/eeglayoutlab quickstart --base-only</text>
     <text x="18" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Bootstraps 0.41 GB base data, .runtime, .venv &amp; UI</text>
     <text x="18" y="210" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Mac supports direct FEM, v2 simulation &amp; MRI heads</text>
-    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">✓ Needs Conda + Node.js &gt;= 22.18.0 (mirror up to 15.1 GB)</text>
-  </g>
-  <g transform="translate(788, 108)">
-    <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
-    <rect x="18" y="18" width="166" height="24" rx="6" fill="#18181B" />
-    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">03 · LOCAL CHANNEL</text>
-    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#18181B">Packaged Conda Application</text>
-    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">Best for: labs &amp; maintainers testing packaged builds</text>
-    <rect x="18" y="102" width="320" height="58" rx="8" fill="#18181B" />
-    <text x="28" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#E4E4E7">$ conda create -n eeglayoutlab -c /local-ch ...</text>
-    <text x="28" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#93C5FD">$ eeglayoutlab quickstart --from /model-mirror</text>
-    <text x="18" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Bundles the pre-built web client (no Node.js needed)</text>
-    <text x="18" y="210" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Supports base 0.41 GB / table 1.80 GB / mirror 15.1 GB</text>
-    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">— New v2 dipole simulation &amp; charm require Route 02</text>
+    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">— Needs Conda, Git and usually Node.js &gt;= 22.18.0</text>
   </g>
   <g transform="translate(36, 392)">
     <rect width="1108" height="36" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2" />

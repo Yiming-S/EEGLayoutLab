@@ -9,7 +9,7 @@
 ## 准备条件
 
 - Apple Silicon（M 系列芯片）Mac，macOS **14 或更新版本**。
-- Node.js **22.18.0 或更新版本**（含 npm），用于构建前端界面。
+- Node.js **22.18.0 或更新版本**（含 npm），用于构建前端界面。1.0.0 之后的正式版本，只要源码未改动（`git clone --branch vX.Y.Z`）就不需要：安装脚本会下载该版本已构建好的界面并核对 SHA-256。
 - 任意系统自带的 **Python 3.9+**（`python3`），用来运行 `scripts/setup_local.py`。**不用另装 Python 3.11 或 `gh`**：初始化脚本会自动配置锁定版本的 **Python 3.11** 计算环境（[运行环境清单](../configs/runtime/manifest.json)），并用它创建 `.venv`。
 - 原生 Apple Silicon 版 Miniforge 或 Conda（无需提前激活）。
 - Git、Apple 命令行工具和网络连接。

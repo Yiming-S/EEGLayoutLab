@@ -94,7 +94,7 @@ PYTHONPATH=src .venv/bin/python -m pytest -m 'not data_bundle and not native_run
 
   把结果（通过的分数个数、最大偏差、提交号）记入计划 0007 的发布记录。
 - **数据包**：`base`、`scalp-node-table`、`head-ernie_xh` 已作为 GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) 公开（2026-12-16，CC BY-NC 4.0），地址已写入索引（第 5 节第 5、6 步）。
-- **不是门槛**：conda-forge（U22，等 cortech 上游）、IXI 头模包（U20）、Safari、PyPI。
+- **不是门槛**：conda-forge（U22，等 cortech 上游；应用已可从网站的 Conda 通道安装）、IXI 头模包（U20）、Safari、PyPI。
 
 ## 5. 维护者手动执行的步骤
 
@@ -117,3 +117,4 @@ PYTHONPATH=src .venv/bin/python -m pytest -m 'not data_bundle and not native_run
 7. **打标签**：`prepare_release.py --check` 输出 `[READY]` 后，`git tag -a v1.0.0` 并推送。`release.yml` 会构建 Conda 包、客户端/展示站归档与校验文件，用 `mike` 发布 `1.0`（`latest`）文档，并创建 **Draft GitHub Release**。
 8. **Zenodo**：不使用（维护者 2026-12-16 决定）。代码与数据只经 GitHub Release 发布；`.zenodo.json` 只作为版本字段之一保留，不启用 Zenodo 集成。
 9. **最终人工核验**：在干净的 Mac 或 Linux 环境中，按[安装手册](installation.zh-CN.md)安装构建产物，跑通 `eeglayoutlab quickstart` 与 `eeglayoutlab doctor --smoke`（数据包已发布后无需 `--from`），并装一个[示例插件](../examples/plugins/README.md)跑通 `eeglayoutlab plugins enable` 与 `plugins check` 后，再发布 Release。
+10. **更新网站的 Conda 通道**：Release 公开后（不再是草稿），运行 `gh workflow run pages.yml`。它把所有已公开版本的 `.conda` 包放到 `https://eeglayout.org/conda`，并更新 `install.sh`、`environment.yml` 和新版本的 `environment-X.Y.Z.yml`。同名文件始终取最早公开的那一份，所以旧版本的内容不会变；改了配方而版本号没变时，须先增加 `build.number`。部署后手动运行 `gh workflow run application.yml`，其中 “The public site” 两个作业会从网站真实安装一遍。

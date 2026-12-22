@@ -8,8 +8,10 @@ Runs with any system Python 3.9+ using only the standard library:
      (auto-detecting conda/mamba/micromamba in common install locations even before `conda init`).
   3. Creates an isolated .venv from the pinned Python 3.11 interpreter in .runtime/ and installs
      `pip install -e '.[service]'` (no separate Homebrew/system Python 3.11 installation needed).
-  4. Builds the web interface in webapp/ (`npm ci && npm run build`) and runs `eeglayoutlab doctor`
-     (plus optional `--smoke` calculation check and `--serve` immediate launch).
+  4. Installs the web interface and runs `eeglayoutlab doctor` (plus optional `--smoke` calculation check and
+     `--serve` immediate launch). On an unmodified checkout of a release (`vX.Y.Z`) the interface is downloaded as
+     that release built it, SHA-256-verified, and Node.js is not needed; otherwise it is built in webapp/
+     (`npm ci && npm run build`).
 
 All four steps are idempotent: re-running skips completed stages. Use `--plan` for a read-only preview.
 """
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import os
 from pathlib import Path
 import platform
@@ -24,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,6 +39,10 @@ DEFAULT_BUNDLE_URL = '/'.join((
     'https:', '', 'github.com', 'Yiming-S', 'EEGLayoutLab',
     'releases', 'download', 'v0.2.0', BUNDLE_FILENAME,
 ))
+# The interface each release publishes (release.yml, job web-bundles), beside a `.sha256` file of the same name.
+INTERFACE_URL = 'https://github.com/Yiming-S/EEGLayoutLab/releases/download/{tag}/eeglayoutlab-webapp-client-{tag}.tar.gz'
+# Names the release a downloaded interface belongs to, so that a checkout moved to another release gets its own.
+INTERFACE_MARKER = '.release'
 MIN_NODE = (22, 18, 0)
 CHUNK = 1024 * 1024
 
@@ -172,15 +180,77 @@ def _venv_verified(venv_dir: Path) -> bool:
     return res.returncode == 0
 
 
-def _download_https(url: str, destination: Path) -> None:
+def _git(root: Path, *args: str) -> Optional[str]:
+    try:
+        res = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+    except OSError:
+        return None
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def _release_tag(root: Path) -> Optional[str]:
+    """The release (`vX.Y.Z`) whose commit is checked out."""
+    tag = _git(root, 'describe', '--tags', '--exact-match', '--match', 'v[0-9]*', 'HEAD')
+    return tag if tag and re.fullmatch(r'v\d+\.\d+\.\d+', tag) else None
+
+
+def _unmodified(root: Path) -> bool:
+    return _git(root, 'status', '--porcelain', '--untracked-files=no') == ''
+
+
+def _interface_ready(client: Path, tag: Optional[str]) -> bool:
+    """Whether an interface is there; a downloaded one only counts for its own release."""
+    if not (client / 'index.html').is_file():
+        return False
+    marker = client / INTERFACE_MARKER
+    return not marker.is_file() or marker.read_text(encoding='utf-8').strip() == tag
+
+
+def _install_released_interface(client: Path, tag: str) -> None:
+    """Downloads the interface built for `tag`, checks its SHA-256 and puts it at `client`."""
+    url = INTERFACE_URL.format(tag=tag)
+    archive = client.parent / url.rsplit('/', 1)[1]
+    checksum = client.parent / f'{archive.name}.sha256'
+    partial = client.parent / '.client-partial'
+    try:
+        _download_https(f'{url}.sha256', checksum, 'the checksum')
+        _download_https(url, archive, f'the web interface of {tag} (approx. 50 MB)')
+        expected = checksum.read_text(encoding='utf-8').split()[0].lower()
+        digest = hashlib.sha256()
+        with archive.open('rb') as handle:
+            for block in iter(lambda: handle.read(CHUNK), b''):
+                digest.update(block)
+        if digest.hexdigest() != expected:
+            raise SetupError(f'{archive.name} does not match its SHA-256; run setup again.')
+        shutil.rmtree(partial, ignore_errors=True)
+        with tarfile.open(archive, 'r:gz') as tar:
+            members = tar.getmembers()
+            for member in members:
+                parts = Path(member.name).parts
+                if parts[:1] != ('client',) or '..' in parts or not (member.isfile() or member.isdir()):
+                    raise SetupError(f'{archive.name} holds an unexpected entry: {member.name}')
+            # Python 3.9 to 3.11 may have no extraction filters; the entries were checked above.
+            safe = {'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}
+            tar.extractall(partial, members=members, **safe)
+        (partial / 'client' / INTERFACE_MARKER).write_text(f'{tag}\n', encoding='utf-8')
+        if client.exists():
+            shutil.rmtree(client)
+        (partial / 'client').rename(client)
+    finally:
+        archive.unlink(missing_ok=True)
+        checksum.unlink(missing_ok=True)
+        shutil.rmtree(partial, ignore_errors=True)
+
+
+def _download_https(url: str, destination: Path, label: str) -> None:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != 'https':
-        raise SetupError(f'Bundle URL must use https: {url}')
+        raise SetupError(f'Download URL must use https: {url}')
     destination.parent.mkdir(parents=True, exist_ok=True)
     part = destination.with_name(destination.name + '.part')
     opener = urllib.request.build_opener(_HttpsOnlyRedirect())
     req = urllib.request.Request(url, headers={'User-Agent': 'EEGLayoutLab-Setup/1.0'})
-    print(f'  Downloading {BUNDLE_FILENAME} (approx. 282.5 MiB)...', flush=True)
+    print(f'  Downloading {label}...', flush=True)
     try:
         with opener.open(req, timeout=60) as resp, part.open('wb') as out:
             total = int(resp.headers.get('Content-Length') or 0)
@@ -219,7 +289,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument('--skip-data', action='store_true', help='skip step 1 (base data bundle)')
     parser.add_argument('--skip-webapp', action='store_true', help='skip step 4 web interface build')
     parser.add_argument('--rebuild-webapp', action='store_true',
-                        help='run npm ci && npm run build even when webapp/dist/client already exists')
+                        help='run npm ci && npm run build even when webapp/dist/client already exists or a release '
+                             'provides the interface')
     parser.add_argument('--smoke', action='store_true',
                         help='run end-to-end smoke calculation (Examples 1, 2 & 4) after setup completes')
     parser.add_argument('--serve', nargs='?', const='', default=None, metavar='WORKSPACE',
@@ -230,12 +301,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     prefix_name = _runtime_prefix_name()
     runtime_prefix = ROOT / '.runtime' / prefix_name
     venv_dir = ROOT / '.venv'
-    webapp_index = ROOT / 'webapp/dist/client/index.html'
+    webapp_client = ROOT / 'webapp/dist/client'
+    release = _release_tag(ROOT)
 
     data_ok = _base_data_verified(ROOT)
     runtime_ok = _runtime_verified(ROOT, runtime_prefix)
     venv_ok = _venv_verified(venv_dir)
-    webapp_ok = webapp_index.is_file() and not args.rebuild_webapp
+    webapp_ok = _interface_ready(webapp_client, release) and not args.rebuild_webapp
+    download_webapp = release is not None and not args.rebuild_webapp and _unmodified(ROOT)
 
     conda_exe = _find_conda(args.conda)
     node_found = None if args.skip_webapp else _find_node_bin_dir()
@@ -252,6 +325,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         web_msg = 'skipped (--skip-webapp)'
     elif webapp_ok:
         web_msg = 'already built (pass --rebuild-webapp to rebuild)'
+    elif download_webapp:
+        web_msg = f'will download the interface built for {release} (Node.js not needed)'
     elif node_found and node_found[1] >= MIN_NODE:
         v = '.'.join(map(str, node_found[1]))
         web_msg = f'will build with Node.js v{v} ({node_found[0]})'
@@ -272,7 +347,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             'Conda or micromamba was not found. Install Miniforge (arm64 on Mac, x86_64 on Linux) '
             'or pass --conda /path/to/conda.'
         )
-    if not args.skip_webapp and not webapp_ok:
+    if not args.skip_webapp and not webapp_ok and not download_webapp:
         if node_found is None:
             raise SetupError('Node.js >= 22.18.0 and npm are required to build webapp/; install Node 22.18+ or pass --skip-webapp.')
         if node_found[1] < MIN_NODE:
@@ -286,7 +361,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if not archive.is_file():
             if args.bundle:
                 raise SetupError(f'Bundle file not found: {archive}')
-            _download_https(args.bundle_url, archive)
+            _download_https(args.bundle_url, archive, f'{BUNDLE_FILENAME} (approx. 282.5 MiB)')
         subprocess.run(
             [sys.executable, str(ROOT / 'scripts/data_bundle.py'), 'install', '--root', str(ROOT), str(archive)],
             check=True,
@@ -323,8 +398,12 @@ def main(argv: Optional[list[str]] = None) -> int:
             check=True,
         )
 
-    # Step 4: Build static web interface
-    if not args.skip_webapp and not webapp_ok:
+    # Step 4: Static web interface: the release's own build, or a local one
+    if not args.skip_webapp and not webapp_ok and download_webapp:
+        print('\n==> [4/4] Installing the web interface (webapp/dist/client)...', flush=True)
+        assert release is not None
+        _install_released_interface(webapp_client, release)
+    elif not args.skip_webapp and not webapp_ok:
         print('\n==> [4/4] Building static web interface (webapp/dist/client)...', flush=True)
         assert node_found is not None
         node_dir = str(node_found[0])

@@ -15,7 +15,7 @@ Checks:
    two directories: `--verify-archives <0.4.0 manifests> --archive-dir <0.3.0 mirror>`.
 3. Three-command onboarding (`quickstart`, `doctor`, `scripts/setup_local.py`) and local web UI missing-data
    guidance (`/api/data-status`, `DataReadinessNotice`) wiring.
-4. All 8 GitHub Actions workflows parse cleanly with read-only top-level permissions, and release metadata
+4. All 9 GitHub Actions workflows parse cleanly with read-only top-level permissions, and release metadata
    files (`CITATION.cff`, `.zenodo.json`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`, `mkdocs.yml`)
    are present and valid.
 5. CHANGELOG.md: its first `## ` heading is `## X.Y.Z — YYYY-MM` for that version. A missing heading is reported
@@ -47,6 +47,7 @@ EXPECTED_WORKFLOWS = {
     'pages.yml',
     'data.yml',
     'install.yml',
+    'application.yml',
     'package.yml',
     'browser.yml',
     'release.yml',

@@ -14,7 +14,9 @@ $PREFIX/share/eeglayoutlab/docs/                     the documentation site (whe
 
 The service runs on the package, the data directory and the data packages installed there. It starts a worker under the environment's interpreter, or the one `EEG_COMPUTE_PYTHON` names, through a small loader (`jobs.launch.LOADER`) that imports the installed package alone and runs `eeglayoutlab.workers.<name>` as `python -m` would, so `site-packages` is never put on another interpreter's path; a key hashes the worker's modules and the resources they declare where the worker reads them, in `site-packages`. `serve` finds the interface and the documentation in `share/eeglayoutlab/web` and `docs` itself. The build uses Node to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`. Install model files from a separate mirror with `eeglayoutlab data install --from`: it verifies the packages against the package's copy of `data/packages.json` and installs them in the data directory, where they are read; nothing is placed in the environment, and `data compose` refuses it (exit 2). Records that an installation of 0.3 or earlier left in `share/eeglayoutlab/root/results/v2` are listed read-only while that folder exists.
 
-The recipe is not submitted yet. It builds the checkout it sits in (`source: path`); a submitted recipe takes the public release tarball and its SHA-256 after `cortech` is on conda-forge.
+The packages of each release are installed from the website's channel, `https://eeglayout.org/conda` ([installation manual](../../../docs/installation.md#3-install-the-application)); `scripts/conda_channel.py` builds it from the release assets.
+
+The recipe is not submitted to conda-forge yet. It builds the checkout it sits in (`source: path`); a submitted recipe takes the public release tarball and its SHA-256 after `cortech` is on conda-forge.
 
 | File | Purpose |
 | --- | --- |

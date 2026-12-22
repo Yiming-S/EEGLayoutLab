@@ -11,19 +11,21 @@
 | 方式 | 当前状态 | 适合谁 |
 | --- | --- | --- |
 | 在线展示版 | 直接打开 | 想先逛逛界面、旋转 3D 头模、体验浏览器端功能（[eeglayout.org](https://eeglayout.org/)） |
-| 本机源码版 | 当前公开安装方式 | 想在自己电脑上搜索新布局、跑仿真（见[源码安装说明](source-installation.zh-CN.md)） |
-| 本机 Conda 打包版 | 本地通道测试 | 维护者按[安装手册](installation.zh-CN.md)用本地通道测试打包版 |
+| 本机应用 | 一条命令，或用 Conda | 想在自己电脑或服务器上搜索新布局、评价坐标（见[安装手册](installation.zh-CN.md#3-安装应用)） |
+| 本机源码版 | 需先装开发工具 | 开发，或在 Mac 上直接跑有限元求解、新的单偶极子仿真（见[源码安装说明](source-installation.zh-CN.md)） |
 | 服务器网页版 | 冻结 | 旧版 Node 服务，冻结在 `node-host-freeze` |
 
 Mac 桌面版已停止维护（最后记录见 [v0.1.2 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.1.2)）；当前基础数据包见 [v0.2.0 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)。
 
 ## 在本机打开网页版
 
-在 Apple Silicon Mac 上，先按[源码安装说明](source-installation.zh-CN.md)运行 `python3 scripts/setup_local.py --smoke`，再启动：
+按[安装手册](installation.zh-CN.md#3-安装应用)装好应用后启动：
 
 ```sh
-.venv/bin/eeglayoutlab quickstart --base-only
+eeglayoutlab quickstart
 ```
+
+从源码安装的，在仓库根目录改用 `.venv/bin/eeglayoutlab quickstart --base-only`。
 
 1. 浏览器会自动打开工作区首页，右上角看到**绿点 + `0`** 就说明连接成功。
 2. 你的项目和任务记录保存在工作区目录（默认 `~/eeglayoutlab-workspace`，可换成任意目录）。

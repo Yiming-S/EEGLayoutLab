@@ -143,8 +143,8 @@ def test_github_workflows_and_release_readiness_parse_cleanly() -> None:
     import yaml  # type: ignore[import-untyped]
 
     workflows_dir = ROOT / '.github/workflows'
-    expected = {'checks.yml', 'docs.yml', 'pages.yml', 'data.yml', 'install.yml', 'package.yml', 'browser.yml',
-                'release.yml'}
+    expected = {'checks.yml', 'docs.yml', 'pages.yml', 'data.yml', 'install.yml', 'application.yml', 'package.yml',
+                'browser.yml', 'release.yml'}
     present = {p.name for p in workflows_dir.glob('*.yml')}
     assert expected <= present, f'missing workflows: {expected - present}'
 
