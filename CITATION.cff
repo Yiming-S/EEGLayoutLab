@@ -7,8 +7,8 @@ authors:
     given-names: Yiming
 repository-code: "https://github.com/Yiming-S/EEGLayoutLab"
 url: "https://eeglayout.org/"
-version: 1.0.0
-date-released: "2026-12-16"
+version: 1.1.0
+date-released: "2026-12-24"
 license: GPL-3.0-only
 keywords:
   - EEG

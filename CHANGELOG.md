@@ -2,7 +2,9 @@
 
 All notable user-visible, packaging and scientific-identity changes to EEGLayoutLab are recorded in this file. Changes that alter request or cache keys are marked explicitly ([design 0001](docs/design/0001-local-first-architecture.md), decision 8; [0003](docs/design/0003-identity-at-1.0.md)).
 
-## Unreleased
+## 1.1.0 — 2026-12
+
+1.1.0 adds a way to install: one command from eeglayout.org, with or without Conda. The public surface is as 1.0.0 froze it (`contracts/public-surface.json` is unchanged). No file that a record's key names has changed since 1.0.0 either, so 1.1.0 computes under the keys of 1.0.0 wherever the numerical libraries are the same, and the data packages are those of 1.0.0.
 
 ### Added
 
@@ -13,6 +15,8 @@ All notable user-visible, packaging and scientific-identity changes to EEGLayout
 
 - **Unified top-level command-line help (`eeglayoutlab`, `help`, `--help` and `-h`; plan 0007, A5; no key changes, public surface unchanged).** Bare `eeglayoutlab`, `eeglayoutlab help`, `eeglayoutlab --help` and `eeglayoutlab -h` now exit `0` with one byte-identical summary covering every public command, subcommand, option and version form in `contracts/public-surface.json`, omitting the checkout-only maintainer interfaces `data build` and `examples run --update-expected` (S8) while keeping exit `2` when `help` or `version`/`--version`/`-V` is given extra arguments.
 - **Citation and command-line documentation (`CITATION.cff`, `docs/command-line.md`, `docs/developer-guide.md`; no key changes).** `CITATION.cff` records `repository-code` (`https://github.com/Yiming-S/EEGLayoutLab`) and `url` (`https://eeglayout.org/`); the command-line and developer guides align top-level help/version usage, non-public maintainer flags and lane concurrency budgets with the code.
+- **Comparing electrode counts in a layout recommendation (web app and manuals; no key changes).** With performance requirements, the table of one head compares, at each count, the highest field reconstruction retention among the layouts that meet every requirement, and shows beside it the highest score of all candidates and whether that layout meets them, each with its saved assessment and a link to its record. A difference in percentage points is taken from unrounded scores against the nearest lower count with a comparable, complete result of the same run; a count that is unfinished or has no eligible layout is skipped. Both manuals explain the table with an example and word the three scores as ratios to `standard64` under the same simulation conditions.
+- **SoftwareX reproduction guide for v1.0.0, and the licence under two more file names (documentation; no key changes).** `docs/reproduce-softwarex.md` gives the steps for Figure 2 and Table 1 of the article on a checkout of `v1.0.0` with the public Ernie base data, and the cross-head example as an option. The text of `LICENSE` is also in `LICENSE.txt` and `Licence.txt`.
 
 ### Fixed
 
