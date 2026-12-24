@@ -91,7 +91,7 @@ python3 scripts/setup_local.py --smoke
 
 ## 3. 安装应用
 
-网站提供 Conda 通道 `https://eeglayout.org/conda`，其中有 1.0.0 起每个版本的安装包。下面两种方式从这里安装相同的包，其余依赖都来自 conda-forge。
+网站提供 Conda 通道 `https://eeglayout.org/conda`，其中有 1.0.0 起每个版本的安装包。下面两种方式从这里安装相同的包，其余的包都来自 conda-forge，包括安装[插件](user-manual.zh-CN.md#插件eeglayoutlab-plugins)时要用的 pip。
 
 ### 没有 Conda：`install.sh`
 
@@ -129,8 +129,10 @@ eeglayoutlab quickstart
 `environment.yml` 安装最新版本。每个版本另有自己的文件，例如 `https://eeglayout.org/environment-1.0.0.yml`，可以随研究保存或附在论文里。不用文件时可以这样写：
 
 ```sh
-conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda -c conda-forge eeglayoutlab
+conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda -c conda-forge eeglayoutlab pip
 ```
+
+这里写上 `pip`，是因为只点名安装应用时，并不是每个工具都会自动带上它（micromamba 就不会）。
 
 ### 升级与卸载
 
@@ -139,7 +141,7 @@ conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda 
 | **升级** | 重新运行安装命令 | 先 `conda env remove -n eeglayoutlab`，再重新创建 |
 | **卸载** | `curl -fsSL https://eeglayout.org/install.sh \| sh -s -- --uninstall` | `conda env remove -n eeglayoutlab` |
 
-模型数据、计算记录和工作区都会保留（见[第 6 节](#6-三层存储结构版本升级与安全卸载)）。两种安装方式共用这些数据，所以模型数据只需下载一次。
+模型数据、计算记录和工作区都会保留（见[第 6 节](#6-三层存储结构版本升级与安全卸载)）。两种安装方式共用这些数据，所以模型数据只需下载一次。插件装在应用自己的环境里，升级会换成新环境，卸载会删除环境，所以之后需要重新安装并启用插件。
 
 想自己构建安装包，见[打包说明](../packaging/conda-forge/eeglayoutlab/README.md)。
 
@@ -296,6 +298,7 @@ eeglayoutlab_packages=/absolute/path/to/model-mirror
 | 坐标导入页提示缺少 `scalp-node-table` | 首次用了 `--base-only` 且本机无 SimNIBS | 运行 `eeglayoutlab data install scalp-node-table`，然后点**重新检查数据** |
 | 异常断电或强关后任务队列一直等待旧进程 | 残留了旧运行锁 | 确认后台无残留 Python 进程后，执行一次 `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
 | 工作区选在移动硬盘或网络盘被拒绝 | 外置 `FAT` / `exFAT` / `NTFS` / `SMB` 盘不支持 `.eeglayoutlab/` 的 `0700` 权限 | 把工作区改到本机磁盘路径（如 `~/eeglayoutlab-workspace`） |
+| 安装插件时报 `No module named pip` | 环境建于安装脚本和环境文件写上 pip 之前：`1.1.0` 发布前用 `install.sh` 安装的，或用 mamba、micromamba 按早先的 `environment.yml` 创建的 | 升级（升级会新建带 pip 的环境），或卸载后重新安装；用 mamba、micromamba 的，删除环境后重新创建 |
 | 下载节点表时因网络中断 | 归档传输超时 | HTTPS 镜像支持 `Range` 时会自动续传；若进程已退出，重跑同一条命令即可，已完成的包会自动复用 |
 
 下一步：阅读[完整使用手册（图文版）](user-manual.zh-CN.md)了解网页端和命令行操作。

@@ -25,6 +25,9 @@ curl -fsS --retry 10 --retry-connrefused -o /dev/null "$SITE/install.sh"
 phase "Install"
 curl -fsSL "$SITE/install.sh" | sh -s -- --data none
 test "$("$bin" --version)" = "eeglayoutlab $(curl -fsSL "$SITE/conda/latest")"
+# A plugin is installed with the environment's own pip (docs/user-manual.md, Plugins); micromamba, asked for the
+# application alone, adds none. -I: a pip in the user's own site-packages does not count.
+"$(dirname "$(readlink "$bin")")/python" -I -m pip --version
 
 phase "Run again"
 curl -fsSL "$SITE/install.sh" | sh -s -- --data none | grep 'already installed'

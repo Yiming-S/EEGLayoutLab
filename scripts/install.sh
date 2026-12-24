@@ -99,7 +99,7 @@ running() { # whether a process runs a program under the folder $1
 starts() { "$1/bin/eeglayoutlab" --version >/dev/null 2>&1; }
 
 # micromamba may report success after an interruption, so the libraries are loaded once before an environment counts.
-loads() { "$1/bin/python" -I -c 'import cortech, fastapi, matplotlib, nibabel, numba, scipy, uvicorn'; }
+loads() { "$1/bin/python" -I -c 'import cortech, fastapi, matplotlib, nibabel, numba, pip, scipy, uvicorn'; }
 
 # An environment is marked once it is whole: one that an interruption left may start and lack a library.
 complete() { [ -f "$1/.eeglayoutlab-complete" ] && starts "$1"; }
@@ -157,14 +157,16 @@ get_micromamba() {
 
 create_environment() { # DIR
     # Neither the settings of an existing conda nor its folders are read or written: no configuration files, none of
-    # its variables, and a home of micromamba's own for its caches and its list of environments.
+    # its variables, and a home of micromamba's own for its caches and its list of environments. pip is named because
+    # micromamba, asked for the application alone, adds none, and a plugin is installed with the environment's own
+    # pip (docs/user-manual.md, Plugins).
     (
         for name in $(env | sed -n -e 's/^\(CONDA_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(MAMBA_[A-Za-z0-9_]*\)=.*/\1/p'); do
             unset "$name"
         done
         mkdir -p "$PREFIX/work/home"
         HOME=$PREFIX/work/home "$MICROMAMBA" create -y --no-rc -r "$PREFIX/work/root" -p "$1" --override-channels \
-            --strict-channel-priority -c "$CHANNEL" -c conda-forge "eeglayoutlab==$VERSION" </dev/null
+            --strict-channel-priority -c "$CHANNEL" -c conda-forge "eeglayoutlab==$VERSION" pip </dev/null
     )
 }
 

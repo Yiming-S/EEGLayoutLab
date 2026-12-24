@@ -119,8 +119,13 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused -o /dev/null "$LOCAL_SITE/conda/latest"
           "$CONDA/bin/conda" env create -q -y -f "$LOCAL_SITE/environment.yml"
           "$CONDA/bin/conda" run -n eeglayoutlab eeglayoutlab --version
-          "$CONDA/bin/conda" create -q -y -n again --override-channels -c "$LOCAL_SITE/conda" -c conda-forge eeglayoutlab
+          "$CONDA/bin/conda" run -n eeglayoutlab python -m pip --version
+          # conda may add pip by itself, so the file is read too: micromamba needs the line.
+          curl -fsSL -o "$RUNNER_TEMP/environment.yml" "$LOCAL_SITE/environment.yml"
+          grep -qx '  - pip' "$RUNNER_TEMP/environment.yml"
+          "$CONDA/bin/conda" create -q -y -n again --override-channels -c "$LOCAL_SITE/conda" -c conda-forge eeglayoutlab pip
           "$CONDA/bin/conda" run -n again eeglayoutlab --version
+          "$CONDA/bin/conda" run -n again python -m pip --version
 
   published:
     name: The public site (${{ matrix.os }})
@@ -140,3 +145,5 @@ jobs:
         run: |
           "$CONDA/bin/conda" env create -q -y -f https://eeglayout.org/environment.yml
           "$CONDA/bin/conda" run -n eeglayoutlab eeglayoutlab --version
+          curl -fsSL -o "$RUNNER_TEMP/environment.yml" https://eeglayout.org/environment.yml
+          grep -qx '  - pip' "$RUNNER_TEMP/environment.yml"

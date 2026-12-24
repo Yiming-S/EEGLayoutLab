@@ -91,7 +91,7 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 
 ## 3. Install the application
 
-The website serves a Conda channel, `https://eeglayout.org/conda`, with the packages of every release from 1.0.0 on. Both ways below install the same packages from it; everything else comes from conda-forge.
+The website serves a Conda channel, `https://eeglayout.org/conda`, with the packages of every release from 1.0.0 on. Both ways below install the same packages from it; everything else comes from conda-forge, including pip, with which a [plugin](user-manual.md#plugins-eeglayoutlab-plugins) is installed.
 
 ### Without Conda: `install.sh`
 
@@ -129,8 +129,10 @@ eeglayoutlab quickstart
 `environment.yml` installs the newest version. Each version also has a file of its own, such as `https://eeglayout.org/environment-1.0.0.yml`, to keep with a study or attach to a paper. The same without a file:
 
 ```sh
-conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda -c conda-forge eeglayoutlab
+conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda -c conda-forge eeglayoutlab pip
 ```
+
+`pip` is named because not every tool adds it by itself when only the application is asked for (micromamba does not).
 
 ### Update or remove
 
@@ -139,7 +141,7 @@ conda create -n eeglayoutlab --override-channels -c https://eeglayout.org/conda 
 | **Update** | Run the installer again | `conda env remove -n eeglayoutlab`, then create it again |
 | **Remove** | `curl -fsSL https://eeglayout.org/install.sh \| sh -s -- --uninstall` | `conda env remove -n eeglayoutlab` |
 
-Both keep your model data, calculation records and workspaces ([section 6](#6-where-files-live-upgrading-and-safe-uninstallation)), and both ways of installing share them, so the model data is downloaded once.
+Both keep your model data, calculation records and workspaces ([section 6](#6-where-files-live-upgrading-and-safe-uninstallation)), and both ways of installing share them, so the model data is downloaded once. A plugin is installed in the application's environment, which an update or a removal replaces: install and enable it again afterwards.
 
 To build the packages yourself, see the [package recipe](../packaging/conda-forge/eeglayoutlab/README.md).
 
@@ -257,6 +259,7 @@ Personal work, model archives, and the installed application live in three separ
 | Coordinate Import says `scalp-node-table` is required | Started with base data on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table`, then click **Check data again** |
 | Queue reports waiting on an interrupted worker after a crash or power loss | Stale worker lock from an unclean shutdown | Confirm no Python worker is still running, then launch once with `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
 | Workspace refused on external USB / network drive | Drive ignores POSIX `0700` permissions on `.eeglayoutlab/` (FAT, exFAT, NTFS or SMB) | Move the workspace folder to your internal disk (e.g., `~/eeglayoutlab-workspace`) |
+| `No module named pip` when you install a plugin | The environment was made before the installer and the environment files named pip: by `install.sh` before 1.1.0 was released, or by mamba or micromamba from an earlier `environment.yml` | Update (an update makes a new environment, with pip), or remove the application and install it again; with mamba or micromamba, remove the environment and create it again |
 | Large package download interrupted on unstable Wi-Fi | Network timeout during transfer | Resumes automatically on HTTPS mirrors that support `Range`; if it exits, re-run the same command (completed packages are reused) |
 
 Next: read the [Complete User Manual](user-manual.md) for the web interface and command-line workflows.

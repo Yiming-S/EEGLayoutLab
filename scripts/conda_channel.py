@@ -156,6 +156,8 @@ def place(paths: list[Path], channel: Path) -> list[str]:
 
 
 def environment_file(version: str, site_url: str) -> str:
+    # pip is named because not every tool adds it when Python is only a dependency of what is asked for (micromamba
+    # 2.10 does not), and a plugin is installed with the environment's own pip.
     return (f'# EEGLayoutLab {version} (macOS 14+ on Apple Silicon, Linux x86_64):\n'
             f'#   conda env create -f {site_url}/environment-{version}.yml\n'
             f'#   conda activate {APPLICATION}\n'
@@ -166,7 +168,8 @@ def environment_file(version: str, site_url: str) -> str:
             '  - conda-forge\n'
             '  - nodefaults\n'
             'dependencies:\n'
-            f'  - {APPLICATION}={version}\n')
+            f'  - {APPLICATION}={version}\n'
+            '  - pip\n')
 
 
 def write_site_files(site: Path, versions: list[str], site_url: str) -> None:

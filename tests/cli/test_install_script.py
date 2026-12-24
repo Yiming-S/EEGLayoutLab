@@ -1,6 +1,6 @@
 """``scripts/install.sh``, the one-line installer, with a stand-in for micromamba: no network and no packages.
 
-The real packages are installed by ``.github/workflows/install.yml``.
+The real packages are installed by ``.github/workflows/application.yml``.
 """
 from __future__ import annotations
 
@@ -21,7 +21,9 @@ SCRIPT = ROOT / 'scripts/install.sh'
 SUPPORTED = (platform.system(), platform.machine()) in {('Darwin', 'arm64'), ('Linux', 'x86_64')}
 pytestmark = pytest.mark.skipif(not SUPPORTED, reason='the installer refuses this platform')
 
-# Records its arguments and variables, then writes an environment whose program records its own arguments.
+# Records its arguments and variables, then writes an environment whose program records its own arguments. The
+# environment's python records its arguments too and, as an interpreter that lacks a module would, fails when the
+# program it is given imports a name listed in $RECORD/missing.
 FAKE_MICROMAMBA = r'''#!/bin/sh
 printf '%s\n' "$@" > "$RECORD/arguments"
 env > "$RECORD/variables"
@@ -32,7 +34,16 @@ cat > "$2/bin/eeglayoutlab" <<EOF
 #!/bin/sh
 if [ "\$1" = --version ]; then echo "eeglayoutlab ${2##*/}"; else echo "RAN \$*"; fi
 EOF
-printf '#!/bin/sh\ntest ! -e "%s/unloadable"\n' "$RECORD" > "$2/bin/python"
+cat > "$2/bin/python" <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" > "$RECORD/python-arguments"
+test ! -e "$RECORD/unloadable" || exit 1
+if [ -e "$RECORD/missing" ]; then
+    while read -r name; do
+        case "\$3" in *"import "*"\$name"*) echo "No module named '\$name'" >&2; exit 1 ;; esac
+    done < "$RECORD/missing"
+fi
+EOF
 chmod +x "$2/bin/eeglayoutlab" "$2/bin/python"
 '''
 
@@ -81,7 +92,11 @@ def test_installs_the_newest_version_apart_from_any_conda(machine: Machine) -> N
     result = machine.run(CONDA_PREFIX='/somewhere', CONDA_CHANNELS='defaults', MAMBA_ROOT_PREFIX='/elsewhere')
     assert result.returncode == 0, result.stderr
     arguments = (machine.record / 'arguments').read_text().splitlines()
-    assert arguments[-1] == 'eeglayoutlab==1.0.0'
+    # The application and pip: micromamba, asked for the application alone, adds none, and a plugin is installed
+    # with the environment's own pip. The environment counts only once its python has imported pip with the libraries.
+    assert arguments[-2:] == ['eeglayoutlab==1.0.0', 'pip']
+    loaded = (machine.record / 'python-arguments').read_text().splitlines()
+    assert loaded[:2] == ['-I', '-c'] and 'pip' in loaded[2].replace(',', ' ').split()
     assert {'--no-rc', '--override-channels', '--strict-channel-priority'} <= set(arguments)
     channels = [value for flag, value in zip(arguments, arguments[1:]) if flag == '-c']
     assert channels == [machine.channel.as_uri(), 'conda-forge']
@@ -138,6 +153,15 @@ def test_a_failed_or_interrupted_update_leaves_the_installed_version(machine: Ma
     partial = machine.run()
     assert partial.returncode == 1 and 'is not complete; run this again' in partial.stderr
     assert [path.name for path in (machine.prefix / 'envs').iterdir()] == ['1.0.0']
+
+    # The same for an environment whose python cannot import pip.
+    (machine.record / 'unloadable').unlink()
+    (machine.record / 'missing').write_text('pip\n', encoding='utf-8')
+    without_pip = machine.run()
+    assert without_pip.returncode == 1 and 'is not complete; run this again' in without_pip.stderr
+    assert [path.name for path in (machine.prefix / 'envs').iterdir()] == ['1.0.0']
+    (machine.record / 'missing').unlink()
+    (machine.record / 'unloadable').touch()
 
     # An environment without its mark was cut short, even if its program starts: it is made again.
     (machine.record / 'unloadable').unlink()

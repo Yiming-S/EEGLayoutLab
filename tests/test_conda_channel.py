@@ -76,9 +76,11 @@ def test_places_packages_and_writes_the_files_the_installers_read(packages: Path
     assert (site / 'conda/latest').read_text() == '1.10.0\n'
     assert (site / 'install.sh').read_bytes() == (ROOT / 'scripts/install.sh').read_bytes()
     environment = yaml.safe_load((site / 'environment-1.0.0.yml').read_text())
-    assert environment == {'name': 'eeglayoutlab', 'dependencies': ['eeglayoutlab=1.0.0'],
+    # pip beside the application: not every tool adds it by itself (micromamba 2.10 does not), and a plugin is
+    # installed with it.
+    assert environment == {'name': 'eeglayoutlab', 'dependencies': ['eeglayoutlab=1.0.0', 'pip'],
                            'channels': ['https://eeglayout.org/conda', 'conda-forge', 'nodefaults']}
-    assert yaml.safe_load((site / 'environment.yml').read_text())['dependencies'] == ['eeglayoutlab=1.10.0']
+    assert yaml.safe_load((site / 'environment.yml').read_text())['dependencies'] == ['eeglayoutlab=1.10.0', 'pip']
 
 
 @pytest.mark.parametrize('name, metadata, message', [
