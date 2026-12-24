@@ -1,0 +1,3024 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../0002-installed-scientific-root/">
+      
+      
+        <link rel="next" href="../0004-interface-structure/">
+      
+      
+        
+          <link rel="alternate" href="../../" hreflang="en">
+        
+          <link rel="alternate" href="../../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>0003: Identity change (0.4.0) - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#0003--the-identity-change-at-10" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              0003: Identity change (0.4.0)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Question
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-identity-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The identity today
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-code-by-module-from-the-import-closure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Code: by module, from the import closure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-data-by-package-content" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Data: by package content
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-runtime-by-distribution-version-and-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Runtime: by distribution, version and build
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-absolute-paths-leave-the-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Absolute paths leave the keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-records-and-caches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Records and caches
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-moving-compact_eeg-into-eeglayoutlabcore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Moving compact_eeg into eeglayoutlab/core
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-migration-tests-and-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Migration, tests and release
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#addendum-identity-changes-made-in-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Addendum: identity changes made in 0.3.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Question
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-identity-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The identity today
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-code-by-module-from-the-import-closure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Code: by module, from the import closure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-data-by-package-content" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Data: by package content
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-runtime-by-distribution-version-and-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Runtime: by distribution, version and build
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-absolute-paths-leave-the-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Absolute paths leave the keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-records-and-caches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Records and caches
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-moving-compact_eeg-into-eeglayoutlabcore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Moving compact_eeg into eeglayoutlab/core
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-migration-tests-and-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Migration, tests and release
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#addendum-identity-changes-made-in-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Addendum: identity changes made in 0.3.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/design/0003-identity-at-1.0.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="0003--the-identity-change-at-10">0003 — The identity change at 1.0<a class="headerlink" href="#0003--the-identity-change-at-10" title="Permanent link">&para;</a></h1>
+<ul>
+<li><strong>Status:</strong> accepted on 2026-11-23 (the recommendations of sections 1–7 and the six decisions below); implemented in phase 4 (slices 3 to 14) and shipped as 0.4.0 (below). Version 0.3.0 changed identities ahead of it in four places (<a href="#addendum-identity-changes-made-in-030">addendum</a>)</li>
+<li><strong>Date:</strong> 2026-11-23</li>
+<li><strong>Shipped as 0.4.0</strong> (the maintainer's decision of 2026-12-13; <a href="../0001-phase-4-plan/">phase 4 plan</a>, slice 16, decision 1): 1.0 waits for the plugin API. Where this note says 1.0, the change it designs is that of 0.4.0, and 0.x means 0.3 and earlier; the text is left as it was decided. Source comments written in phase 4 use the same words. On 2026-12-16 (<a href="../0007-one-zero-plan/">plan 0007</a>, slice 6) those of <code>src/eeglayoutlab</code> outside the worker closures were changed to say 0.4.0, while the tests and the web app keep 1.0; six modules in a closure keep 1.0, since editing them would change cache keys (plan 0007, Q4): <code>adapters/data_files.py</code>, <code>core/simulation/source_reception.py</code> and <code>source_reception_v2.py</code>, <code>forward/reception_forward_provider.py</code>, <code>workflows/design_evaluation.py</code> and <code>workflows/electrode_editor.py</code>. So does <code>jobs/launch.py</code>, which starts the workers: an edit to it needs a capture of its own (plan 0007, rule 1). Where a comment still says 0.x, it means 0.3 and earlier.</li>
+<li><strong>Design:</strong> <a href="../0001-local-first-architecture/">0001 — Local-first application with a Python service</a>, decisions 3, 7, 8 and 9, phase 4; <a href="../0002-installed-scientific-root/">0002 — The scientific root of an installed application</a>, option D</li>
+</ul>
+<h2 id="question">Question<a class="headerlink" href="#question" title="Permanent link">&para;</a></h2>
+<p>0001 keeps scientific cache keys unchanged until 1.0. It reserves the move of <code>compact_eeg</code> into <code>eeglayoutlab/core</code> for 1.0 as a deliberate identity change (decision 3), but leaves open whether to make the move (open question "Rename at 1.0"). It also stores results in a per-user cache directory (decision 7), which phase 2 postponed to 1.0 (<a href="../0001-phase-2-plan/">phase 2 plan</a>, U1). 0002 deferred one more part to 1.0: identities that do not depend on the layout of the files (its option D). This note designs that change as one change, so that 1.0 breaks cache reuse once and never again by accident.</p>
+<h2 id="the-identity-today">The identity today<a class="headerlink" href="#the-identity-today" title="Permanent link">&para;</a></h2>
+<p>A design-evaluation key is <code>sha256(JSON.stringify({request, identity}))</code>. The identity is:</p>
+<div class="highlight"><pre><span></span><code>{ schema: "design-evaluation-cache/1",
+  digests: { "&lt;root-relative path&gt;": "&lt;sha256&gt;", ... },   in a fixed order
+  python:  "&lt;interpreter string&gt;",
+  threads: 1,
+  runtime: { ... } }                                       off macOS: python version, system, machine, numpy, scipy (every platform since 0.3.0)
+</code></pre></div>
+<p>The other identities (radius search, editor, reception v1 and v2, studies) follow the same pattern or contain this one. The <a href="../0002-installed-scientific-root/#what-r-holds-today">0002 inventory</a> lists every input. Seven properties tie keys to one installation and one layout:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Property</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1</td>
+<td>Code enters by root-relative path (<code>src/compact_eeg/metrics.py</code>) in hand-kept lists (<code>project-paths.mjs</code>, <code>DATA_PRIOR_FILES</code>, the reception code map), or as every top-level file (radius)</td>
+<td>Moving or renaming a file changes keys. A module missing from a list is not hashed. A new top-level file changes radius keys</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Data enters by pointer file (<code>results/v2/current_*.json</code>), whose contents are paths used verbatim as digest keys</td>
+<td>The same data at another path is a different identity</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>The runtime enters as rows only when the interpreter is exactly <code>R/.runtime/&lt;name&gt;/bin/python</code> (B5, B6). Otherwise it enters as the interpreter string and, off macOS, a five-field fingerprint (B9). 0002 adds environment rows for the installed form</td>
+<td>Three rules for one question. The rows hash every <code>conda-meta</code> record, so an unrelated package update changes keys. On macOS outside a managed runtime nothing of the runtime enters, so a numpy or scipy update keeps the keys (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/packaging/conda-forge/eeglayoutlab/README.md">recipe draft</a>)</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>Absolute paths enter as the interpreter path (<code>python</code>), V2's numerical-runtime digest and the workers' forward-cache keys</td>
+<td>Two installations never share a key, even with identical code, data and runtime</td>
+</tr>
+<tr>
+<td>P5</td>
+<td>Records live in <code>R/results/v2/*_jobs</code> (U1), and record paths are literal strings inside the E and V2 identities (B20)</td>
+<td>Records cannot move without changing keys</td>
+</tr>
+<tr>
+<td>P6</td>
+<td>Workers find R from their own file location</td>
+<td>Code, data and records must be one tree (0002)</td>
+</tr>
+<tr>
+<td>P7</td>
+<td>Hashes of JSON text, file bytes and plain strings are mixed under one map (B23)</td>
+<td>Each kind needs its own helper to stay equal</td>
+</tr>
+</tbody>
+</table>
+<h2 id="requirements">Requirements<a class="headerlink" href="#requirements" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Same numbers.</strong> Every scientific number of 0.x and 1.0 is identical for the same request, code logic, data and runtime on the same platform.</li>
+<li><strong>Keys change once, in planned ways only.</strong> After 1.0 a key depends only on:<ul>
+<li>the normalized request;</li>
+<li>the code that computes it;</li>
+<li>the data it reads;</li>
+<li>the numerical runtime;</li>
+<li>the platform.</li>
+</ul>
+</li>
+</ol>
+<p>It never depends on where these are installed.
+3. <strong>Nothing is missed.</strong> A change to any file a calculation executes or reads changes its key, and a test enforces this.
+4. <strong>Old results stay readable</strong> (decision 8). Nothing is rewritten.
+5. <strong>Extensions follow the same rules</strong> (decision 9).</p>
+<h2 id="design">Design<a class="headerlink" href="#design" title="Permanent link">&para;</a></h2>
+<h3 id="1-code-by-module-from-the-import-closure">1. Code: by module, from the import closure<a class="headerlink" href="#1-code-by-module-from-the-import-closure" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Rule</th>
+<th>Assessment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td>Hand-kept lists, as today, with module names instead of paths</td>
+<td>Keeps P1's risk of a missing module</td>
+</tr>
+<tr>
+<td>b</td>
+<td>One digest over every file of <code>eeglayoutlab.core</code> and the worker modules</td>
+<td>Never misses a module, but any change anywhere invalidates every cache, editor fixes included</td>
+</tr>
+<tr>
+<td>c</td>
+<td>Per workflow, the import closure within the project's packages, computed at build time and recorded in a generated manifest shipped with the package; a test fails when the recorded closure differs from the computed one</td>
+<td>Fine-grained and complete; the guard of B11, made mechanical</td>
+</tr>
+<tr>
+<td>d</td>
+<td>Hashes from the installed distribution's <code>RECORD</code> or conda's <code>paths.json</code> instead of reading files</td>
+<td>Absent or stale in checkouts and editable installs; can be edited. Not trusted for identity</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recommendation: c.</strong></p>
+<ul>
+<li>The code identity of a workflow is <code>{module name: sha256 of its bytes}</code>, sorted by module name. It covers every module of <code>eeglayoutlab</code> (including <code>eeglayoutlab.core</code>, the former <code>compact_eeg</code>) that the workflow's worker imports, directly or indirectly.</li>
+<li>Third-party modules belong to the runtime (section 3), not here.</li>
+<li>Reading the files at service start costs a few milliseconds; the digests are memoized per file size and modification time.</li>
+<li><strong>Extensions.</strong> An extension enters as its distribution name and version plus its own module closure and its declared data files, under its entry-point name.</li>
+</ul>
+<h3 id="2-data-by-package-content">2. Data: by package content<a class="headerlink" href="#2-data-by-package-content" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Rule</th>
+<th>Assessment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td>File digests under package-relative paths</td>
+<td>Exact, but repeats per request what the package manifest already states</td>
+</tr>
+<tr>
+<td>b</td>
+<td><code>{package name: content_sha256}</code> for every package the calculation reads</td>
+<td>The manifest's <code>content_sha256</code> already covers every file's path, size and SHA-256</td>
+</tr>
+<tr>
+<td>c</td>
+<td>Package name and version</td>
+<td>A version label can be reused for different bytes. Not an identity</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recommendation: b.</strong></p>
+<ul>
+<li>The data identity is <code>{"base": "&lt;content_sha256&gt;", "scalp-node-table": "…", "head-ixi002": "…"}</code>, listing only the packages the request uses.</li>
+<li>A scenario table is <code>scalp-node-table-&lt;scenario&gt;</code> and a head is <code>head-&lt;id&gt;</code>: the request field selects the package, and its content hash enters.</li>
+<li>The version label stays out, so republishing identical files under a new version keeps the keys.</li>
+<li>The service checks each installed package against its manifest once, keyed by device, inode, size and modification time of every file. It refuses a package that does not match, as <code>verify</code> does.</li>
+<li>Pointer files remain inside the packages. Their bytes are covered by the content hash, and they no longer supply digest keys (P2).</li>
+</ul>
+<h3 id="3-runtime-by-distribution-version-and-build">3. Runtime: by distribution, version and build<a class="headerlink" href="#3-runtime-by-distribution-version-and-build" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Rule</th>
+<th>Assessment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td>Every <code>conda-meta</code> record, as the managed-runtime rows hash today</td>
+<td>Any unrelated update (<code>openssl</code>, <code>ca-certificates</code>) changes keys</td>
+</tr>
+<tr>
+<td>b</td>
+<td>The distributions the science code imports, with version and build string, plus the BLAS and OpenMP libraries and Python's version</td>
+<td>Captures what can change numbers; independent of paths and unrelated packages</td>
+</tr>
+<tr>
+<td>c</td>
+<td>Digests of every compiled extension and shared library</td>
+<td>Exact, but slow (hundreds of megabytes) and tied to how the files were installed</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recommendation: b.</strong> It is one rule for a checkout, a managed runtime and a conda environment. It replaces B5, B6 and B9 and 0002's environment rows.</p>
+<ul>
+<li>The runtime identity is <code>{distribution: "version build"}</code> for numpy, scipy, numba, llvmlite, nibabel, cortech, matplotlib, threadpoolctl, <code>libblas</code> / <code>libopenblas</code> (or the MKL equivalents), <code>llvm-openmp</code> or <code>libgomp</code>, and Python.</li>
+<li>SimNIBS and MUMPS are added for the workflows that solve FEM.</li>
+<li>Builds come from <code>conda-meta</code> when the interpreter's prefix has it, else from the distribution metadata (<code>version</code> and the wheel tag).</li>
+<li>An editable or locally modified distribution (<code>direct_url.json</code> with <code>editable</code> or a local file URL) enters with the digests of its files instead.</li>
+<li>The thread count stays in the identity, because BLAS reductions depend on it.</li>
+</ul>
+<h3 id="4-absolute-paths-leave-the-keys">4. Absolute paths leave the keys<a class="headerlink" href="#4-absolute-paths-leave-the-keys" title="Permanent link">&para;</a></h3>
+<p>After 1.0 no absolute path enters any key. The interpreter path is replaced by the runtime identity of section 3. V2's numerical-runtime digest and the forward-cache keys use the same runtime identity.</p>
+<p><strong>Does the platform (<code>osx-arm64</code>, <code>linux-64</code>) enter the key?</strong> Decided: yes (decision 1 below).</p>
+<ul>
+<li>Today the Mac and Linux give the same scores up to 3.5e-14 (<a href="../../source-installation/#on-a-physical-machine-2026-11-23">source installation</a>).</li>
+<li>With the platform in the key, a cached result is reused only on the platform that computed it. The numbers then reproduce bit for bit, at the price of no reuse across platforms.</li>
+<li>Without it, a shared or published result is reused across platforms, and its numbers can differ in the last digits.</li>
+<li>In the key, because different numbers should never share a key.</li>
+</ul>
+<p>With paths gone, a key computed on one installation is valid on another with the same code, data, runtime and platform. A result record can therefore be checked against a recomputation elsewhere, and shared result libraries become possible. Publishing such a library is a separate decision.</p>
+<h3 id="5-records-and-caches">5. Records and caches<a class="headerlink" href="#5-records-and-caches" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>0.x</th>
+<th>1.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Records</td>
+<td><code>R/results/v2/&lt;kind&gt;_jobs/&lt;key&gt;/…</code></td>
+<td><code>&lt;data dir&gt;/results/&lt;kind&gt;/&lt;key&gt;/…</code>, with the same files: <code>cache.json</code> (key, identity, result and its SHA-256), and <code>request.json</code> and <code>job.json</code> under each job id</td>
+</tr>
+<tr>
+<td>Worker caches</td>
+<td><code>R/results/v2/reception_forward/…</code></td>
+<td><code>&lt;data dir&gt;/cache/reception-forward/…</code>, keyed by the runtime identity</td>
+</tr>
+<tr>
+<td>References between records (<code>provenance.file</code>, <code>design_result</code>)</td>
+<td>Root-relative path and SHA-256 of the bytes</td>
+<td><code>{kind, key, sha256}</code> of the referenced record</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Composed into R</td>
+<td>Read from the installed packages in <code>&lt;data dir&gt;/packages/…</code> directly; <code>compose</code> is no longer needed</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Location.</strong> <code>&lt;data dir&gt;</code> is the user data directory of <a href="../../data-packages/">data packages</a>, not an operating-system cache directory. Users browse the library, and a radius search takes minutes to recompute. Removing the <code>results</code> directory still never removes workspace snapshots (decision 7).</li>
+<li><strong>Old records stay readable, without being rewritten.</strong><ul>
+<li>1.0 reads 0.x records from a checkout's or environment's <code>results/v2/*_jobs</code> through a read-only legacy reader. The library lists them as 0.x results.</li>
+<li>They can be opened, compared, exported and cited.</li>
+<li>They are never cache hits for 1.0 requests, because their identity cannot be recomputed under the new rules without the old files.</li>
+</ul>
+</li>
+<li><strong>Old results are found again by recomputation only.</strong> An index from old keys to new keys would need the old code bytes, and the move changes every module's bytes (section 6), so no old result can be proven equal under the new identity.</li>
+</ul>
+<h3 id="6-moving-compact_eeg-into-eeglayoutlabcore">6. Moving <code>compact_eeg</code> into <code>eeglayoutlab/core</code><a class="headerlink" href="#6-moving-compact_eeg-into-eeglayoutlabcore" title="Permanent link">&para;</a></h3>
+<p>The move edits the imports of every module, so every code digest changes whatever the identity rules are. Doing the move separately from sections 1–5 would mean two identity changes. Under today's path rules it would also change every key a second time. <strong>Recommendation: one change, in one release.</strong> After it:</p>
+<ul>
+<li>the workers run as modules (<code>python -m eeglayoutlab.workers.&lt;name&gt;</code>);</li>
+<li><code>scripts/</code> holds only maintainer tools;</li>
+<li>R stops existing as a concept for users: code is in <code>site-packages</code>, data in the store and records in the data directory;</li>
+<li>0002's <code>share/eeglayoutlab/root</code> is no longer installed.</li>
+</ul>
+<p><strong>Where the modules go (amendment of 2026-12-10 to decision 5).</strong> As written on 2026-11-23, this document and decision 5 say "into <code>eeglayoutlab/core</code>". Amended: <code>compact_eeg</code> moves into the <code>eeglayoutlab</code> package in the same release as the identity change, the science into <code>eeglayoutlab/core</code> and the rest beside it; wherever this document says "into <code>eeglayoutlab/core</code>", that is what is meant. Since 0.3.0 the package keeps the science core apart from the use cases and from what reads and writes for it (<a href="../0001-local-first-architecture/">0001</a>, section 3, as amended on 2026-12-09 and 2026-12-10), and the modules of <code>compact_eeg</code> go by what they do:</p>
+<table>
+<thead>
+<tr>
+<th>In <code>compact_eeg</code></th>
+<th>In <code>eeglayoutlab</code> at 1.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metrics, scoring, noise models, <code>evaluation/</code>, <code>geometry/</code>, <code>search/</code>: numbers in, numbers out</td>
+<td><code>core/</code>, in its sub-packages by responsibility</td>
+</tr>
+<tr>
+<td><code>workflows/</code>: the use cases (design evaluation, radius and head searches, robustness, source reception, the electrode editor, data priors, EEG recordings)</td>
+<td><code>workflows/</code>, beside the use cases that are there now</td>
+</tr>
+<tr>
+<td>What a use case reads from model data and from files</td>
+<td><code>forward/</code> for forward-field data and backends, <code>adapters/</code> for other formats</td>
+</tr>
+<tr>
+<td>The worker scripts of <code>scripts/</code></td>
+<td><code>workers/</code>, as above</td>
+</tr>
+</tbody>
+</table>
+<p>Which part of a module of <code>compact_eeg/workflows</code> is the use case and which is its reading is settled when that module moves, as it was for the fMRI prior and the electrode coordinates in 0.3.0; a module may first move whole into <code>workflows/</code>. Until 1.0 <code>compact_eeg.workflows</code> and <code>eeglayoutlab.workflows</code> are two packages: the first holds the use cases whose files are hashed into keys and stays where it is; the second holds use cases over code that is in no key.</p>
+<p>The identity rules do not depend on the directory. A workflow's code identity is its worker's import closure by module name (section 1), whichever sub-package a module is in; "<code>eeglayoutlab.core</code>, the former <code>compact_eeg</code>" there reads as the modules of <code>eeglayoutlab</code> that were <code>compact_eeg</code>'s.</p>
+<h3 id="7-migration-tests-and-release">7. Migration, tests and release<a class="headerlink" href="#7-migration-tests-and-release" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Carried out</strong> on 2026-12-13 by phase 4, slice 14 (<a href="../0001-phase-4-plan/#slices-9-to-14--the-identity-of-10">phase 4 plan</a>, "How slice 14 is done"): the schemas below (signal simulation's two kinds under names of their own, the native forward cache at <code>reception-exact-forward/3</code>), the formats at their next version, read in both versions, and the key-behaviour matrix (<code>tests/service/test_key_matrix.py</code>). The release is slice 16.</li>
+<li><strong>When.</strong> In phase 4, after the Node host is removed: no Node parity is needed then, and the B1–B25 rules can be dropped. It comes before the plugin API is published, because extensions follow section 1. It is released as 1.0.</li>
+<li><strong>Schemas.</strong> Every identity schema moves to <code>/2</code> (<code>design-evaluation-cache/2</code>, …). Result and record formats keep their own versions (decision 8); each one that embeds an identity or a record reference also moves to its next version.</li>
+<li>
+<p><strong>Tests.</strong></p>
+<ul>
+<li><em>Same numbers.</em> The examples and a fixed request suite (evaluation, radius search, editor, reception v1, studies) run under the last 0.x and under 1.0 on both platforms. Every scientific number must be identical bit for bit on the same platform and runtime.</li>
+<li><em>Key behaviour.</em> A matrix test computes keys while varying one thing at a time. Keys must stay equal when only these vary:</li>
+<li>the installation path;</li>
+<li>checkout versus installed form;</li>
+<li>an unrelated package in the environment;</li>
+<li>a data package's version label.</li>
+</ul>
+<p>Keys must change for each of these:
+- one byte of any module in a workflow's closure;
+- one byte of a data file;
+- a numerical distribution's version or build;
+- the thread count;
+- the platform.
+- <em>Closure guard.</em> The generated module manifest equals the closure computed from the code.
+- <strong>What a user of 0.x sees.</strong>
+- Workspaces open unchanged.
+- The library shows the earlier results as 0.x results.
+- The first request of each kind computes again.
+- Data packages stay installed, and their content hashes are their identities.
+- <strong>Release-note text (draft).</strong></p>
+</li>
+</ul>
+<blockquote>
+<p>1.0 changes how calculations are identified. Keys no longer depend on where EEGLayoutLab is installed: they depend on the request, the code, the model data packages, the numerical libraries and the platform. Results computed with 0.x stay readable and are listed as 0.x results, but are not reused; each calculation runs again once. Scientific results are unchanged.</p>
+</blockquote>
+<h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
+<p>Confirmed on 2026-11-23:</p>
+<ol>
+<li><strong>The platform enters keys</strong> (section 4). Decided: yes.</li>
+<li><strong>The runtime is identified by named distributions, versions and builds</strong> (option 3b), not by every <code>conda-meta</code> record. Decided: yes.</li>
+<li><strong>Records move to the user data directory</strong> (<code>&lt;data dir&gt;/results</code>), not to an operating-system cache directory. Decided: yes.</li>
+<li><strong>No reuse of 0.x results under 1.0;</strong> they are readable only. Decided: yes.</li>
+<li><strong><code>compact_eeg</code> moves into <code>eeglayoutlab/core</code></strong> (0001's open question "Rename at 1.0"), <strong>in the same release as the identity change</strong>, in phase 4 (section 6). Decided: yes. Amended on 2026-12-10: into the <code>eeglayoutlab</code> package, the science into <code>eeglayoutlab/core</code> and the use cases, readers and workers beside it (section 6, "Where the modules go").</li>
+<li><strong>A data package's version label stays out of keys</strong> (section 2). Decided: yes.</li>
+</ol>
+<h2 id="addendum-identity-changes-made-in-030">Addendum: identity changes made in 0.3.0<a class="headerlink" href="#addendum-identity-changes-made-in-030" title="Permanent link">&para;</a></h2>
+<p>Optimization batch 3 (2026-12-01) changed identities in four places in 0.3.0, by the maintainer's decision, instead of waiting for 1.0. Each changed key values once; no identity schema or version string changed (every identity schema stays <code>/1</code>, and <code>/2</code> stays reserved for 1.0, section 7), and only a radius result's <code>provenance.algorithm_version</code> moved, to <code>strict-radius-local/8-work-budget</code>, with the work budget that replaced the 135 s deadline. The exact-construction fallback, later in 0.3.0, moved it to <code>strict-radius-local/9-exact-construction-fallback</code> and its final deadline check to <code>strict-radius-local/10-final-deadline-check</code>, each changing radius keys once more through the radius code identity, without changing any identity rule; a lookup still reads a request's successful, uncut record of <code>9-exact-construction-fallback</code>, else of <code>8-work-budget</code>, under the identity that differs only in the search module's digest (<code>jobs.radius.PREVIOUS_SEARCH</code>, read only, never written; a compatibility rule of 0.3.0 that 1.0 may drop). The input check of such a hit hashes the surface mask too, as for 3 and 10 (<code>jobs.integrity.MASK_CHECKED_VERSIONS</code>). The frozen Node host keeps the earlier rules; the Python tests compare with it under those rules and list the four departures in <code>tests/service/key_parity_support.NODE_DEPARTURES</code>:</p>
+<ol>
+<li><strong><code>runtime-on-macos</code></strong> (part of P3). The five-field fingerprint (<code>{machine, numpy, python, scipy, system}</code>, <code>fingerprint.runtime_identity</code>) enters on every platform, not only off macOS, so a numpy or SciPy update on macOS now changes keys. BLAS and OpenMP still enter only through a managed runtime's rows.</li>
+<li><strong><code>radius-code-closure</code></strong> (part of P1). A radius search's code identity is <code>jobs.radius.CODE_FILES</code> and the 16 modules its worker imports (<code>jobs.identity.RADIUS_WORKER_CODE</code>) instead of every top-level <code>src/compact_eeg/*.py</code>, so a new top-level module no longer changes radius keys; a data prior adds <code>RADIUS_PRIOR_CODE</code>, a head search <code>HEAD_SEARCH_WORKFLOW</code> (without <code>workflows/paths.py</code>, with <code>forward_pilot.py</code>) and a personal head <code>PERSONAL_HEAD_SEARCH_WORKFLOW</code>. Later in 0.3.0 (2026-12-09) the search's domain, scoring rules and request-to-result workflow left the search module, and the list gained <code>geometry/__init__.py</code>, <code>geometry/radius_domain.py</code>, <code>scoring.py</code>, <code>workflows/__init__.py</code> and <code>workflows/radius_search.py</code> (21 modules), and then the search itself moved to <code>search/__init__.py</code> and <code>search/local_radius.py</code> (23 modules; <code>local_radius_compute.py</code> keeps the request rules, and its digest names a search version only for 8 to 11, which had the whole search in it: a later version that is to stay readable is named by the digest of <code>search/local_radius.py</code>); <code>jobs.radius.PREVIOUS_SEARCH</code> leaves them out of a previous version's identity (<code>added_code</code>, each pinned to its digest in the tree), so its records are still read.</li>
+<li><strong><code>design-worker-code</code></strong> (part of P1). <code>DESIGN_WORKFLOW</code> adds the four modules the design worker imported without hashing them: <code>src/compact_eeg/__init__.py</code>, <code>protocol.py</code>, <code>artifacts.py</code> and <code>forward_pilot.py</code>. Later in 0.3.0 (2026-12-09) the fixed-estimator and mismatch evaluations moved, unchanged, from <code>workflows/design_evaluation.py</code> to <code>src/compact_eeg/evaluation/lmmse.py</code>, and the list gained <code>evaluation/__init__.py</code> and <code>evaluation/lmmse.py</code>; design-evaluation keys, and the <code>E</code>, <code>V2</code> and <code>St</code> keys built on them, changed once more.</li>
+<li><strong><code>editor-parent-digest</code></strong> (not one of P1–P7). An edit's <code>parent_digest</code> covers the parent's layout (<code>jobs.editor_records.parent_layout_digest</code>) instead of its whole library record, so a parent's status and display members no longer enter <code>E</code> keys.</li>
+</ol>
+<p><code>tests/test_code_closure.py</code> is a first form of section 1's closure guard: it checks the hand-kept path lists against what each worker imports (read statically and by importing it in a subprocess), not a generated module manifest, and it does not cover the reception workers yet.</p>
+<p>These changes leave the plan of this note unchanged, and 1.0 still changes every key once more. What remains for 1.0:</p>
+<ul>
+<li><strong>Section 1 (c).</strong> Code by module name, from a generated closure manifest, for every workflow including reception; code still enters by root-relative path in hand-kept lists (P1).</li>
+<li><strong>Section 2.</strong> Data by package content instead of pointer files (P2).</li>
+<li><strong>Section 3.</strong> The runtime by named distributions, versions and builds, BLAS and OpenMP included, replacing the managed-runtime rows and the five-field fingerprint (P3).</li>
+<li><strong>Section 4.</strong> No absolute path in any key, and the platform in keys (P4).</li>
+<li><strong>Section 5.</strong> Records and worker caches in the user data directory, and references between records by <code>{kind, key, sha256}</code> (P5).</li>
+<li><strong>Section 6.</strong> The move of <code>compact_eeg</code> into <code>eeglayoutlab/core</code>, with workers run as modules (P6).</li>
+<li><strong>Section 7.</strong> The <code>/2</code> identity schemas, the key-behaviour test matrix and the release; one hashing rule per kind of input (P7).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../0002-installed-scientific-root/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 0002: Installed scientific root">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                0002: Installed scientific root
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../0004-interface-structure/" class="md-footer__link md-footer__link--next" aria-label="Next: 0004: Structure of the interface">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                0004: Structure of the interface
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,3536 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../0006-plugin-api-plan/">
+      
+      
+        <link rel="next" href="../../CHANGELOG/">
+      
+      
+        
+          <link rel="alternate" href="../../" hreflang="en">
+        
+          <link rel="alternate" href="../../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>0007: Version 1.0, in slices - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#0007--version-10-in-slices" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              0007: Version 1.0, in slices
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-exists-facts-behind-the-slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What exists (facts behind the slices)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-every-slice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for every slice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slices
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The slices
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The slices">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slice-0--the-base-done" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 0 — the base (done)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-1--the-public-surface-written-and-locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 1 — the public surface, written and locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-2--the-surface-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 2 — the surface audit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-3--the-surface-changes-that-move-no-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 3 — the surface changes that move no key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-4--known-defects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 4 — known defects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-5--plugin-api-100-the-key-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 5 — plugin API 1.0.0, the key change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-6--release-metadata-and-wording" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 6 — release metadata and wording
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-7--100" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 7 — 1.0.0
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#surface-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Surface changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-maintainers-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The maintainer's steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cost
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not in this plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-exists-facts-behind-the-slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What exists (facts behind the slices)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-every-slice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for every slice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slices
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-slices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The slices
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The slices">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slice-0--the-base-done" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 0 — the base (done)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-1--the-public-surface-written-and-locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 1 — the public surface, written and locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-2--the-surface-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 2 — the surface audit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-3--the-surface-changes-that-move-no-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 3 — the surface changes that move no key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-4--known-defects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 4 — known defects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-5--plugin-api-100-the-key-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 5 — plugin API 1.0.0, the key change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-6--release-metadata-and-wording" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 6 — release metadata and wording
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slice-7--100" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice 7 — 1.0.0
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#surface-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Surface changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-maintainers-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The maintainer's steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cost
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not in this plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Risks
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/design/0007-one-zero-plan.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="0007--version-10-in-slices">0007 — Version 1.0, in slices<a class="headerlink" href="#0007--version-10-in-slices" title="Permanent link">&para;</a></h1>
+<ul>
+<li><strong>Status:</strong> accepted on 2026-12-16 (decisions Q1–Q13, each as recommended); slices 0 to 7 done on 2026-12-16 (1.0.0 = 3b93969, pushed to main); the tags v0.4.0, v0.5.0 and v1.0.0 and the release are the maintainer's (<a href="#the-maintainers-steps">the maintainer's steps</a>)</li>
+<li><strong>Date:</strong> 2026-12-15</li>
+<li><strong>Design:</strong> <a href="../0001-local-first-architecture/">0001</a> section 8 (versions: "0.x until the Python service and plugin API are stable", every released version stays readable); <a href="../0006-plugin-api/">0006</a> section 6 (P10, <code>API_VERSION</code> 1.0.0 at 1.0) and its open questions; <a href="../0001-phase-4-plan/">phase 4 plan</a> slices 15 and 16 (the Python API, "provisional until 1.0"); <a href="../0004-interface-structure/">0004</a> section 9 (redirects); <a href="../0001-phase-3-plan/">phase 3 plan</a> U18, U20, U22 and U28, and "Not in phase 3" (Python 3.12 and 3.13)</li>
+</ul>
+<h2 id="context">Context<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
+<p>0.4.0 holds phase 4: the identity change of <a href="../0003-identity-at-1.0/">0003</a>, the Node host's removal and the Python API <code>eeglayoutlab.api</code>. 0.5.0 adds the plugin API, which is provisional (<code>API_VERSION</code> 0.1.0). 0001 section 8 keeps the code at 0.x until the Python service and the plugin API are stable, and then calls it 1.0.</p>
+<p>So 1.0 brings no new feature. It does four things:</p>
+<ol>
+<li>It says what is public.</li>
+<li>It changes what should not be frozen as it stands.</li>
+<li>It freezes the public surface, so that from 1.0 a minor version only adds and a major version breaks.</li>
+<li>It is released once others can install it from public sources.</li>
+</ol>
+<p>This plan holds eight slices, of which slice 0 is done. Each leaves <code>main</code> passing and usable, and together they land in one release, 1.0.0.</p>
+<p><strong>The tree on 2026-12-15.</strong></p>
+<ul>
+<li>The repository is public. GitHub's <code>main</code> is <code>03a3994</code> (0.5.0, untagged).</li>
+<li>Two local commits are unpushed: <code>b6a3e18</code> (the adversarial round on 0.5.0) and <code>7f50817</code> (slice 0).</li>
+<li>Neither <code>v0.4.0</code> (for <code>907fb55</code>) nor <code>v0.5.0</code> is tagged.</li>
+<li>The CI data cache is not seeded, so the data and browser tiers skip.</li>
+<li>Fast checks failed on <code>03a3994</code>, on Linux only (slice 0).</li>
+</ul>
+<h2 id="what-exists-facts-behind-the-slices">What exists (facts behind the slices)<a class="headerlink" href="#what-exists-facts-behind-the-slices" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The Python API.</strong> <code>eeglayoutlab.api.__all__</code> holds 11 functions and 2 exceptions (<code>api.py:64–70</code>), called provisional (<code>api.py:1–2</code>, <code>docs/python-api.md:265–271</code>). <code>tests/test_api.py:224–239</code> records the names, and checks that importing the module loads no numpy and no other part of <code>eeglayoutlab</code>.</li>
+</ul>
+<p>Points to settle before the freeze:
+    - <code>search_layout</code> returns <code>layout{xyzMm, regionIndices}</code> in camelCase; the other results are in snake_case.
+    - The results of <code>place_on_ernie</code>, <code>export_coordinates</code> and <code>project_fmri_*</code> are dicts without a schema name.
+    - The functions raise seven refusal classes, all <code>ValueError</code>s:
+    - <code>MappedLayoutRefusal</code> and <code>HeadSearchRefusal</code> (<code>workflows/</code>);
+    - <code>CapacityRefusal</code> and <code>SelectionError</code> (<code>jobs/</code>);
+    - <code>PluginRunError</code> and <code>FormatRunError</code> (<code>adapters/extensions/</code>);
+    - <code>FormatError</code> (<code>jobs/formats.py</code>).</p>
+<div class="highlight"><pre><span></span><code>The docs name them by those internal modules, with the attributes `reason`, `geometry` and `event` (`docs/python-api.md:64, 203`). Four of them live in closure modules that import numpy.
+- Progress and some messages are in Chinese (for example `api.py:757`).
+- There is no `__version__`; the version comes from `eeglayoutlab --version` (`data/store.py:58`). The package's `__init__.py` is in all 16 worker closures, so a version written there would enter every key. `api.py` is in none.
+</code></pre></div>
+<ul>
+<li><strong>The plugin API.</strong><ul>
+<li><code>eeglayoutlab.plugins.__all__</code> has 12 names, with <code>API_VERSION</code> <code>'0.1.0'</code> (<code>plugins/__init__.py:92–99</code>). <code>plugins.testing.__all__</code> has 10. The host also uses the private <code>_accepts</code> and <code>_ELECTRODES</code>.</li>
+<li>The range <code>&gt;=0.1.0,&lt;0.2.0</code> is declared by the three examples, about 25 test and support files, the options corpus (253 times) and the record fixtures (<code>tests/service/plugin_records_support.py:49, 62, 75</code>). The web app holds its own <code>PLUGIN_API_VERSION = '0.1.0'</code> (<code>webapp/lib/plugin-options.ts:28</code>). When the service reports another version, the pages offer no plugin (<code>coordinate-plugins.ts:76</code>, <code>plugin-conditions.ts:122</code>).</li>
+<li><strong>Stored records re-check the plugin's range.</strong> A <code>/3</code> record stores each plugin's declaration, with its <code>api</code> range. Its readers check that declaration again with <code>options.check_declaration</code> (<code>jobs/design_result.py:596–621</code>), and that check refuses a range that excludes the running <code>API_VERSION</code> (<code>adapters/extensions/options.py:506–517</code>). At 1.0.0, every record 0.5.0 wrote with a plugin would therefore be refused. The readers are reception, bundles, studies and the design jobs: <code>jobs/reception_records.py:308</code>, <code>jobs/bundle.py:340</code>, <code>server/workspace_studies.py:479</code>, <code>jobs/design.py:308</code>. Neither module is in a closure.</li>
+<li><code>plugins/__init__.py</code> is in the closures of <code>design_evaluation</code> and <code>coordinate_format</code>. The native forward field's code is the <code>design_evaluation</code> closure (<code>forward/reception_forward_provider.py:273–278</code>). So editing the module moves the design, v2 and native keys. The adversarial round's rule expects all three; it measured design (8) and v2 (2), while the suite holds no native identity.</li>
+</ul>
+</li>
+<li><strong>The command line.</strong><ul>
+<li>One entry point, <code>eeglayoutlab</code>. Its 9 science commands take 69 options, parsed by the Node-style grammar; the option table is at <code>cli/science.py:52–65</code>. argparse only feeds <code>--help</code> (<code>:186–300</code>).</li>
+<li><code>eeglayoutlab help</code> prints a text (<code>:67–183</code>) other than <code>--help</code>'s. It omits <code>plugins</code>, <code>workspace import-legacy</code>, <code>data build</code> and several flags.</li>
+<li>Exit codes are 0, 1 and 2, by command. No table in <code>cli/</code> holds them, and <code>docs/command-line.md</code> makes no stability statement.</li>
+<li><code>cli/</code> is in no closure.</li>
+</ul>
+</li>
+<li><strong>Other surfaces users meet.</strong><ul>
+<li>Documented environment variables: <code>EEGLAYOUTLAB_DATA_DIR</code>, <code>EEG_COMPUTE_PYTHON</code> and <code>EEG_REPOSITORY_ROOT</code>.</li>
+<li><code>python -m eeglayoutlab.plugins.testing</code> and its answer <code>eeglayoutlab-plugin-kit/1</code>.</li>
+<li><code>doctor --json</code> (<code>eeglayoutlab-doctor/2</code>) and <code>--version</code>.</li>
+<li><code>python -m eeglayoutlab.workers.*</code> (<code>docs/command-line.md:75–84</code>).</li>
+<li>The data directory's and the workspace's layouts (<code>docs/architecture.md:63</code>; 0001 section 7).</li>
+<li>The page addresses (0004 section 9).</li>
+</ul>
+</li>
+<li><strong>The HTTP service.</strong> About 86 routes, versioned by <code>X-EEG-API-Version: 1</code> (<code>eeglayoutlab/__init__.py:9</code>). The OpenAPI file covers 16 operations. Every route needs the launch's session cookie and CSRF token. The page asks for a reload when the version header changes (<code>webapp/client/task-client.ts:101–103</code>). <code>/api/normalize/*</code> is used by tests only. No document says whether the HTTP API is public.</li>
+<li><strong>Formats.</strong><ul>
+<li>Over a hundred versioned schema names appear in <code>src</code>; slice 1 lists them.</li>
+<li>About a dozen families keep a reader of <code>/1</code> beside the version written now. 0001 section 8 promises that every released version stays readable (<code>0001-local-first-architecture.md:142</code>).</li>
+<li>The data-package manifest is <code>/1</code>. All 15 packages accept <code>&gt;=0.2.0,&lt;2.0.0</code>, so 1.x needs no new package.</li>
+<li>The packages' <code>urls</code> are empty. <code>data build --url-base</code> sets a URL for every indexed package (<code>data/index.py:194–205</code>), and <code>prepare_release.py:196–198</code> requires all 15.</li>
+</ul>
+</li>
+<li><strong>Leftovers.</strong><ul>
+<li>The ten old homes in <code>core</code> left in phase 4, slice 7 (F9).</li>
+<li><code>core/pareto.py</code> lists 11 names of <code>core.decision</code> in its <code>__all__</code>. It uses most of them itself, and <code>tests/cli/test_pareto_layers.py:42–53</code> checks them. It is in no closure.</li>
+<li>There are no deprecation warnings and no TODO comments.</li>
+<li><code>workspace import-legacy</code> and the Node-era readers serve 0.3 workspaces and records.</li>
+<li>0004's page redirects "stay for the 0.x series" (<code>0004-interface-structure.md:172, 209</code>).</li>
+</ul>
+</li>
+<li><strong>Wording.</strong><ul>
+<li>"1.0" in 24 source files means the identity change that shipped as 0.4.0. Six of them are closure modules, so rewording them moves keys:</li>
+<li><code>adapters/data_files.py</code>;</li>
+<li><code>core/simulation/source_reception.py</code> and <code>source_reception_v2.py</code>;</li>
+<li><code>forward/reception_forward_provider.py</code>;</li>
+<li><code>workflows/design_evaluation.py</code> and <code>workflows/electrode_editor.py</code>.</li>
+<li>In the documents:</li>
+<li>"1.0" in <code>0001-local-first-architecture.md:85, 87, 146, 194, 197, 259</code>, <code>0001-phase-2-plan.md:20</code> and 0003's nav title. 0003:5 already explains what its "1.0" means.</li>
+<li>"Reserved for 1.0" in <code>0001-own-projection.md:3</code> and <code>forward/projection.py:7</code> (in no closure).</li>
+<li><code>CONTRIBUTING.md:74</code> (keys depending on the path) and <code>:121</code> (<code>EEG_NODE_API</code>, gone).</li>
+<li>The base data offered as the v0.2.0 asset <code>eeglayoutlab-data-v1.tar.gz</code>: <code>README.md:85</code>, <code>data/README.md:7</code>, <code>docs/source-installation.md:65</code>, <code>docs/installation.md:17</code>.</li>
+</ul>
+</li>
+<li><strong>Release.</strong><ul>
+<li><code>scripts/prepare_release.py</code> checks seven version fields.</li>
+<li>The recipe pins Python <code>&lt;3.12</code>; <code>pyproject.toml</code> allows <code>&lt;3.14</code>. The phase 3 plan keeps <code>&lt;3.12</code> for the conda form until the suite passes on 3.12 and 3.13 on both platforms and the Linux lock moves, since widening changes the interpreter digests, and so the keys, of new installations.</li>
+<li>CI pins rattler-build 0.35.5, while the local verifications used 0.81.0.</li>
+<li>Actions are pinned by tag.</li>
+<li><code>pyproject.toml</code> has no <code>readme</code>, <code>authors</code>, <code>urls</code> or <code>classifiers</code>, and <code>CITATION.cff</code> and <code>.zenodo.json</code> carry no DOI.</li>
+</ul>
+</li>
+<li><strong>Platforms.</strong><ul>
+<li>Every check of 0.4 and 0.5 ran on macOS arm64. On GitHub, Linux runs Fast checks; green there but for slice 0's two tests.</li>
+<li>The same-numbers suite is macOS only. Phase 4 (F6) asked for the full suite on Linux before the release, and 0006 (G6) for a comparison of two trees on one Linux runtime. Neither was run.</li>
+<li>Windows is unsupported.</li>
+</ul>
+</li>
+<li><strong>Baselines.</strong> The captures <code>s14</code> (on <code>b6a3e18</code>), <code>s13</code> and <code>s4b</code>/<code>s4a</code> (standing for slice 0 of 0006) are in the session scratch directory on the maintainer's machine (not in the repository). If it is lost, <code>s14</code> is captured again on <code>b6a3e18</code>, and <code>s4b</code> on <code>f4d6af0</code>.</li>
+<li><strong>Left open, with an effect users see.</strong> Each item is from an earlier plan:<ul>
+<li>a dying worker's message does not name its plugin (0006, T56-D);</li>
+<li>the kit's two noise calls on <code>standard64</code> share the label <code>scene standard64</code> (0006);</li>
+<li>a request cancelled at shutdown ends in a traceback (0006, T6);</li>
+<li>the service and the API compare file names by the host Python's Unicode, so a pair that only a newer Unicode folds together reaches the file system (0006);</li>
+<li>a worker refusal without <code>message</code> shows <code>undefined</code> (0005, slice 15);</li>
+<li><code>PersonalHeadService.cancel</code> loses a race about once in 14 runs (phase 4, slice 7);</li>
+<li>a rebuild of a published head reuses no stage, since <code>SAME_STAGE_CODE</code> lacks their <code>head_package.py</code> digest (phase 4, slice 7);</li>
+<li>some refusals of the command line print Chinese under an English interface (0005, slice 12).</li>
+</ul>
+</li>
+</ul>
+<p>The other items left open are internal, QA scripts, or recorded limits.</p>
+<h2 id="rules-for-every-slice">Rules for every slice<a class="headerlink" href="#rules-for-every-slice" title="Permanent link">&para;</a></h2>
+<p>0006's rules 1 to 8 hold (<code>0006-plugin-api-plan.md</code>, "Rules for every slice"), with these changes:</p>
+<ol>
+<li><strong>Same numbers.</strong><ul>
+<li>The baseline is <code>s14</code>.</li>
+<li>A slice that edits a closure module, or the code that starts and reads workers (<code>jobs/launch.py</code>, <code>jobs/worker.py</code>), captures in three forms. If it edits a closure module, it compares with a <code>--rule</code> that names exactly its modules.</li>
+<li>Agents never delete the baselines.</li>
+</ul>
+</li>
+<li><strong>Keys.</strong> Between 0.5.0 and 1.0.0 only the keys Q4 names may move. A fix that would need another closure module becomes a stated limit, unless the maintainer amends Q4.</li>
+<li><strong>Pushes.</strong> Pushes are the maintainer's. A push to <code>main</code> deploys the website (<code>pages.yml</code>), so <code>main</code> stays usable after every slice.</li>
+<li><strong>The surface lock.</strong> From slice 1, the public surface is a checked file. A slice changes it only together with the code that changes the surface, and records the change in the CHANGELOG.</li>
+</ol>
+<h2 id="slices">Slices<a class="headerlink" href="#slices" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Slice</th>
+<th>Usable afterwards</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>The base: the Linux test fix (<code>7f50817</code>)</td>
+<td>GitHub's Fast checks pass once pushed</td>
+<td>S (done)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>The public surface, written and locked</td>
+<td><code>docs/stability.md</code> in both languages; <code>contracts/public-surface.json</code> and its test</td>
+<td>M</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The surface audit</td>
+<td>A list of changes, each decided by the maintainer</td>
+<td>S</td>
+</tr>
+<tr>
+<td>3</td>
+<td>The surface changes that move no key</td>
+<td>The API, the command line and their docs as slice 2 decided</td>
+<td>M</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Known defects</td>
+<td>The fixes of the list above; the rest as stated limits</td>
+<td>M</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Plugin API 1.0.0, the key change</td>
+<td><code>API_VERSION</code> 1.0.0 everywhere, 0.5.0's records still read, <code>--rule one-zero</code></td>
+<td>M</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Release metadata and wording</td>
+<td><code>pyproject.toml</code>, CI's build tool and actions, the documents</td>
+<td>S</td>
+</tr>
+<tr>
+<td>7</td>
+<td>1.0.0</td>
+<td>The version, the CHANGELOG, the checklist, Astra's test, the captures</td>
+<td>M</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-slices">The slices<a class="headerlink" href="#the-slices" title="Permanent link">&para;</a></h2>
+<h3 id="slice-0--the-base-done">Slice 0 — the base (done)<a class="headerlink" href="#slice-0--the-base-done" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong> <code>tests/test_api.py</code>'s audit skips <code>os.devnull</code>. On Linux, <code>subprocess.DEVNULL</code> opens it read-write, and GitHub's Fast checks failed on <code>03a3994</code> because two tests counted it as a write of the call. A real file written is still recorded.</li>
+<li><strong>Checked.</strong> The two tests pass on macOS. The harness ignores <code>/dev/null</code> and still records a file written. The gate passed (473 s).</li>
+<li><strong>Keys.</strong> None: test only. Committed as <code>7f50817</code>.</li>
+</ul>
+<h3 id="slice-1--the-public-surface-written-and-locked">Slice 1 — the public surface, written and locked<a class="headerlink" href="#slice-1--the-public-surface-written-and-locked" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong><ul>
+<li><strong><code>docs/stability.md</code> and <code>docs/stability.zh-CN.md</code>,</strong> in the nav and named from both user manuals. They say, as Q1 to Q6 decide:</li>
+<li>what is public and what is not;</li>
+<li>what a minor version and a major version may change;</li>
+<li>deprecation: a name to be removed is deprecated first, with a <code>DeprecationWarning</code> and a CHANGELOG entry, in a minor version, and removed only in the next major;</li>
+<li>what keys, numbers and messages promise;</li>
+<li>which records stay readable;</li>
+<li>the platforms;</li>
+<li>the known limits from slice 4.</li>
+<li><strong><code>contracts/public-surface.json</code> and <code>scripts/public_surface.py --write</code> / <code>--check</code>.</strong> Built from the code, without annotations or <code>dir()</code> (Python 3.13 adds class attributes), it holds:</li>
+<li><code>eeglayoutlab.api</code>: names, parameters with their kinds and defaults, and the exception classes with their bases;</li>
+<li><code>eeglayoutlab.plugins</code> and <code>.testing</code>: names, the protocols' methods, the value classes' fields, <code>API_VERSION</code>, the entry-point groups, the declaration's members and its reason codes;</li>
+<li>the <code>reason</code> codes of <code>SelectionError</code>, <code>PluginRunError</code> and <code>FormatRunError</code>;</li>
+<li>the command line's commands and options, from its option table and parsers;</li>
+<li>the public environment variables;</li>
+<li>the schema names written and read, from a registry the slice adds beside them. The formats table of <code>docs/stability.md</code> is generated from that registry.</li>
+<li><strong><code>tests/test_public_surface.py</code>.</strong></li>
+<li>The file must equal what the code gives; its failure message points to rule 4.</li>
+<li>The exit codes are checked by running each command into each documented outcome, since no table holds them.</li>
+<li>It runs in the Python 3.11 to 3.13 matrix of Fast checks, on Linux and macOS.</li>
+</ul>
+</li>
+<li><strong>Settles.</strong> The generator lives in <code>scripts/</code>, outside every closure. The registry of schema names is not a closure module either; it lists names, and does not import their writers.</li>
+<li><strong>Tests.</strong> The lock test. A mutation fails it: a renamed keyword, an added option, a changed exit code or a dropped reason code.</li>
+<li><strong>Checked.</strong> The gate; <code>mkdocs build --strict</code> for both sites.</li>
+<li><strong>Keys.</strong> None. No closure module is touched.</li>
+</ul>
+<p><strong>Result: done on 2026-12-16.</strong></p>
+<ul>
+<li><strong>Built.</strong><ul>
+<li><code>docs/stability.md</code> and <code>docs/stability.zh-CN.md</code> (paired in the language switch, in both navs and named from both manuals).</li>
+<li><code>scripts/public_surface.py</code> and <code>contracts/public-surface.json</code>. The lock holds the three modules' names, parameters, classes and constants; the plugin groups; the declaration's grammar (members, option types and keywords, calibrations, directions, languages, limits, bounds); the reason codes of eight refusal kinds and of <code>eeglayoutlab plugins</code> (with those that exit 1); every command's options and number of arguments; the kit's command; each command's exit codes; the environment variables; and 28 format families with the versions the code names.</li>
+<li>The script writes the formats and environment tables of both stability pages and a new exit-codes table in <code>docs/command-line.md</code>. That table replaces the page's partial statements: <code>serve</code>, <code>quickstart</code>, <code>data</code>, <code>examples run</code> and <code>workspace import-legacy</code> had none.</li>
+<li><code>tests/test_public_surface.py</code>: the lock check; eight mutations that must fail it (a renamed keyword, an added option, an exit code, a dropped reason code, a narrower declaration, a failure moved from exit 1 to 2, a class constant, a new format version); an order or a help name that must not; every command that runs has exit codes; each (command, code) either run in the process (32 cases) or named by an existing test (42).</li>
+<li><code>cli/main.py</code> names <code>VERSION_FORMS</code>; <code>plugins/testing.py</code> gives its parser a function; <code>cli/plugins.py</code> lists <code>REASONS</code>; <code>tests/cli/test_coordinate_plugins.py</code> gains a test of <code>design</code>'s exit 1 that runs in every tier.</li>
+</ul>
+</li>
+<li><strong>Departures.</strong><ul>
+<li>The formats' "registry" is the list of public families in the script; their versions are those the code names (the package and the web app's own code), not a hand-kept list of versions written and read. The tables say "the versions the code names".</li>
+<li><code>docs/command-line.md</code> said that a refused request exits 2; the code exits 1 and writes its error (the review). The table states the code's behaviour.</li>
+</ul>
+</li>
+<li><strong>Checked.</strong> The lock is the same on Python 3.11, 3.12 and 3.13 (the review). The surface tests (50) pass; <code>mkdocs build --strict</code> passes for both sites. One independent review: two high findings (the declaration's grammar unlocked; three rows of the exit-codes table wrong), five medium and five low, all fixed. The gate (see the commit).</li>
+<li><strong>Keys.</strong> None.</li>
+</ul>
+<h3 id="slice-2--the-surface-audit">Slice 2 — the surface audit<a class="headerlink" href="#slice-2--the-surface-audit" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong> A list of proposed changes, written into this plan under "Surface changes", each with a recommendation. The maintainer decides each before slice 3.</li>
+</ul>
+<p>It comes from three readings of <code>docs/stability.md</code>, the public docs and the lock file:
+    - Astra (GPT-6.3-Astra), given public repository content only;
+    - one independent agent;
+    - this plan's own candidates:
+    - <strong>A1.</strong> <code>search_layout</code>'s camelCase <code>layout</code>: keep it, since it is the record's wire form, shared with the command line and the service, and document it.
+    - <strong>A2.</strong> Shapes without a schema name: document their members. Give them no name, since they are values, not files.
+    - <strong>A3.</strong> The seven refusal classes: give them public names in <code>eeglayoutlab.api</code> through a module <code>__getattr__</code>, which imports a class only when it is asked for. Importing the module still loads no numpy (<code>tests/test_api.py:224–239</code> is adjusted to let the names resolve lazily), and no class moves, so no key moves.
+    - <strong>A4.</strong> A version for callers: <code>eeglayoutlab.api.__version__</code>, read from the installed distribution's metadata, or from <code>pyproject.toml</code> in a checkout. Never in <code>eeglayoutlab/__init__.py</code> (Q4).
+    - <strong>A5.</strong> Help: <code>help</code> and <code>--help</code> give one text, made from the option table. A test checks that every allowed option appears in it.
+    - <strong>A6.</strong> Messages: their language and wording are not API (Q6). No change.
+- <strong>Checked.</strong> Astra receives only public repository files, after a check that none holds a local path or a name.
+- <strong>Keys.</strong> None.</p>
+<p><strong>Result: done on 2026-12-16.</strong> Astra read <code>docs/stability.md</code>, the lock, the three user documents, <code>api.py</code> and <code>plugins/__init__.py</code>; the agent read the code behind them. Their proposals and A1–A6 make fourteen items, S1–S14, under "Surface changes", each with a recommendation; the maintainer accepted every recommendation the same day.</p>
+<h3 id="slice-3--the-surface-changes-that-move-no-key">Slice 3 — the surface changes that move no key<a class="headerlink" href="#slice-3--the-surface-changes-that-move-no-key" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong><ul>
+<li>The changes slice 2's decisions accept, in <code>api.py</code>, <code>cli/</code> and the documentation, none of which a closure holds.</li>
+<li>The lock file, written again, and the CHANGELOG.</li>
+</ul>
+</li>
+<li><strong>Tests.</strong> One per change, each seen to fail before it. The lock test passes on the new file only.</li>
+<li><strong>Checked.</strong> The gate. For any page change, 0006's rule 7: typecheck, lint, <code>test:fast</code>, <code>test:i18n</code>, build, and a browser check in Chinese and English.</li>
+<li><strong>Keys.</strong> None. A change that would need a closure module is dropped, or kept for 2.0, with the maintainer's word.</li>
+</ul>
+<p><strong>Result: done on 2026-12-16.</strong> S1–S12 as decided; three agents worked on disjoint files (the Python API, the command line, the kit), and this session wrote S1, S2 and S8, the lock and the CHANGELOG.</p>
+<ul>
+<li><strong>Built.</strong><ul>
+<li><strong>S1, S2, S8</strong> in <code>docs/stability.md</code> (both languages) and <code>docs/plugins.md</code>. <code>scripts/public_surface.py</code> leaves the maintainer's tools out of the lock (<code>MAINTAINER</code>).</li>
+<li><strong>S3.</strong> <code>api.py</code> names the seven refusal classes through a module <code>__getattr__</code>; <code>SelectionError</code> and <code>FormatError</code> are renamed <code>PluginSelectionError</code> and <code>FormatPluginError</code>, with the old names kept as internal aliases. <code>CapacityRefusal</code> gains <code>reason</code> and <code>REASONS</code>. <code>MissingDataPackage</code>, <code>NeedsFEM</code>, <code>CapacityRefusal</code> and the two renamed classes survive a pickle. The lock names each refusal class by its public bases and attributes (<code>REFUSAL_ATTRIBUTES</code>), not its module or constructor.</li>
+<li><strong>S4.</strong> The rule holds for every command. Besides the cases listed under S4, <code>serve</code> and <code>workspace import-legacy</code> refuse with 2 a workspace that cannot be opened, is held by another process or was not chosen; <code>data verify</code> of a package that is not installed stays 1, a finding of the verification. In <code>evaluate</code>, <code>search</code> and <code>eeg-summary</code>, a request the checks refuse, by a plugin that cannot be used too, is that request's failure (exit 1, its error file) wherever it stands in the batch: 0.5 refused the whole command with 2 for a plugin, which made the code depend on the request's place (the review). <code>prior</code> refuses with 2, before the fit, a file that is no covariance summary, and <code>pareto</code> a run of another shape than a result's.</li>
+<li><strong>S5.</strong> <code>allow_abbrev=False</code> in the command line's parsers (every subparser inherits it), the data commands' and the kit's.</li>
+<li><strong>S7.</strong> The API refuses a boolean wherever it asks for a number; files are still read as the command line reads them.</li>
+<li><strong>S9.</strong> <code>plugins.testing</code> gains <code>Finding</code> (a public value of <code>code</code> and <code>message</code>; <code>resolver.py</code>, a closure module, is untouched), <code>FINDING_CODES</code> and <code>CHECKS</code>, which the lock records by value; <code>check_declaration</code> takes <code>name</code> by keyword only.</li>
+<li><strong>S10, S11.</strong> <code>&lt;name&gt;.error.json</code> gains <code>reason</code>; <code>docs/command-line.md</code> and <code>docs/python-api.md</code> document what S10 and S11 list.</li>
+<li><strong>S12.</strong> <code>api.__version__</code>, locked by hand (<code>HAND</code>).</li>
+</ul>
+</li>
+<li><strong>Departures.</strong><ul>
+<li><code>PluginRunError</code>, <code>FormatRunError</code>, <code>MappedLayoutRefusal</code> and <code>HeadSearchRefusal</code> live in closure modules, so they do not survive a pickle yet; <code>docs/python-api.md</code> says so. Slice 5 may fix any of them whose module is in no closure beyond those its key change moves.</li>
+<li>Node gave 2 where the rule now gives 1; no recorded Node call reaches such a case, so no parity test changed.</li>
+<li><code>channels</code>, <code>pareto</code> and <code>design</code> check and compute in one step, so a numerical <code>ValueError</code> there exits 2; <code>docs/stability.md</code> states it.</li>
+</ul>
+</li>
+<li><strong>Found.</strong> Two defects, for slice 6: <code>project_fmri_peaks</code> with <code>fwhm_mm=0</code> divides by zero (<code>core/models/cortical_prior.py</code>); <code>search --objective min_field_sensitivity20</code> becomes <code>default</code>, which the request check refuses (<code>cli/run.py</code>).</li>
+<li><strong>Checked.</strong> Each change's test, seen to fail first; the lock test with two new mutations (a refusal's attribute, a kit check); <code>tests/cli/</code> whole; <code>mkdocs build --strict</code> for both sites. No page change, so no rule 7. No closure module is edited. The first gate refused the snapshot on two tests (the command line imported a worker module for the plugin reasons; a test read a capacity table the gate's tree has no base package for), both fixed. One independent review: one question (the exit code of a request refused in a batch, settled as above), two high (the gate; <code>prior</code> gave 1 to a file that is no summary), one medium (<code>pareto</code>'s malformed runs gave 1) and five low findings, all fixed or stated. The gate (see the commit).</li>
+</ul>
+<h3 id="slice-4--known-defects">Slice 4 — known defects<a class="headerlink" href="#slice-4--known-defects" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong> The eight items of "Left open, with an effect users see" that need no closure module, each with a test that fails first, where it can be shown on macOS.<ul>
+<li>The race in <code>PersonalHeadService.cancel</code> gets a test that loops until it shows the race, or the slice states why it cannot.</li>
+<li><code>SAME_STAGE_CODE</code> lives in the head builder's closure (<code>workers/build_head_package.py:95</code>), so under rule 2 it becomes a stated limit.</li>
+</ul>
+</li>
+<li><strong>Settles.</strong> The items not fixed enter <code>docs/stability.md</code>'s known limits, each with its reason.</li>
+<li><strong>Checked.</strong><ul>
+<li>The gate.</li>
+<li>Rule 7 for the page items.</li>
+<li>A capture in three forms, compared with <code>--rule formats</code> (nothing moves), if the slice edits <code>jobs/launch.py</code> or <code>jobs/worker.py</code> (rule 1).</li>
+</ul>
+</li>
+<li><strong>Keys.</strong> None.</li>
+</ul>
+<p><strong>Result: done on 2026-12-16.</strong></p>
+<ul>
+<li><strong>Fixed, each with a test seen to fail on the old code:</strong><ul>
+<li>A worker that dies with no error line while plugins are selected names them and its signal or exit status, in the service (<code>jobs/design.py</code>, through <code>extensions.worker_death</code>) and on the command line (<code>cli/run.py</code>). The app reads the service's text with its catalog's existing template.</li>
+<li>The kit labels the reference's own scene <code>scene standard64 (reference)</code>.</li>
+<li>A conversion request, or a request for the plugin list, that the service's shutdown cancels is answered 503 (<code>STOPPING</code>) instead of ending in a traceback, whether it waits for the selection or for the run.</li>
+<li>A writer's file name with a character the host's Unicode does not assign is refused (<code>unassigned</code>), on the host and the page alike; the rest of the gap is closed by Unicode's stability policies (<code>layout_files._writer_name_problem</code>).</li>
+<li>A refusal line without a message is printed with its code, not <code>undefined</code>.</li>
+<li><code>PersonalHeadService.cancel</code> reads a build that has just ended from memory (<code>_record</code>), so the final record's rename cannot answer S4. The test makes the race certain (the disk read fails while the build is finishing) instead of looping until it shows.</li>
+<li>The command line prints the service's refusals in English (<code>cli/english.py</code>): the app's <code>translateText</code> in Python, on the app's nine catalogs. The package carries copies of them in its resources directory, held equal by <code>python -m eeglayoutlab.cli.english --check</code>; they are not in <code>adapters.resources.NAMES</code>, whose module is in every worker's closure. With Node the two give the same English on the 4,700 texts of the catalogs, their templates filled and the edges. Only entries and templates translate: a text neither matches is printed whole (a path, a file name, a plugin's text are data), where the app would replace the phrases it knows. A system error's message is not translated. <code>ONE_FILE</code>, the command line's own text, is English. The error files keep the service's text. The command-line tests that read Chinese, and those that compare the standard error with the frozen Node command line's, now read English (<code>cli_support.node_in_english</code>).</li>
+</ul>
+</li>
+<li><strong>Stated limits</strong> (<code>docs/stability.md</code>): <code>SAME_STAGE_CODE</code> (the builder's closure); a dying worker with several plugins names them all; a name with an unassigned character is refused even where it would be its own file; a joint search's refusal names no head; a text the catalogs do not know stays Chinese.</li>
+<li><strong>Checked.</strong> The tests of the changed modules; <code>check-coordinate-plugins</code> and <code>check-i18n</code> on the page side; typecheck and lint; the gate. One independent review: one high finding, an edit to <code>adapters/resources.py</code>, which is in every worker's closure and would have moved every key, reverted before any commit; the command-line tests still reading Chinese; a medium finding, text that is data being translated; six low ones (a spawn error blamed on the plugins, a cancel during the selection, the summary's failure line, two comments, the wording of several plugins). All fixed. No closure module and neither <code>jobs/launch.py</code> nor <code>jobs/worker.py</code> is edited, so no capture.</li>
+</ul>
+<h3 id="slice-5--plugin-api-100-the-key-change">Slice 5 — plugin API 1.0.0, the key change<a class="headerlink" href="#slice-5--plugin-api-100-the-key-change" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong><ul>
+<li><strong>The version.</strong> <code>API_VERSION</code> is <code>'1.0.0'</code>, and so is the web app's <code>PLUGIN_API_VERSION</code>, held equal by <code>check-plugin-options.mjs</code>.</li>
+<li><strong>The range <code>&gt;=1.0.0,&lt;2.0.0</code> everywhere the plugins declare one:</strong></li>
+<li>the three examples, whose own versions become 1.0.0;</li>
+<li>the test plugins and their support files;</li>
+<li>the options corpus, written again with its <code>--write</code>;</li>
+<li>the docs and the docstrings.</li>
+<li><strong>Refusal of an old range.</strong> A plugin whose range excludes 1.0.0 is refused <code>api_incompatible</code>, with a message telling its author to declare <code>&gt;=1.0.0,&lt;2.0.0</code> (Q7).</li>
+<li><strong>0.5.0's records stay readable (Q13).</strong> A reader of a stored record checks the stored declaration's grammar, form and digests as before, but not its <code>api</code> range against the running version. Probes and selections still check the range. The 0.5.0 record fixtures (<code>contracts/fixtures/plugin-records/</code>) stay byte for byte; new fixtures are added for 1.0.0.</li>
+<li><strong>The capture rule.</strong> <code>tests/regression/whole_outputs.py --rule one-zero</code> lets only <code>eeglayoutlab.plugins</code> move, in exactly the identities whose closures hold it.</li>
+</ul>
+</li>
+<li><strong>Tests.</strong><ul>
+<li>The refusal of a 0.1 range, and its message.</li>
+<li>At 1.0.0, a 0.5.0 record that used a plugin is listed, opened, bundled, delivered and simulated.</li>
+<li>The kit's <code>check_api_range</code>; the examples in three forms, with their real-data records.</li>
+</ul>
+</li>
+<li><strong>Checked.</strong><ul>
+<li>Rule 1 against <code>s14</code>, in three forms:</li>
+<li><code>--rule one-zero</code>: design and v2 move; editor, head, joint, radius and v1 are equal throughout;</li>
+<li><code>--rule transition</code> from <code>s4b</code> still holds;</li>
+<li>the texts without identities equal <code>s14</code>'s.</li>
+<li>Rule 7 for the pages, with a browser check that a ready plugin is offered.</li>
+</ul>
+</li>
+<li><strong>Keys.</strong> This is the whole key change from 0.5.0 to 1.0.0 (Q4), and the CHANGELOG states it:<ul>
+<li>design and v2;</li>
+<li>native forward fields, which are solved again where a layout needs a direct solve;</li>
+<li>the entries of plugins, whose declared ranges change.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Result: done on 2026-12-16.</strong></p>
+<ul>
+<li><strong>Built.</strong><ul>
+<li><code>API_VERSION</code> and <code>PLUGIN_API_VERSION</code> are <code>1.0.0</code>. The range <code>&gt;=1.0.0,&lt;2.0.0</code> is in the three examples, which are themselves 1.0.0, in the test plugins and their support files, in the options corpus (written again with <code>--write</code>), in the docs and in the docstrings. <code>adapters.extensions.options.API_RANGE</code> derives the range from the running version.</li>
+<li><strong>Refusal of an old range (Q7).</strong> The refusal tells the plugin's author the range to declare in three places. A declaration's message reads <code>api &gt;=0.1.0,&lt;0.2.0 does not accept this interface, 1.0.0: a plugin for it declares api = "&gt;=1.0.0,&lt;2.0.0"</code>. The kit's <code>check_api_range</code> ends <code>declare '&gt;=1.0.0,&lt;2.0.0'</code>. A selection refused for its range has the detail <code>declaration api_incompatible &gt;=1.0.0,&lt;2.0.0</code>, from the service, the command line and the Python API (<code>jobs.extensions._declaration_detail</code>, in <code>checked_selection</code> and <code>refuse_unready</code>). Another refused declaration keeps the detail <code>declaration</code>.</li>
+<li><strong>Records of 0.5 (Q13).</strong> <code>check_declaration(..., stored=True)</code> checks a stored declaration's grammar, form and digests but not its range against the running interface; <code>validate_design_result</code> is its one caller with <code>stored=True</code>. Probes, kept answers and selections still check the range. The 0.5.0 fixtures are unchanged byte for byte; <code>contracts/fixtures/plugin-records/1.0/</code> holds the 1.0.0 ones, which differ only in the range, the declarations' digests and the keys.</li>
+<li><strong>Capture rule.</strong> <code>--rule one-zero</code> (<code>ONE_ZERO_MODULES = ('eeglayoutlab.plugins',)</code>, <code>must_move=True</code>).</li>
+</ul>
+</li>
+<li><strong>Departures.</strong><ul>
+<li>The plan named only the declaration's message for Q7. The review found that a refused selection said only <code>refused, declaration</code>, so a user running <code>evaluate</code> with a 0.5 plugin was not told the range. Its detail now names the range. This changes the text of the public <code>PluginSelectionError</code>, though no key moves, since <code>jobs/extensions.py</code> is in no closure.</li>
+<li>The worker's own check at load (<code>adapters/extensions/running.py</code>, in every closure) is left as it was. A selection refuses an old range before any worker starts.</li>
+</ul>
+</li>
+<li><strong>Checked.</strong><ul>
+<li><strong>Tests.</strong> 1,408 passed and 1 skipped in the plugin, record, key-matrix, freshness, metric, noise, option-value, command-line, surface and provenance tests. The 0.5 records are listed, opened, compared, bundled, delivered and simulated at 1.0.0. With <code>stored=True</code> removed from <code>design_result</code>, 19 of those 31 record tests fail. New tests cover a 0.1 range through every live path: selection, catalog status, probe and kept answer.</li>
+<li><strong>Pages.</strong> Typecheck, lint, <code>test:i18n</code>, <code>test:fast</code> (726 passed, 1 skipped) and the build pass. <code>check-plugin-conditions.mjs</code> reads the 1.0.0 records and holds that a 0.5 range is not offered.</li>
+<li><strong>Browser check.</strong> On a scratch root with four test distributions, a plugin declaring 1.0's range is offered on the coordinate page: <code>s9.blend</code> as a noise model, and <code>s9.balance</code>, <code>s9.count</code> and <code>s9.dense</code> as metrics. Those still declaring 0.5's range are listed <code>refused</code>, <code>declaration</code>, <code>api_incompatible</code> at <code>api</code>, and are not offered. The two records computed under 0.5 are listed and opened. The console shows no error.</li>
+<li><strong>Capture, in three forms against <code>s14</code>.</strong> Each form gives 118 of 118 cases, 4 of 4 examples and the prior fit, bit for bit, and its texts without identities equal <code>s14</code>'s.</li>
+<li><code>--rule one-zero</code>: 17 of 17 formed identities follow the rule (design 8 and v2 2 move; editor 1, head 2, joint 1, radius 2 and v1 1 are equal), and 69 of 69 captured ones (design 49 move; head 1, joint 1 and radius 18 are equal).</li>
+<li><code>--rule transition</code> from <code>s4b</code> (formed) and <code>s4a</code> (captured) still holds.</li>
+<li><code>s14</code> against itself under <code>--rule one-zero</code> fails, 10 of 17, so the rule does require the move.</li>
+<li>Both documentation sites build with <code>--strict</code>. The lock and the corpus pass <code>--check</code>.</li>
+<li><strong>Review.</strong> One independent review raised one question: should a refused selection name the range? Q7 says yes, so it is done. It also found one medium issue (the docs said every refusal names the range) and five low ones. The low ones were: no test of the live paths; the key change filed under "Changed", without <code>St</code>; the API version in <code>python-api.md</code>; records under a noise plugin are not simulated; a stale comment. All are fixed.</li>
+</ul>
+</li>
+</ul>
+<h3 id="slice-6--release-metadata-and-wording">Slice 6 — release metadata and wording<a class="headerlink" href="#slice-6--release-metadata-and-wording" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong><ul>
+<li><strong><code>pyproject.toml</code>:</strong> <code>readme</code>, <code>authors</code>, <code>[project.urls]</code>, and classifiers (Development Status 5, licence, Python 3.11 to 3.13, operating systems).</li>
+<li><strong>The conda form keeps Python <code>&lt;3.12</code> (Q11).</strong> CI's rattler-build moves to the version verified locally.</li>
+<li><strong>Actions:</strong> third-party actions are pinned by commit. The release checklist gains a step to refresh the pins; there is no dependabot (Q11).</li>
+<li><strong>Wording:</strong></li>
+<li>"1.0" that meant 0.4.0, in the documents and in the 18 non-closure source files. 0003's nav title becomes "Identity change (0.4.0)", and its note at line 5 covers the older comments.</li>
+<li>"Reserved for 1.0" in <code>0001-own-projection.md</code> and <code>forward/projection.py</code>.</li>
+<li><code>CONTRIBUTING.md:74, 121</code>.</li>
+<li>The v0.2.0 data asset in the four install pages, which now point to the published packages (or to <code>quickstart</code>).</li>
+<li>The nav's "Legacy Node host (until phase 4)".</li>
+<li><strong>Departures</strong> recorded in the documents they depart from:</li>
+<li>0004's redirects stay through 1.x (Q3), as a dated note in 0004;</li>
+<li>the 1.0 needs that Q9 and Q10 do not keep, as a dated note in 0006's "Phasing".</li>
+<li><strong><code>core/pareto.py</code>'s <code>__all__</code></strong> lists its own names only, and its forwarding test goes. <code>core</code> is not public, so this needs no decision.</li>
+<li><strong>The two defects slice 3 found:</strong> <code>project_fmri_peaks</code> with <code>fwhm_mm=0</code> (a division by zero), and <code>search --objective min_field_sensitivity20</code> (an alias the request check refuses).</li>
+</ul>
+</li>
+<li><strong>Tests.</strong> The lock test, and the tests of <code>core/pareto.py</code>'s users.</li>
+<li><strong>Checked.</strong> The gate; <code>mkdocs build --strict</code> for both sites; <code>prepare_release.py --check</code>; a local rattler-build of both recipes with CI's new version, and <code>run_test.py</code> in the built package.</li>
+<li><strong>Keys.</strong> None. The six closure modules keep their comments (Q4).</li>
+</ul>
+<p><strong>Result: done on 2026-12-16.</strong></p>
+<ul>
+<li><strong>Built.</strong><ul>
+<li><strong><code>pyproject.toml</code>:</strong> <code>readme</code>, <code>authors</code> (the name, as <code>CITATION.cff</code> gives it), five <code>[project.urls]</code> and nine classifiers. There is no licence classifier: setuptools 84 refuses one next to the <code>GPL-3.0-only</code> expression, which already declares the licence.</li>
+<li><strong>Actions:</strong> the 54 <code>uses:</code> lines of the eight workflows are pinned to the commit of the newest tag of their major version (11 actions), with the tag in a comment. Each pin is today's commit of its major tag, so CI runs what it ran. The release checklist refreshes the pins before the push (Q11).</li>
+<li><strong>Wording:</strong></li>
+<li>"1.0" that meant 0.4.0 in 21 modules of <code>src/eeglayoutlab</code> outside the closures, and in 0001 and its phase 2 plan;</li>
+<li>0003's nav title and its note;</li>
+<li>"Reserved for 1.0" in 0001-own-projection and <code>forward/projection.py</code>;</li>
+<li><code>CONTRIBUTING.md:74</code> and <code>:121</code>;</li>
+<li>the nav's Node host entry;</li>
+<li>the departure notes in 0004 (Q3) and in 0006's Phasing (Q9, Q10).</li>
+<li><strong><code>core.pareto.__all__</code></strong> lists its six names; the tests that took the comparison's names from it take them from <code>core.decision</code>.</li>
+<li><strong>The two defects.</strong></li>
+<li><code>api.project_fmri_peaks</code> holds mappings to a table's limits and names the peak and value it refuses. A kernel of 0 divided by zero; kernels of 1 mm, −12 mm or 120.5 mm gave a prior.</li>
+<li><code>search --objective min_field_sensitivity20</code> is <code>min</code>.</li>
+</ul>
+</li>
+<li><strong>Departures.</strong><ul>
+<li><strong>rattler-build.</strong> CI keeps 0.35.5 for now (moved to 0.81.0 on 2026-12-16, after slice 7: see its Result). Moving it needs a local build of both recipes with the new version, and that build needs about 4 GB of conda-forge packages, which waits on the maintainer's word; the last local build (0.81.0, 2026-11-23) predates the recipes' changes since.</li>
+<li><strong>The v0.2.0 data asset pages move to slice 7.</strong> The packages are not published yet: every <code>urls</code> is empty, and <code>scripts/setup_local.py</code> still fetches the v0.2.0 asset. Pointing the pages at published packages now would make them wrong.</li>
+<li><strong><code>jobs/launch.py</code> keeps its "1.0".</strong> An edit to it needs a capture (rule 1), and 0003's note names it with the six closure modules.</li>
+<li><strong>The tests and the web app keep "1.0"</strong> in their comments; 0003's note says so.</li>
+</ul>
+</li>
+<li><strong>Checked.</strong><ul>
+<li>The tests of the changed modules: the API surface (with the seven peak refusals and the 120 mm kernel), pareto's layers, the fMRI layers, the objective names, the lock, CI tiers, the recipe and resources, the examples and delivery (144 and 127 passed).</li>
+<li>A wheel built with the pinned setuptools 84.0.0 carries the new metadata. <code>prepare_release.py --check</code> reports nothing new.</li>
+<li>The YAML of the eight workflows parses, and every pin was checked against its tag with <code>gh api</code>.</li>
+<li>Both documentation sites build with <code>--strict</code>.</li>
+<li>No changed module is in a closure, and <code>jobs/launch.py</code> and <code>jobs/worker.py</code> are unchanged, so no capture.</li>
+<li><strong>Review.</strong> One independent review found no blocking question, two medium findings and eight low ones, all fixed:</li>
+<li>medium: 0003's note claimed the web app's and the tests' comments too, and this plan did not record the slice's departures;</li>
+<li>low: "0.3" where <code>/1</code> was older; the peak refusal quoting the kernel whatever failed; a weakened test of the pareto layers; the pin step's <code>actions/cache</code> and tag order; the Node API's tag; a key statement in 0001 without 0.3.0's exception; the API page's wording; the CHANGELOG's order.</li>
+</ul>
+</li>
+</ul>
+<h3 id="slice-7--100">Slice 7 — 1.0.0<a class="headerlink" href="#slice-7--100" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Builds.</strong><ul>
+<li><strong>Version:</strong> 1.0.0 in the seven fields, <code>run_test.py</code>, <code>release.yml</code> (dry-run tag and mike <code>1.0</code>), <code>SECURITY.md</code> (1.0.x) and <code>README.md</code>.</li>
+<li><strong>Documents:</strong> "provisional" leaves <code>docs/python-api.md</code>, <code>docs/plugins.md</code>, both manuals and <code>api.py</code>'s docstring, and <code>docs/stability.md</code> says the surface is frozen.</li>
+<li><strong><code>CHANGELOG.md</code> <code>## 1.0.0</code>:</strong></li>
+<li>what is public;</li>
+<li>what changed in slices 3 to 6;</li>
+<li>the key change of slice 5, under "Scientific and identity changes".</li>
+<li><strong><code>docs/release-checklist.md</code> for <code>v1.0.0</code>,</strong> with the maintainer's gates (Q9).</li>
+<li><strong><code>prepare_release.py</code></strong> accepts a package without URLs when the index marks it unpublished, as the IXI heads are until U20 (Q9).</li>
+<li><strong>The data asset pages (from slice 6).</strong> Once the Ernie packages are published, the pages that offer the v0.2.0 asset <code>eeglayoutlab-data-v1.tar.gz</code> point to them: <code>README.md</code>, <code>data/README.md</code>, <code>docs/installation.md</code> and <code>docs/source-installation.md</code> with their <code>.zh-CN</code> twins, <code>docs/data-and-reproducibility.md</code>, <code>docs/reproduce-softwarex.md</code>, <code>docs/getting-started.zh-CN.md</code>, and <code>scripts/setup_local.py</code>, which fetches it.</li>
+</ul>
+</li>
+<li><strong>Order:</strong><ol>
+<li>Astra tests the whole frozen surface, as it tested 0.5.0.</li>
+<li>Its defects are fixed, each with a test.</li>
+<li>The captures and rules are run on the final tree.</li>
+<li>The gate, then the commit.</li>
+</ol>
+</li>
+<li><strong>Checked.</strong><ul>
+<li>Rule 1 in three forms; <code>--rule one-zero</code> against <code>s14</code>; <code>--rule transition</code> from <code>s4b</code>; the examples in three forms.</li>
+<li><code>mkdocs build --strict</code>; <code>prepare_release.py --check</code> <code>[READY]</code>.</li>
+</ul>
+</li>
+<li><strong>Keys.</strong> As slice 5; nothing more.</li>
+</ul>
+<p><strong>Result: done on 2026-12-16.</strong></p>
+<ul>
+<li><strong>Built.</strong><ul>
+<li><strong>Version 1.0.0</strong> in the seven fields, <code>run_test.py</code>, <code>release.yml</code> (dry-run tag <code>v1.0.0-dryrun</code>, mike <code>1.0</code> <code>latest</code>), <code>SECURITY.md</code> (1.0.x) and <code>README.md</code>. <code>CITATION.cff</code> is dated 2026-12-16; the maintainer checks the date on the day.</li>
+<li><strong>The frozen surface in the documents.</strong> "Provisional" leaves the API and plugin pages, both manuals and <code>api.py</code>'s docstring; the stability page says the surface is frozen from 1.0.0.</li>
+<li><strong><code>CHANGELOG.md</code> <code>## 1.0.0</code></strong> opens with what is public and what is not (Q2, Q3).</li>
+<li><strong><code>docs/release-checklist.md</code> for <code>v1.0.0</code>:</strong> the tags <code>v0.4.0</code> and <code>v0.5.0</code> first, every CI tier green on the release commit, and the Ernie packages published with their URLs in the index (Q9). conda-forge, the IXI heads, Safari and PyPI are not gates.</li>
+<li><strong><code>prepare_release.py --check</code></strong> reports <code>[READY]</code> only once <code>base</code>, <code>scalp-node-table</code> and <code>head-ernie_xh</code> have an https URL in <code>data/packages.json</code>; until then, one <code>[NEXT]</code> names them. <code>eeglayoutlab data build --unpublished NAME</code> leaves a package that is not published yet, an IXI head, without a URL.</li>
+<li><strong>Astra tested the whole frozen surface</strong> (60 cases) in four groups, each in a scratch clone of the QA root: the command line, the Python interface, the plugins and their kit, and the formats, the environment and identity. 40 cases found a defect: 14, 13, 4 and 9.</li>
+<li>Four fixers fixed them, each in files of its own, each defect with a test that failed before its fix. The CHANGELOG lists them under "The whole surface tested before the freeze".</li>
+<li>The worst three were these. A batch of two request files of one name kept one outcome. <code>evaluate</code> with request files ignored the options of <code>--design</code>, so a run could compute another condition than the one asked for. Ctrl+C left the worker running and printed a traceback.</li>
+<li>One more fix came from a fixer's note: <code>data install MANIFEST</code> ignored an <code>EEG_REPOSITORY_ROOT</code> that cannot be used.</li>
+<li><strong>The decisions the defects needed</strong>, made by the exit-code rule:</li>
+<li>a study refuses a head that is not installed before any case runs (2);</li>
+<li>a recording that cannot be read is refused before any runs (2);</li>
+<li><code>--data-prior</code> takes independent noise, and a request it conflicts with fails alone (1);</li>
+<li>an argument after <code>--version</code> or <code>help</code> is refused (2);</li>
+<li><code>-h</code> in a value position is help;</li>
+<li><code>root=''</code> is the default root;</li>
+<li><code>baseline_floor</code> is a finite number from 0 to 1 (0 gives regions the gains' lower limit, which the prior check takes);</li>
+<li>the API's plugin-bounds refusal is the command line's, its role included.</li>
+<li><strong>The lock</strong> records exit 2 for <code>version</code> and <code>help</code>, and <code>extension/1</code> as a value of a <code>format</code> member (<code>format_values</code>), not a schema. <code>tests/test_public_results.py</code> holds the documented members of the results, which the lock does not hold. <code>contracts/fixtures/history</code> keeps a 1.0 data index.</li>
+</ul>
+</li>
+<li><strong>Departures.</strong><ul>
+<li><strong>The index marks no package unpublished.</strong> Its format, <code>eeglayoutlab-data-index/1</code>, is locked. A package without a URL is unpublished, and <code>prepare_release.py</code> names the three that must have one (<code>PUBLISHED_FOR_RELEASE</code>).</li>
+<li><strong><code>[READY]</code> waits on the maintainer.</strong> <code>prepare_release.py --check</code> reports every check OK and one <code>[NEXT]</code>: publish the three Ernie packages and write their URLs. It reports <code>[READY]</code> once they are published.</li>
+<li><strong>The data asset pages (from slice 6) still wait on that publication.</strong> They offer the v0.2.0 asset until the packages have URLs.</li>
+<li><strong>rattler-build</strong> stayed at 0.35.5 in CI (slice 6) until the maintainer's word; after the commit of this slice, both recipes were built locally with 0.81.0 and their tests passed, and CI moved to it (2026-12-16, a commit of its own).</li>
+<li><strong><code>plugins/__init__.py</code> changed again</strong> (T12: a boolean in a <code>UserList</code>). It is the module <code>--rule one-zero</code> names, so the keys of design, v2 and the native cache differ from slice 5's capture and follow the same rule against 0.5.0. No other module of a closure changed.</li>
+<li><strong>The 64 KiB limit applies to coordinate files only.</strong> A design, a design table and a search run, which have no limit, are read whole; one real search run is 368 KB.</li>
+<li><strong>Not run here:</strong> the search case of <code>tests/test_public_results.py</code> (the data tier runs it) and the kit's matrix on installed plugins beyond the examples.</li>
+<li><strong>Left as they are.</strong></li>
+<li>Ctrl+C has two narrow windows: a worker spawned in the instant before its start returns is not stopped, and a second Ctrl+C while the first one's worker is awaited skips the final kill.</li>
+<li><code>baseline_floor</code> takes no <code>Decimal</code>, as no number of the API does.</li>
+</ul>
+</li>
+<li><strong>Checked.</strong><ul>
+<li><strong>Rule 1 in three forms (capture <code>z7b</code>, on the tree after the review's fixes; <code>z7</code> before them gave the same).</strong></li>
+<li>118 of 118 cases, 4 of 4 examples and the prior fit are the recorded numbers bit for bit.</li>
+<li>The texts without identities equal those of 0.5.0 (<code>s14</code>) and of slice 5, so the version 1.0.0 enters no record.</li>
+<li>Texts and formed identities are equal across the forms.</li>
+<li><strong>The key rules, in each form.</strong></li>
+<li><code>--rule one-zero</code> against <code>s14</code> holds. 17 formed identities: design 8 and v2 2 move; editor, head, joint, radius and v1 are equal. 69 captured: design 49 move; head, joint and radius are equal.</li>
+<li><code>--rule transition</code> holds from <code>s4b</code> (formed) and <code>s4a</code> (captured).</li>
+<li><strong>Rule 7.</strong> The page's typecheck, lint, <code>test:i18n</code>, <code>test:fast</code> (726 passed, 1 skipped) and build pass. No page changed beyond its version, so no browser check.</li>
+<li><strong>Both documentation sites</strong> build with <code>--strict</code>. <code>public_surface.py --check</code> passes.</li>
+<li><strong>Review.</strong> One independent review found no blocking question, two medium findings and six low ones, all fixed with tests but the two left above:</li>
+<li>medium: <code>search --head ''</code> failed the request (exit 1) where the reference refuses a blank option (2); the check of booleans in the plugin value classes (T12) read an h5py dataset member by member and failed it, so an array-like of its own dtype is read as numpy reads it, as before;</li>
+<li>low: <code>--answer-fd</code> with a number no descriptor can be still gave a traceback; <code>doctor --smoke</code> interrupted reported a calculation that did not match; <code>select_channels</code> took a prior file holding <code>null</code> as no prior; <code>--noise</code> with <code>--data-prior</code> without request files failed the request instead of refusing the options; a 0-d array as a landmark was a <code>TypeError</code>; the 1.0 data index fixture's description.</li>
+</ul>
+</li>
+</ul>
+<h2 id="surface-changes">Surface changes<a class="headerlink" href="#surface-changes" title="Permanent link">&para;</a></h2>
+<p>Written by slice 2 on 2026-12-16 from Astra's reading (public files only, checked for local paths and names first), one independent agent's reading of the code, and A1–A6. Ordered by what a change would cost after 1.0. None needs a closure module, so none moves a key; S13 could only ride with slice 5.</p>
+<p><strong>Decided on 2026-12-16: every item as recommended</strong> (the maintainer: "全部按建议"). Slice 3 does S1–S12 (A5 after 1.0); S13 is left; S14 waits for 1.x.</p>
+<ul>
+<li><strong>S1. What a 1.x version may add to what exists</strong> (both readers). <code>docs/stability.md</code> lets a minor version add a format or a version of one, but not whether it may add a member to a format version, a field to a plugin value or an entry to a frozen constant. <code>EvaluatedLayout</code> refuses any score set but exactly <code>SCORES</code> (<code>plugins/__init__.py</code>), so a new score would break plugin tests that build one.<ul>
+<li><em>Recommendation: write the rule now.</em> Results, reports and values may gain members, and readers ignore members they do not know; inputs keep refusing unknown members. A plugin protocol never gains a required member (a new capability is a new protocol); a value class gains only optional fields with defaults; <code>SCORES</code> stays as it is through 1.x, and new scores go in a separate optional member. Documentation only.</li>
+</ul>
+</li>
+<li><strong>S2. What a plugin's <code>capabilities: {}</code> means</strong> (agent). Q7 expects plugin noise in search and studies as 1.x minors. If <code>{}</code> follows the host, a 1.0 noise plugin would start to be used there and change its numbers.<ul>
+<li><em>Recommendation: <code>{}</code> means the 1.0 bounds</em> (<code>actions: ["evaluate"]</code>, <code>heads: ["ernie"]</code>); wider use needs the plugin to say so. Say too that <code>"ernie"</code> is the API's <code>head_id=None</code>, not <code>ernie_xh</code>. Documentation only.</li>
+</ul>
+</li>
+<li><strong>S3. The refusal classes (A3)</strong> (both). Export them, as the classes themselves, keeping their <code>ValueError</code> ancestry and <code>FormatRunError</code> under <code>PluginRunError</code>.<ul>
+<li><em>Recommendation:</em> rename two misleading names before they freeze: <code>SelectionError</code> (plugin selection, beside <code>select_channels</code>) to <code>PluginSelectionError</code>, and <code>FormatError</code> (a plugin that is not a reader or writer; a bad coordinate file raises <code>ValueError</code>) to <code>FormatPluginError</code>, keeping the old names as internal aliases. Neither module is in a closure. Document and lock each class's public attributes (<code>reason</code>, <code>key</code>, <code>detail</code>, <code>package</code>, <code>geometry</code>, <code>event</code>), not its module or constructor. Give <code>CapacityRefusal</code> a <code>reason</code> (it has only a Chinese message for three refusals). Fix <code>MissingDataPackage</code>, which cannot be unpickled (its <code>args</code> hold the message only), as the separate processes <code>docs/python-api.md</code> recommends need.</li>
+</ul>
+</li>
+<li><strong>S4. One rule for exit codes</strong> (both). Today a crash, a failed <code>prior</code> fit and a write failure after computing all exit 2 ("refused") in the science commands (<code>cli/science.py</code>: every exception goes to <code>_error_exit</code>); a package that does not exist exits 1 for <code>data install</code> and <code>data remove</code>, a distribution that does not exist exits 2 for <code>plugins enable</code>; <code>examples run</code> gives 1 to "an example did not run" and 2 to "a step failed".<ul>
+<li><em>Recommendation: one rule for every command: 0 done, 1 failed while working, 2 refused before starting.</em> So: an unexpected exception exits 1, <code>prior</code>'s failed fit exits 1, <code>data install</code> and <code>data remove</code> of an unknown package exit 2, <code>examples run</code>'s two cases are told apart by that rule. Scripts that test these codes must follow; after 1.0 they could not change.</li>
+</ul>
+</li>
+<li><strong>S5. Abbreviated options</strong> (agent). argparse takes any unambiguous prefix (<code>doctor --js</code>, <code>quickstart --ver</code>), so a new option in 1.x could break someone's abbreviation, and the lock cannot see that.<ul>
+<li><em>Recommendation: refuse abbreviations</em> (<code>allow_abbrev=False</code> in the command line's, the data commands' and the kit's parsers).</li>
+</ul>
+</li>
+<li><strong>S6. <code>project_fmri_peaks</code> reads a <code>str</code> as the table's text</strong> (agent); every other function reads a <code>str</code> as a path.<ul>
+<li><em>Recommendation: keep it and document it.</em> It is documented, a <code>Path</code> already works, and changing it would make 0.4 and 0.5 callers who pass text fail.</li>
+</ul>
+</li>
+<li><strong>S7. Booleans taken as numbers</strong> (Astra). <code>summarize_recording(epoch_s=True)</code> runs one-second epochs; region indices and <code>seed_index=False</code> are taken as 1 and 0. Plugin options already refuse booleans.<ul>
+<li><em>Recommendation: refuse a boolean wherever a number is asked for.</em> Only calls that relied on the coercion change.</li>
+</ul>
+</li>
+<li><strong>S8. Maintainer tools in the public surface</strong> (agent). <code>data build</code> (its <code>--version</code> and <code>--out</code> differ in meaning from the other commands', and it writes <code>eeglayoutlab-data-catalog/1</code>, which is not in the formats table) and <code>examples run --update-expected</code>.<ul>
+<li><em>Recommendation: declare them not public</em> in <code>docs/stability.md</code> and leave them out of the lock.</li>
+</ul>
+</li>
+<li><strong>S9. The conformance kit's surface</strong> (both). <code>audit</code> yields a private class (<code>resolver.Finding</code>); the finding codes and the check names of the kit's answer (<code>eeglayoutlab-plugin-kit/1</code>) are not locked; <code>check_declaration</code> takes <code>name</code> by position where the other checks take it by keyword.<ul>
+<li><em>Recommendation:</em> make <code>Finding</code> public with <code>code</code> and <code>message</code>; lock the finding codes and the check names; make <code>name</code> keyword-only (the examples never pass it by position); document the kit's answer, <code>--answer-fd</code> and <code>--seconds</code>. Consumers accept checks they do not know.</li>
+</ul>
+</li>
+<li><strong>S10. The command line's own files</strong> (both). The request files of <code>evaluate</code> and <code>search</code> are documented through the private HTTP contract; <code>&lt;name&gt;.error.json</code> carries only the message; <code>doctor --json</code> names its schema but not its members.<ul>
+<li><em>Recommendation:</em> document the request files and <code>doctor --json</code>'s members on their own; add <code>reason</code> to the error file where the refusal has one.</li>
+</ul>
+</li>
+<li><strong>S11. Documentation only</strong> (both, A1, A2, A6). Search's camelCase <code>layout</code> and its ten members (A1, keep), and that search says <code>metrics</code> where an evaluation says <code>nominal</code>; placement, export and the fMRI summaries' members (A2), marking descriptive ones as open; which version a function writes (<code>design-evaluation/2</code> without plugins, <code>/3</code> with); the caches' formats as Q5's; each refusal's reasons by operation; the defaults that <code>None</code> stands for (64 electrodes, 4 mm, 200 draws, <code>rho</code> 0.25); <code>radius_mm</code>'s two meanings; a table from command-line options to request members; the phrase "public message" in <code>docs/python-api.md</code> (A6).<ul>
+<li><em>Recommendation: write them all.</em></li>
+</ul>
+</li>
+<li><strong>S12. <code>__version__</code> and help (A4, A5).</strong><ul>
+<li><em>Recommendation:</em> A4 yes, read lazily through the code version so that it equals <code>--version</code>, and locked by hand. A5 after 1.0, since help text is not public.</li>
+</ul>
+</li>
+<li><strong>S13. Plugin value names</strong> (agent). <code>regions</code> against <code>region_indices</code> elsewhere; <code>HeadPoints.frame</code> <code>'ernie_native'</code> against the design's <code>'ernie_native_mm'</code>. Only slice 5 could change them, since every 0.5 plugin edits its <code>api</code> range then anyway.<ul>
+<li><em>Recommendation: leave them.</em> Low value, and every plugin would have to change code, not just its range.</li>
+</ul>
+</li>
+<li><strong>S14. Later, as 1.x additions</strong> (agent). <code>data install X --data-dir D</code> is refused where <code>plugins enable X --data-dir D</code> works; <code>serve</code> has no <code>--data-dir</code>; the two prefixes of the environment variables; whether the data directory's default place is public (it is not, as written).<ul>
+<li><em>Recommendation: leave them for 1.x;</em> each is an addition.</li>
+</ul>
+</li>
+</ul>
+<h2 id="the-maintainers-steps">The maintainer's steps<a class="headerlink" href="#the-maintainers-steps" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Now, or before slice 1 (recommended, not required).</strong><ol>
+<li>Push <code>b6a3e18</code> and <code>7f50817</code>.</li>
+<li>Seed the CI data cache (<code>data.yml</code>, <code>seed_cache</code>), and let every tier run on that push.</li>
+<li>Tag <code>v0.4.0</code> on <code>907fb55</code>.</li>
+<li>Tag <code>v0.5.0</code> on the pushed <code>7f50817</code>, so that the adversarial round's fixes, and their key change, are in 0.5.0.</li>
+</ol>
+</li>
+<li><strong>Before the 1.0.0 tag (Q9).</strong><ul>
+<li>Every CI tier green on the release commit, none skipped.</li>
+<li>The packages built from Ernie published: <code>base</code>, <code>scalp-node-table</code> and <code>head-ernie_xh</code>, and the two skull tables once their archives are written (<code>docs/release-checklist.md</code>, section 2). Their URLs enter <code>data/packages.json</code> and its resource copy (<code>python -m eeglayoutlab.adapters.resources --write</code>) in a commit of their own. On 2026-12-16 the maintainer chose a GitHub Release over Zenodo (no DOI): the three are the assets of <code>data-1.0.0</code>.</li>
+<li>Before pushing <code>v0.4.0</code> and <code>v0.5.0</code>, disable <code>release.yml</code> and <code>package.yml</code>: a tag runs the workflows of its own commit, and those of <code>907fb55</code> and <code>7f50817</code> would deploy the old documentation as <code>latest</code> and draft a release (<code>docs/release-checklist.md</code>, section 5, step 2).</li>
+</ul>
+</li>
+<li><strong>Not gates:</strong> conda-forge (U22, which waits on cortech upstream), the IXI heads (U20), Safari, PyPI.</li>
+</ul>
+<h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Decision (the recommended default)</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q1</td>
+<td>What 1.0 freezes</td>
+<td>The Python API (<code>eeglayoutlab.api</code>). The plugin API (<code>eeglayoutlab.plugins</code> and <code>.testing</code>, <code>python -m eeglayoutlab.plugins.testing</code> and its answer, the entry-point groups, the declaration's grammar and reason codes). The command line (commands, options, exit codes, result files, <code>doctor --json</code>, <code>--version</code>). The documented environment variables. The formats a user keeps or exchanges (designs, results and records, bundles, priors, data-package manifests). Not public: the data directory's and workspace's layouts (use the commands), <code>python -m eeglayoutlab.workers.*</code>, the human lines of <code>plugins check</code>, and page addresses.</td>
+<td>What users script against or keep.</td>
+</tr>
+<tr>
+<td>Q2</td>
+<td>The HTTP API</td>
+<td>It stays the web app's own: documented and versioned by <code>X-EEG-API-Version</code>, but outside semantic versioning, so a minor version may change it.</td>
+<td>Session cookie and CSRF tie it to the page, which reloads on a new version; the schema covers 16 of about 86 operations. Alternative: freeze it too, at the cost of every web change being an API change.</td>
+</tr>
+<tr>
+<td>Q3</td>
+<td>What 1.0 removes</td>
+<td>Nothing users can see. The readers of every released format, <code>workspace import-legacy</code>, <code>data install MANIFEST</code>, <code>--no-compose</code> and 0004's redirects stay through 1.x.</td>
+<td>0001 section 8 keeps every released version readable; removals buy users nothing.</td>
+</tr>
+<tr>
+<td>Q4</td>
+<td>Keys from 0.5.0 to 1.0.0</td>
+<td>Only what the plugin version forces: design, v2 and native forward fields, and plugin entries. No other closure module is edited, and the stale "1.0" in six closure modules' comments stays.</td>
+<td>Editor, radius, head, joint, v1 and personal keep their 0.5.0 keys. Native fields are solved again only where a layout needs a direct solve.</td>
+</tr>
+<tr>
+<td>Q5</td>
+<td>What keys and numbers promise after 1.0</td>
+<td>They are not API. A minor version may change them, always with a CHANGELOG entry under "Scientific and identity changes". A stored result is never reused across such a change, and released records stay readable.</td>
+<td>As 0.4 and 0.5 did it.</td>
+</tr>
+<tr>
+<td>Q6</td>
+<td>Messages</td>
+<td>The text and language of messages and progress are not API. Types, <code>reason</code> codes, exit codes and schema names are.</td>
+<td>The product speaks Chinese by default and may change wording.</td>
+</tr>
+<tr>
+<td>Q7</td>
+<td>Plugin API 1.0.0</td>
+<td><code>API_VERSION</code> 1.0.0. A plugin whose range excludes it is refused, with a message naming the range to declare. None of 0006's open questions enter 1.0.0; they may come as 1.x minor versions.</td>
+<td>A range means what it says; the provisional API promised nothing.</td>
+</tr>
+<tr>
+<td>Q8</td>
+<td>When 1.0 is cut</td>
+<td>No waiting period after 0.5.0. The slices start once this plan is accepted, and 1.0.0 is tagged when slice 7 is done and Q9's gates pass.</td>
+<td>There are no outside plugin authors yet, so waiting brings no feedback. Alternative: a fixed period of 0.5.0 in use.</td>
+</tr>
+<tr>
+<td>Q9</td>
+<td>The maintainer's gates for the 1.0.0 tag</td>
+<td><code>v0.4.0</code> and <code>v0.5.0</code> tagged first. Every CI tier green on the release commit, none skipped. The packages built from Ernie (<code>base</code>, <code>scalp-node-table</code>, <code>head-ernie_xh</code>, and both skull tables once their archives are written) published and their URLs in the index (a GitHub Release, <code>data-1.0.0</code>, as the maintainer chose on 2026-12-16 instead of a Zenodo DOI); the IXI heads follow in a later GitHub data release once U20 is settled. Not gates: conda-forge, the IXI heads, Safari, PyPI.</td>
+<td>A 1.0 others can install from public sources. What depends on third parties stays out. This departs from U18's single record of all 15 packages, and from 0006's "Phasing", which lists conda-forge among 1.0's needs.</td>
+</tr>
+<tr>
+<td>Q10</td>
+<td>Linux at 1.0</td>
+<td>Supported: macOS arm64 and Linux x86_64. Linux is checked by the CI tiers on the release commit: Fast checks, and the data tier's real-data tests within their recorded tolerances. Bit-for-bit same numbers stay a macOS rule.</td>
+<td>This reverses F6 (the full suite on Linux before the release) and G6 (two trees compared on one Linux runtime), since no Linux machine is free. Alternative: run G6's comparison as a one-off workflow on a GitHub Ubuntu runner.</td>
+</tr>
+<tr>
+<td>Q11</td>
+<td>Python and build tools</td>
+<td>Source installs: Python 3.11 to 3.13, as CI tests. The conda form keeps 3.11 (<code>&lt;3.12</code>) until the phase 3 precondition holds. rattler-build in CI is set to the version verified locally. Actions are pinned by commit and refreshed at each release, without dependabot.</td>
+<td>Widening the conda form changes the keys of new installations. Dependabot would open branches on the repository.</td>
+</tr>
+<tr>
+<td>Q12</td>
+<td>Review</td>
+<td>0006's rules: one independent review per slice. Astra reads the surface in slice 2 and tests the whole in slice 7.</td>
+<td>The freeze is where an outside reading helps most.</td>
+</tr>
+<tr>
+<td>Q13</td>
+<td>0.5.0's plugin records at 1.0.0</td>
+<td>They stay readable. A reader of a stored record checks the stored declaration but not its <code>api</code> range; probes and selections check the range.</td>
+<td>0001 section 8; without it, every record 0.5.0 wrote with a plugin would be refused.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cost">Cost<a class="headerlink" href="#cost" title="Permanent link">&para;</a></h2>
+<p>Seven slices remain, each with the gate, one review and a local commit: about 2 to 3 hours each, 1 to 1.5 days in all. Captures in three forms (about 25 minutes each) are needed in slices 5 and 7, and in slice 4 if it edits the worker code. Astra's two readings take about an hour each, with their fixes.</p>
+<h2 id="not-in-this-plan">Not in this plan<a class="headerlink" href="#not-in-this-plan" title="Permanent link">&para;</a></h2>
+<ul>
+<li>The own projection (<a href="../0001-own-projection/">0001</a>), which drops cortech. It changes numbers and keys, so it needs a plan of its own after 1.0.</li>
+<li>0006's open questions: plugin noise in field scores, studies and the search; metrics elsewhere and in Pareto ranking.</li>
+<li>The server edition, PyPI and Windows.</li>
+<li>The maintainer's steps above, among them conda-forge (U22), the IXI licence (U20) and data publication (U18).</li>
+<li>A bit-for-bit Linux baseline, and the conda form on Python 3.12 and 3.13 (Q10, Q11).</li>
+</ul>
+<h2 id="risks">Risks<a class="headerlink" href="#risks" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The audit may ask for many breaking changes.</strong> Each is the maintainer's decision, and slice 3 takes only those accepted.</li>
+<li><strong>A frozen name may later be regretted.</strong> Slice 2 is the last cheap moment; after 1.0, a rename waits for 2.0.</li>
+<li><strong>The CI tiers have never run in full</strong> (G11). Their first run may show more Linux differences, like slice 0's.</li>
+<li><strong>Data publication is outside this plan's control,</strong> and it gates the tag.</li>
+<li><strong>The baselines live in a scratch directory.</strong> A wipe costs a capture again (about 25 minutes per tree).</li>
+<li><strong>Codex and Gemini edit <code>main</code> too.</strong> Each slice diffs against its own base.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../0006-plugin-api-plan/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 0006: Plugin API, in slices">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                0006: Plugin API, in slices
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../CHANGELOG/" class="md-footer__link md-footer__link--next" aria-label="Next: Changelog">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Changelog
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

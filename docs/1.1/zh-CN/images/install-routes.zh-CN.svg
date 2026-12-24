@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="446" viewBox="0 0 1180 446" fill="none">
+  <rect width="1180" height="446" rx="16" fill="#F6F5F1" />
+  <rect x="0.75" y="0.75" width="1178.5" height="444.5" rx="15.25" stroke="#E2DFD7" stroke-width="1.5" />
+  <g transform="translate(36, 26)">
+    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">INSTALLATION ROUTES · THREE WAYS TO RUN</text>
+    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">按场景选择安装路线：在线预览、一条命令安装应用或源码安装</text>
+    <text x="0" y="64" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#63615C">要在自己的电脑或服务器上计算，请选 02；03 适合开发，以及在 Mac 上直接跑 SimNIBS 求解。</text>
+  </g>
+  <g transform="translate(36, 108)">
+    <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
+    <rect x="18" y="18" width="166" height="24" rx="6" fill="#F4F4F5" />
+    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#3F3F46">01 · 零安装预览</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#18181B">在线只读展示站</text>
+    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">适合：导师、合作者或审稿人快速体验</text>
+    <rect x="18" y="102" width="320" height="58" rx="8" fill="#18181B" />
+    <text x="28" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#E4E4E7">浏览器直接访问 eeglayout.org</text>
+    <text x="28" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#93C5FD">免装 Python / Conda / 数据包（0 GB）</text>
+    <text x="18" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ 浏览 30 组总面积研究与三维头模</text>
+    <text x="18" y="210" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ 方案对比、报告导出与离线交付包阅读</text>
+    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">— 不在本机发起新布局搜索或新坐标计算</text>
+  </g>
+  <g transform="translate(412, 108)">
+    <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#2451D8" stroke-width="2" />
+    <rect x="18" y="18" width="166" height="24" rx="6" fill="#2451D8" />
+    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">02 · 推荐路线</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#18181B">安装应用（Mac / Linux）</text>
+    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">适合：在自己的电脑或服务器上做研究</text>
+    <rect x="18" y="102" width="320" height="58" rx="8" fill="#18181B" />
+    <text x="28" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#E4E4E7">curl -fsSL https://eeglayout.org/install.sh | sh</text>
+    <text x="28" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#93C5FD">或：conda env create -f …/environment.yml</text>
+    <text x="18" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ 不用预装工具：免 Node.js，免管理员权限</text>
+    <text x="18" y="210" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ 基础包 0.41 GB / 含节点表 1.80 GB</text>
+    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">— 新建 v2 单源仿真与 charm 需使用 03 源码版</text>
+  </g>
+  <g transform="translate(788, 108)">
+    <rect width="356" height="270" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
+    <rect x="18" y="18" width="166" height="24" rx="6" fill="#18181B" />
+    <text x="101" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">03 · 源码安装</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#18181B">源码安装（Mac / Linux）</text>
+    <text x="18" y="88" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#63615C">适合：源码开发与 SimNIBS</text>
+    <rect x="18" y="102" width="320" height="58" rx="8" fill="#18181B" />
+    <text x="28" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#E4E4E7">$ python3 scripts/setup_local.py --smoke</text>
+    <text x="28" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#93C5FD">$ .venv/bin/eeglayoutlab quickstart --base-only</text>
+    <text x="18" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ 一键配齐 0.41 GB 基础包、.runtime、.venv 与前端</text>
+    <text x="18" y="210" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#27272A">✓ Mac 原生支持 SimNIBS FEM、v2 仿真与个人 MRI 头模</text>
+    <text x="18" y="236" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">— 需要 Conda、Git，通常还需 Node.js &gt;= 22.18.0</text>
+  </g>
+  <g transform="translate(36, 392)">
+    <rect width="1108" height="36" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2" />
+    <circle cx="20" cy="18" r="4.5" fill="#2451D8" />
+    <text x="34" y="22" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1E3A8A">安装后验证：终端运行 eeglayoutlab doctor --smoke（源码检出用 .venv/bin/eeglayoutlab），约 26 秒核对 expected.json 误差 ≤ 1e-6。</text>
+  </g>
+</svg>

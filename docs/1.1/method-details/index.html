@@ -1,0 +1,3072 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../model-and-metrics/">
+      
+      
+        <link rel="next" href="../references/">
+      
+      
+        
+          <link rel="alternate" href="../" hreflang="en">
+        
+          <link rel="alternate" href="../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Method details - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#method-details" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Method details
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#signal-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signal model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forward-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Forward model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Forward model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fem-and-reciprocity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FEM and reciprocity
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#source-activity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source activity
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Source activity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source-sampling-and-covariance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source sampling and covariance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#waveforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waveforms
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layout-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layout comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ecg-and-eog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ECG and EOG
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#default-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default parameters
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-layout-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local layout search
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Local layout search">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#minimum-spacing-and-region-capacity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Minimum spacing and region capacity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#search-seed-index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Search seed index
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sweeps-and-worker-reuse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sweeps and worker reuse
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#electrode-editing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Electrode editing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coordinate-evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Coordinate evaluation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Coordinate evaluation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#grid-displacement-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grid displacement test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session-robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Session robustness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compute-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compute limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reception-simulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reception simulation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#display-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Display geometry
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#signal-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signal model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forward-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Forward model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Forward model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fem-and-reciprocity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FEM and reciprocity
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#source-activity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source activity
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Source activity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source-sampling-and-covariance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source sampling and covariance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#waveforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waveforms
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layout-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layout comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ecg-and-eog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ECG and EOG
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#default-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default parameters
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-layout-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local layout search
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Local layout search">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#minimum-spacing-and-region-capacity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Minimum spacing and region capacity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#search-seed-index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Search seed index
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sweeps-and-worker-reuse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sweeps and worker reuse
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#electrode-editing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Electrode editing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coordinate-evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Coordinate evaluation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Coordinate evaluation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#grid-displacement-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grid displacement test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session-robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Session robustness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compute-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compute limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reception-simulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reception simulation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#display-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Display geometry
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/method-details.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="method-details">Method details<a class="headerlink" href="#method-details" title="Permanent link">&para;</a></h1>
+<p>This page details how the forward model, source prior, signal simulation, and layout searches are implemented. See <a href="../model-and-metrics/">Model and metrics</a> for metric definitions and <a href="../historical-studies/">Historical studies</a> for earlier batches. Values below reflect the default Ernie protocol (4,096 dictionary sources, 256 generation sources).</p>
+<h2 id="signal-model">Signal model<a class="headerlink" href="#signal-model" title="Permanent link">&para;</a></h2>
+<p>Source activity <code>j</code> maps to electrode potentials through the head's forward matrix <code>H</code>:</p>
+<div class="highlight"><pre><span></span><code>y(t) = H j(t) + epsilon(t)
+y_i(t) = Σ_q H_iq j_q(t) + epsilon_i(t),   q = 1, ..., Q
+</code></pre></div>
+<ul>
+<li><code>j</code> (<code>Q × 1</code>): dipole moments along fixed cortical normals, in A m.</li>
+<li><code>H</code> (<code>N × Q</code>): potential per unit dipole moment, in V/(A m).</li>
+<li><code>epsilon</code>: sensor noise calibrated at <code>standard64</code> (<a href="#layout-comparison">layout comparison</a>).</li>
+<li><code>y</code> (<code>N × 1</code>): electrode potentials in V (displayed in µV).</li>
+</ul>
+<p>Searches default to <code>N = 64</code> (or optional <code>electrode_count ∈ {8, 12, 16, 24, 32, 48}</code>), and the electrode editor adjusts active channels on parents of 8–64 electrodes. Every layout reconstructs the same 63-dimensional reference-free <code>standard64</code> field.</p>
+<h2 id="forward-model">Forward model<a class="headerlink" href="#forward-model" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Head:</strong> SimNIBS Ernie tetrahedral volume mesh with per-tissue isotropic conductivities (varied explicitly in <a href="../model-and-metrics/#model-mismatch-and-other-heads">conductivity scenarios</a>).</li>
+<li><strong>Geometry:</strong> Cortical-normal dipoles on the central cortical surface and point electrodes on the exterior scalp.</li>
+<li><strong>Solution:</strong> Quasi-static SimNIBS FEM solved by reciprocity with MUMPS.</li>
+</ol>
+<p>Bank candidates reuse precomputed rows; new coordinates project onto the scalp and read from the scalp-node table or a direct FEM solve (<a href="#coordinate-evaluation">coordinate evaluation</a>).</p>
+<h3 id="fem-and-reciprocity">FEM and reciprocity<a class="headerlink" href="#fem-and-reciprocity" title="Permanent link">&para;</a></h3>
+<p>Potential <code>phi</code> satisfies <code>div(sigma grad phi) = div J_p</code>, discretized via FEM with one gauge node held at zero potential. By reciprocity, injecting unit current <code>I</code> at electrode <code>i</code> (distributed over its scalp triangle via barycentric weights) and withdrawing at the gauge node yields field <code>E_i</code>:</p>
+<div class="highlight"><pre><span></span><code>H_iq = -n_qᵀ E_i(r_q) / I
+[H] = V/(A m),   [j] = A m,   [H j] = V
+</code></pre></div>
+<p>Fields are interpolated from gray-matter elements (the 108 of 4,352 Ernie sources outside gray-matter elements take the nearest gray-matter node, ≤ 1.55 mm away) and scaled by 1000 from mm⁻¹ to V/m. Implemented in <code>FixedMeshLeadfield.evaluate</code> (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/forward/cortical_fem.py"><code>cortical_fem.py</code></a>) following the SimNIBS <a href="https://simnibs.github.io/simnibs/build/html/tutorial/advanced/eeg_leadfields.html">EEG leadfield tutorial</a>.</p>
+<h2 id="source-activity">Source activity<a class="headerlink" href="#source-activity" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Calculation</th>
+<th>How sources are used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Field reconstruction retention</td>
+<td>Analytical expected error from source covariance (no time series generated)</td>
+</tr>
+<tr>
+<td>Amplitude retention (lower 10%)</td>
+<td>Ratio of max bipolar amplitude per column of <code>H</code></td>
+</tr>
+<tr>
+<td>Relative localization score</td>
+<td>256 off-dictionary sources activated individually with 16 noise draws each, scanned against the 4,096-source dictionary</td>
+</tr>
+<tr>
+<td>Signal simulation</td>
+<td>1–6 selected sources driven by synthetic waveforms and passed through both layouts' <code>H</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="source-sampling-and-covariance">Source sampling and covariance<a class="headerlink" href="#source-sampling-and-covariance" title="Permanent link">&para;</a></h3>
+<p>The 4,096 dictionary sources (2,048/hemisphere) come from deterministic farthest-point sampling on the retained central cortex; the 256 generation sources (128/hemisphere) are area-weighted triangle samples (median 2.7 mm from the nearest dictionary source). Both sets are frozen in <code>cortical_input_arrays.npz</code>.</p>
+<div class="highlight"><pre><span></span><code>E[j] = 0
+C_j = a² diag(w_1, ..., w_Q),   Σ_q w_q = 1
+C_yy = H C_j Hᵀ + C_epsilon
+</code></pre></div>
+<p>Here <code>w_q</code> is each source's share of cortical area and <code>a = 10 nA m</code>. A <a href="../model-and-metrics/#data-derived-source-prior">data-derived prior</a> can replace the area weights. Implemented in <code>LayoutSearchMetrics</code> (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/layout_search_metrics.py"><code>layout_search_metrics.py</code></a>). Signal simulation groups generation sources into six DK40 atlas ROIs (<a href="../SOURCE_ROI_VALIDATION/">source ROIs</a>).</p>
+<h3 id="waveforms">Waveforms<a class="headerlink" href="#waveforms" title="Permanent link">&para;</a></h3>
+<p>Single-source mode picks one generation source; local mode picks six within one ROI; cross-region mode picks one fixed representative per 1–6 chosen ROIs.</p>
+<div class="highlight"><pre><span></span><code>s_q(t) = 0.65 b_0(t) + 0.50 b_q(t) + 0.30 sin(2π f_q t + φ_q)
+j_q(t) = a sqrt(w̃_q) UnitRMS[ g(t) s_q(t) ]
+g(t)   = 0.12 + Σ_{c ∈ {2.5, 7, 12, 17} s} exp(-0.5 ((t - c) / 0.65 s)²)
+a = 10 nA m,   Σ_q w̃_q = 1,   sqrt( Σ_q mean_t j_q(t)² ) = a
+</code></pre></div>
+<p>Shared <code>b_0</code> and source-specific <code>b_q</code> are 6–18 Hz band-limited Gaussian noise (3rd-order zero-phase Butterworth, unit RMS), <code>f_q ∈ [9, 11]</code> Hz, and <code>φ_q</code> is seeded random phase. Rhythm mode sets <code>g(t) = 1</code>; burst mode applies <code>g(t)</code>. Weights are <code>1</code> (single), normalized area weights (local), or <code>1/K</code> (cross-region). Reconstruction keeps the whole-brain dictionary prior (<code>generate_latents</code> / <code>fit_decoders</code> in <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/simulation/source_reception.py"><code>source_reception.py</code></a> and <code>_single_source_result</code> in <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/simulation/source_reception_v2.py"><code>source_reception_v2.py</code></a>).</p>
+<h2 id="layout-comparison">Layout comparison<a class="headerlink" href="#layout-comparison" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>y_B(t) = H_B j(t) + epsilon_B(t)
+y_X(t) = H_X j(t) + epsilon_X(t)
+z_B(t) = H_B j(t)
+</code></pre></div>
+<p>Reconstruction and localization apply Helmert contrasts <code>P_N</code> (<code>(N − 1) × N</code>, orthonormal rows orthogonal to <code>1</code>) to remove the common reference; <code>standard64</code> has 63 reference-free dimensions. Noise variance is calibrated once at <code>standard64</code> in volts:</p>
+<div class="highlight"><pre><span></span><code>sigma² = 10^(-SNR/10) · tr( P_64 H_B C_j H_Bᵀ P_64ᵀ ) / 63
+</code></pre></div>
+<p>Both layouts use the same <code>sigma</code>, so a layout's effective SNR scales with the brain signal it captures.</p>
+<h2 id="ecg-and-eog">ECG and EOG<a class="headerlink" href="#ecg-and-eog" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>y(t) = H j(t) + a_ECG(t) + a_EOG(t) + epsilon(t)
+</code></pre></div>
+<p>Signal simulation adds synthetic ECG (~72 bpm P–Q–R–S–T template, jittered 0.72–0.95 s, spread via a low-order spatial polynomial) and EOG (five jittered blinks, two eye-centered Gaussian lobes). Spatial RMS at <code>standard64</code> is calibrated to 1× (ECG) and 3× (EOG) the reference-free brain RMS, scaled by <code>0, 0.5, 1, 2, or 4</code>. ECG and EOG apply to signal simulation only.</p>
+<h2 id="default-parameters">Default parameters<a class="headerlink" href="#default-parameters" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Head and reference</td>
+<td>Ernie FEM head; <code>standard64</code> template matched to BioSemi64 names</td>
+</tr>
+<tr>
+<td>Sources</td>
+<td>4,096 dictionary (2,048/hemi) + 256 off-dictionary generation (128/hemi)</td>
+</tr>
+<tr>
+<td>Forward banks</td>
+<td>Candidate bank <code>5,387 × 4,352</code> (4,847 after exposure screen); reference <code>64 × 4,352</code></td>
+</tr>
+<tr>
+<td>Strength, noise, localization</td>
+<td><code>a = 10 nA m</code>, nominal SNR <code>20 dB</code> at <code>standard64</code>, 16 noise draws per generation source</td>
+</tr>
+<tr>
+<td>Signal simulation</td>
+<td>Scored at <code>200 Hz × 20 s</code> (4,000 samples); previewed at <code>50 Hz × 8 s</code> anti-aliased</td>
+</tr>
+</tbody>
+</table>
+<h2 id="local-layout-search">Local layout search<a class="headerlink" href="#local-layout-search" title="Permanent link">&para;</a></h2>
+<p>Regional searches (<code>strict-radius-local/12-shared-spacing</code>, <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/search/local_radius.py"><code>search/local_radius.py</code></a>) place <code>K</code> electrodes (<code>64</code> default, or <code>8, 12, 16, 24, 32, 48</code>) across <code>R</code> disconnected ROI-constrained scalp graph patches with minimum chord spacing <code>s</code> (<code>4 mm</code> default, or any value from <code>0.01</code> to <code>12 mm</code> in <code>0.01 mm</code> steps).</p>
+<ul>
+<li><strong>Centre selection &amp; screening:</strong> Enumerates all centre combinations up to 256 (otherwise a 24-tuple leadfield-power/spread shortlist), seeds 2 starts per tuple (+ Schur/water-filling starts under <code>adaptive</code>), and runs 1-sweep successive halving across up to 6 tuples to keep 2 finalists.</li>
+<li><strong>Exact-construction fallback:</strong> If bounded construction finds no layout for a balanced request (common at wide spacing + small radius), deterministic DFS tries each tuple up to <code>5,000,000</code> nodes (<code>SEARCH_BUDGET.exact_construction_nodes</code>, skipping tuples with &gt; 4,000 pooled candidates). When all tuples are enumerated and exhausted without hitting the node or time limit, <code>diagnostics.infeasibility_certified</code> is set true.</li>
+<li><strong>Convergent refinement:</strong> Up to 4 outer rounds per finalist alternating full-pool CVaR-pruned Fedorov coordinate ascent (up to 8 sweeps, tolerance <code>10⁻⁷</code>), coarse-to-fine centre shifts with Schur/geometric repair, and paired 2-swap unjamming for close pairs (<code>s</code> to <code>2.125 s</code>).</li>
+<li><strong>Objectives:</strong> Default maximizes <code>min(R_field, R_sens)</code> at 20 dB; <code>composite</code> maximizes <code>0.55 · min(R_field, R_sens) + 0.30 · R_field + 0.15 · R_info</code> via Helmert block-determinant Schur updates, plus a 128-anchor dictionary cosine confusion-margin proxy (<code>R_margin</code>) during screening and finalist reranking. Final output always reports <code>field_relative</code>, <code>sensitivity_tail</code>, <code>localization_relative</code>, and <code>conditional_global</code>.</li>
+<li><strong>Deterministic work budget:</strong> Stops at <code>W = exchange_candidates + 30 × exact_tail_evals + 800 × scored_layouts &gt;= 12,000,000</code> (<code>SEARCH_BUDGET.work_budget_units</code>, ~72–79 s on an Apple M3 Ultra for the heaviest 6-region 80 mm adaptive composite run), making results machine-independent. <code>time_limit_seconds</code> (<code>30–900</code>, default <code>135</code>) is a wall-clock safety net outside the cache key; runs cut by it set <code>diagnostics.search_stop.deadline_reached</code> and are not cached.</li>
+</ul>
+<h3 id="minimum-spacing-and-region-capacity">Minimum spacing and region capacity<a class="headerlink" href="#minimum-spacing-and-region-capacity" title="Permanent link">&para;</a></h3>
+<p>Electrode diameter plus edge gap gives <code>min_spacing_mm</code> exactly (<code>0.01–12 mm</code> in <code>0.01 mm</code> steps; recorded as <code>spacing_mm</code>). For <code>s ∈ {6, 8, 10, 12}</code>, <code>configs/radius_capacity.json</code> (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/workflows/radius_capacity.py"><code>radius_capacity.py</code></a>, built by <code>scripts/build_radius_capacity.py</code>) stores per-site, per-radius bounds:</p>
+<ul>
+<li><code>lower</code>: max electrodes placed in one isolated region by farthest-point construction (monotone closure).</li>
+<li><code>upper</code>: min of a greedy clique cover and LP-relaxation bound (no single region can exceed it; <code>null</code> when ≥ 64).</li>
+</ul>
+<p>Requests exceeding <code>upper</code> are refused up front; requests within <code>lower</code> still may fail if nearby regions shrink their shared radius or compete for space. A spacing other than these four (or the 4 mm default) gets no capacity answer and is not refused up front.</p>
+<p>Searches run one at a time on 2 threads with process timeout <code>180 s + max(0, time_limit_seconds - 135 s)</code>. Cache lookup runs before spawning Python and matches request, worker code closure, data packages, and runtime (platform and numerical library versions).</p>
+<h3 id="search-seed-index">Search seed index<a class="headerlink" href="#search-seed-index" title="Permanent link">&para;</a></h3>
+<p>The search seed is the little-endian 4-byte SHA-256 prefix of <code>strict-radius-local/3-external-exposure</code> plus the canonical request (excluding noise model, data prior, allocation, objective, <code>electrode_count</code>, and spacing). Optional <code>seed_index ∈ 1..9</code> (default <code>0</code>, omitted) changes both the search seed and the localization noise stream (<code>2026090901 + index</code>, matched on <code>standard64</code>).</p>
+<p>Variation across seeds <code>0–2</code> on Ernie (<code>AL + AR</code>, 4 mm unless noted; "Sets" = distinct electrode sets across seeds <code>0–4</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>Sets</th>
+<th>Field retention</th>
+<th>Localization retention</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>K = 8, 30 mm</td>
+<td>1</td>
+<td>0.6107 (0)</td>
+<td>0.1666 (0.0310)</td>
+</tr>
+<tr>
+<td>K = 8, 35 mm</td>
+<td>1</td>
+<td>0.6286 (0)</td>
+<td>0.2012 (0.0144)</td>
+</tr>
+<tr>
+<td>K = 8, 40 mm</td>
+<td>2</td>
+<td>0.6615 (0.0178)</td>
+<td>0.2129 (0.0221)</td>
+</tr>
+<tr>
+<td>K = 16, 35 mm</td>
+<td>2</td>
+<td>0.6624 (0.0003)</td>
+<td>0.2581 (0.0412)</td>
+</tr>
+<tr>
+<td>K = 16, 35 mm, 10 mm spacing</td>
+<td>2</td>
+<td>0.6679 (0.0003)</td>
+<td>0.2751 (0.0380)</td>
+</tr>
+<tr>
+<td>K = 8, whole surface, 2 regions, 35 mm</td>
+<td>3</td>
+<td>0.6727 (0.0195)</td>
+<td>0.2046 (0.0158)</td>
+</tr>
+</tbody>
+</table>
+<p>Because localization varies across noise streams about as much as across neighbouring radii, sweeps default to 3 seeds and report mean + range.</p>
+<h3 id="sweeps-and-worker-reuse">Sweeps and worker reuse<a class="headerlink" href="#sweeps-and-worker-reuse" title="Permanent link">&para;</a></h3>
+<p>Sweeps (<code>/api/radius-sweeps</code>, Python service only) run up to 500 combinations of <code>electrode_count</code> × radius × region set × data prior × <code>seed_index</code> (shared noise model, quota, objective, spacing), skipping invalid/over-capacity items and submitting one combination at a time.</p>
+<p>Ernie searches share one warm worker (<code>run_local_radius_compute.py --serve</code>) that loads the head and forward bank once and produces identical results (apart from load time). The warm worker recycles on identity/prior changes, errors/timeouts/cancels, &gt; 3 GiB RSS, 100 requests, 60 s idle after a sweep (120 s otherwise), or before personal-head builds; with less than 2 GiB of memory available it waits 20 s more at most, and outside a sweep a worker that has computed with a data prior goes at once; it also goes when the evaluation lane computes and memory is short for both. Head searches and CLI <code>eeglayoutlab search</code> spawn one-shot workers.</p>
+<h2 id="electrode-editing">Electrode editing<a class="headerlink" href="#electrode-editing" title="Permanent link">&para;</a></h2>
+<p>Loads a saved 8–64 electrode layout with region boundaries (independent noise, no data prior). Electrodes can be disabled/re-enabled or snapped to another bank candidate in the same region (keeping ≥ 2 active electrodes and the parent's minimum spacing; 2 electrodes report localization unavailable). Evaluations share paired noise draws with the parent, pin <code>parent_layout_digest</code> (<code>electrode-editor-parent/1</code>, ignoring parent label/status changes), and are cached separately (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/workflows/electrode_editor.py"><code>electrode_editor.py</code></a>).</p>
+<h2 id="coordinate-evaluation">Coordinate evaluation<a class="headerlink" href="#coordinate-evaluation" title="Permanent link">&para;</a></h2>
+<p>Imported designs (8–64 points in Ernie native mm; <a href="../coordinate-file-interface/">coordinate file interface</a>) reuse bank rows where exact, or project onto the Ernie scalp (≤ 2 mm projection, admissible triangle, ≥ <code>min_spacing_mm</code>). Non-bank rows come from <code>scalp-node-table</code> when installed, else a 1-thread direct FEM solve checking <code>standard64</code> within <code>10⁻⁸</code> and residuals/current within <code>10⁻⁷</code>.</p>
+<h3 id="grid-displacement-test">Grid displacement test<a class="headerlink" href="#grid-displacement-test" title="Permanent link">&para;</a></h3>
+<p>Each region shifts along one seeded random direction by <code>d ∈ {3, 6, 10}</code> mm across 4 deterministic trials on bank candidates via minimum-squared-distance assignment (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/workflows/design_evaluation.py"><code>design_evaluation.py</code></a>). Trials breaking <code>min_spacing_mm</code> are rejected without scores. Both fixed-estimator (<code>H_0</code> applied to <code>y_δ</code>) and recalibrated (<code>H_δ</code> applied to <code>y_δ</code>) explained-energy scores are reported relative to <code>standard64</code>.</p>
+<h3 id="session-robustness">Session robustness<a class="headerlink" href="#session-robustness" title="Permanent link">&para;</a></h3>
+<p>Adds dropout, unequal noise (<code>s = 0.5, 1.0</code>), and cap re-placement (<code>5, 10 mm</code> RMS + 2 mm jitter) on nominal Ernie at 20 dB (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/workflows/design_robustness.py"><code>design_robustness.py</code></a>): <code>standard/1</code> for 64 electrodes and <code>standard/2</code> for 8–63 electrodes (scaling random dropouts to <code>r1 = ceil(K/8)</code> and <code>r2 = ceil(K/4)</code> against matched fractions <code>m = floor(64 r / K + 1/2)</code> on <code>standard64</code>).</p>
+<h3 id="compute-limits">Compute limits<a class="headerlink" href="#compute-limits" title="Permanent link">&para;</a></h3>
+<p>Searches and v1 reception use ≤ 2 threads; v2 reception and coordinate evaluation use 1 thread (10-minute timeout for new-coordinate jobs). Searches run in one execution lane; evaluation, editing and reception in the other. The lanes overlap only when there is memory for both jobs: at least 2 GiB available, plus what the running job has not taken of its budget, about 3 GiB for a search beside a table-backed evaluation (<a href="../installation/#hardware-memory-disk-and-processors">hardware</a>); otherwise the second job waits until there is, or until the first has ended.</p>
+<h2 id="reception-simulation">Reception simulation<a class="headerlink" href="#reception-simulation" title="Permanent link">&para;</a></h2>
+<p>Holds one fixed 8–64 electrode layout (default independent noise, no data prior) and drives single, 6-source local, or 1–6 cross-region sources through both <code>H_X</code> and <code>H_64</code> to reconstruct <code>z(t)</code>. Displays average-referenced potentials (shared µV color scale, no spatial interpolation) using the 50 Hz × 8 s preview while scoring on the full 200 Hz × 20 s waveforms. Evaluated new coordinates cache their <code>K × 4,352</code> forward matrix for reuse across scenarios.</p>
+<h2 id="display-geometry">Display geometry<a class="headerlink" href="#display-geometry" title="Permanent link">&para;</a></h2>
+<p>Scalp and central cortical surfaces come from SimNIBS Ernie (<code>v4.1</code>, CC BY-NC 4.0, <a href="../THIRD_PARTY_NOTICES/#ernie-head-model-and-derived-data">third-party notices</a>), scaled at 100 mm per display unit. Contact markers lift 1.2 mm along the surface normal for visibility only; computations always use exact unshifted coordinates.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../model-and-metrics/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Model and metrics">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Model and metrics
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../references/" class="md-footer__link md-footer__link--next" aria-label="Next: References">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                References
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

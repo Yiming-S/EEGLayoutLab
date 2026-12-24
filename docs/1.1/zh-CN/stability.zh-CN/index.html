@@ -1,0 +1,956 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="在头部模型上设计和比较脑电电极布局。">
+      
+      
+      
+      
+        <link rel="prev" href="../user-manual.zh-CN/">
+      
+      
+      
+        
+          <link rel="alternate" href="../../stability/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>稳定性与版本 - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#稳定性与版本" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              稳定性与版本
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../stability/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入门指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    安装
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    完整安装手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    源码安装说明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manual.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    稳定性与版本
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    稳定性与版本
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#哪些是公开的" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        哪些是公开的
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#哪些不是公开的" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        哪些不是公开的
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#版本可以改什么" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        版本可以改什么
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-与数值" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        key 与数值
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#始终可读" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        始终可读
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#平台" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        平台
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#已知限制" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        已知限制
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#哪些是公开的" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        哪些是公开的
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#哪些不是公开的" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        哪些不是公开的
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#版本可以改什么" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        版本可以改什么
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-与数值" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        key 与数值
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#始终可读" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        始终可读
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#平台" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        平台
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#已知限制" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        已知限制
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/stability.zh-CN.md" title="编辑此页" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="稳定性与版本">稳定性与版本<a class="headerlink" href="#稳定性与版本" title="Permanent link">&para;</a></h1>
+<p>本页说明 EEGLayoutLab 哪些部分是公开的、新版本可以改什么、哪些文件始终可读。从 1.0.0 起公开接口冻结：1.x 版本可以增加内容，只有主版本才会做不兼容的改动（此前 0.x 的次版本可以改动它）（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/design/0007-one-zero-plan.md">计划 0007</a>，决定 Q1 至 Q6）。</p>
+<p>公开接口中的名字记录在 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/contracts/public-surface.json"><code>contracts/public-surface.json</code></a> 中，由 <code>scripts/public_surface.py</code> 从代码生成：Python 的名字和签名、插件声明的语法、reason 码、各命令及其选项和退出码、环境变量以及格式版本；该文件与代码不一致时有测试会失败。结果的成员（函数的返回值、命令的错误文件）不在其中：它们由参考页面（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/python-api.md">Python API</a>、<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/command-line.md">命令行</a>、<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/contracts/api-formats.md">API 格式</a>）说明，由 <code>tests/test_public_results.py</code> 守住。改动公开接口时，要和改动它的代码一起提交，并写进<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/CHANGELOG.md">更新日志</a>。</p>
+<h2 id="哪些是公开的">哪些是公开的<a class="headerlink" href="#哪些是公开的" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Python API：</strong> <code>eeglayoutlab.api</code> 的 <code>__all__</code> 中的名字、它们的参数和抛出的异常，以及 <code>eeglayoutlab.api.__version__</code>。其中的拒绝类以名字、公开的基类和调用方读取的属性（<code>reason</code>、<code>key</code>、<code>detail</code>、<code>package</code>、<code>geometry</code>、<code>event</code>）为公开内容，所在模块和构造函数不属于公开内容（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/python-api.md">Python API</a>）。</li>
+<li><strong>插件 API：</strong> <code>eeglayoutlab.plugins</code> 和 <code>eeglayoutlab.plugins.testing</code>（各自 <code>__all__</code> 中的名字，包括检查工具的 <code>FINDING_CODES</code> 和 <code>CHECKS</code>）；<code>python -m eeglayoutlab.plugins.testing</code> 及其答复 <code>eeglayoutlab-plugin-kit/1</code>；入口点组 <code>eeglayoutlab.noise_models</code>、<code>eeglayoutlab.metrics</code> 和 <code>eeglayoutlab.coordinate_formats</code>；插件声明的语法及其 reason 码（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/plugins.md">插件</a>）。</li>
+<li><strong>命令行：</strong> 各命令及其参数、选项（须写全名，缩写会被拒绝）、退出码、写出的文件，<code>eeglayoutlab doctor --json</code> 和 <code>eeglayoutlab --version</code>（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/command-line.md">命令行</a>）。每个命令完成时退出 0，开始工作后失败时退出 1，开始之前拒绝时退出 2。</li>
+<li><strong>reason 码：</strong> 拒绝的 <code>reason</code>，无论它出现在异常类型、结果文件还是答复里。</li>
+<li><strong>环境变量：</strong></li>
+</ul>
+<!-- public-environment:start -->
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EEGLAYOUTLAB_DATA_DIR</code></td>
+<td>数据目录：数据包、记录和缓存</td>
+</tr>
+<tr>
+<td><code>EEG_REPOSITORY_ROOT</code></td>
+<td>科学根目录，即源码检出（同 <code>--root</code>）</td>
+</tr>
+<tr>
+<td><code>EEG_COMPUTE_PYTHON</code></td>
+<td>执行计算的解释器（同 <code>--python</code>）</td>
+</tr>
+</tbody>
+</table>
+<!-- public-environment:end -->
+
+<ul>
+<li><strong>用户保存或交换的文件格式，</strong> 以其 <code>schema</code> 成员命名（最后一行以另一格式的 <code>format</code> 成员的取值命名），列出代码中出现的每个版本。凡是作为输入的格式，列出的每个版本都能读取；除非 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/contracts/api-formats.md">API 格式</a>另有说明，同一格式的最后一个版本是当前写出的版本：</li>
+</ul>
+<!-- public-formats:start -->
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>格式及其版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设计与坐标</td>
+<td><code>eeg-electrode-design/1</code>; <code>electrode-coordinate-source/1</code>, <code>electrode-coordinate-source/2</code>, <code>electrode-coordinate-source/3</code>, <code>electrode-coordinate-source/4</code>; <code>eeg-personalized-montage/1</code>; <code>eeg-hardware-sizing-reference/1</code></td>
+</tr>
+<tr>
+<td>请求</td>
+<td><code>design-submission/1</code>; <code>eeg-robustness-study/1</code>, <code>eeg-robustness-study/2</code></td>
+</tr>
+<tr>
+<td>结果与记录</td>
+<td><code>design-evaluation/1</code>, <code>design-evaluation/2</code>, <code>design-evaluation/3</code>; <code>electrode-editor/1</code>, <code>electrode-editor/2</code>; <code>source-reception/1</code>, <code>source-reception/2</code>; <code>source-reception-v1/2</code>; <code>source-reception-v2/2</code>; <code>eeglayoutlab-radius-sweep/1</code>, <code>eeglayoutlab-radius-sweep/2</code></td>
+</tr>
+<tr>
+<td>研究与项目</td>
+<td><code>eeg-robustness-study-export/2</code>; <code>research-project/1</code>, <code>research-project/2</code>; <code>research-project-snapshot/1</code>, <code>research-project-snapshot/2</code></td>
+</tr>
+<tr>
+<td>复现包与交付</td>
+<td><code>eeg-reproducibility-bundle/1</code>, <code>eeg-reproducibility-bundle/2</code>; <code>eeg-research-delivery/1</code>, <code>eeg-research-delivery/2</code></td>
+</tr>
+<tr>
+<td>记录与先验</td>
+<td><code>eeg-covariance-summary/1</code>; <code>eeg-data-prior/1</code>; <code>eeg-channel-subset/1</code></td>
+</tr>
+<tr>
+<td>命令行</td>
+<td><code>eeglayoutlab-cli-run/1</code>, <code>eeglayoutlab-cli-run/2</code>; <code>eeglayoutlab-cli-study/2</code>; <code>eeglayoutlab-cli-pareto/1</code>; <code>eeglayoutlab-doctor/2</code></td>
+</tr>
+<tr>
+<td>数据包</td>
+<td><code>eeglayoutlab-data-package/1</code>; <code>eeglayoutlab-data-index/1</code></td>
+</tr>
+<tr>
+<td>插件</td>
+<td><code>eeglayoutlab-plugin-kit/1</code></td>
+</tr>
+<tr>
+<td><code>format</code> 成员的取值（不是 <code>schema</code>）</td>
+<td><code>extension/1</code>：<code>electrode-coordinate-source/4</code> 的 <code>format</code>，即读取插件读出的设计的来源</td>
+</tr>
+</tbody>
+</table>
+<!-- public-formats:end -->
+
+<h2 id="哪些不是公开的">哪些不是公开的<a class="headerlink" href="#哪些不是公开的" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>网页端与本地服务之间的 HTTP API。</strong> 它有文档（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/contracts/api-formats.md">API 格式</a>），并用请求头 <code>X-EEG-API-Version</code> 标明版本，版本变化时页面会要求刷新；但次版本可以改动它（Q2）。</li>
+<li><strong><code>eeglayoutlab</code> 的其他所有模块，</strong> 以及公开模块中未列入 <code>__all__</code> 的名字。</li>
+<li><strong>数据目录和工作区的内部布局。</strong> 请通过命令、应用和 Python API 读取和修改。</li>
+<li><strong>其他环境变量，</strong> 例如托管版、网页端构建和测试所用的变量。</li>
+<li><strong><code>python -m eeglayoutlab.workers.*</code>，</strong> 即服务和命令行启动的计算进程。</li>
+<li><strong>维护者工具：</strong> <code>eeglayoutlab data build</code> 及其写出的格式（<code>eeglayoutlab-data-catalog/1</code>），以及 <code>eeglayoutlab examples run --update-expected</code>。它们只为维护者写了说明，任何版本都可能改变。</li>
+<li><strong>给人看的文字：</strong> 消息、进度、帮助和报告的措辞与语言，例如 <code>eeglayoutlab plugins check</code> 输出的各行（Q6）。程序应依赖的是类型、<code>reason</code> 码、退出码和格式名。</li>
+<li><strong>应用各页面的地址。</strong> 旧地址在整个 1.x 期间都会重定向（0004 第 9 节）。</li>
+</ul>
+<h2 id="版本可以改什么">版本可以改什么<a class="headerlink" href="#版本可以改什么" title="Permanent link">&para;</a></h2>
+<p>版本号为 主版本.次版本.修订版本（MAJOR.MINOR.PATCH）。</p>
+<ul>
+<li><strong>修订版本</strong> 只修复缺陷，不改动任何公开的名字、参数、选项、退出码、reason 码或格式。</li>
+<li><strong>次版本</strong> 可以新增：函数、带默认值的参数、命令、选项、reason 码、格式或某个格式的新版本。它也可以改动非公开的部分，以及下文所说的 key 和数值。</li>
+<li><strong>主版本</strong> 可以删除或改动公开的部分。</li>
+<li><strong>弃用。</strong> 要删除的公开名字、选项或格式，先在某个次版本中弃用：给出 <code>DeprecationWarning</code>（命令行上为一条提示），并写进更新日志。直到下一个主版本才真正删除。</li>
+</ul>
+<p><strong>已有内容上可以增加什么。</strong> 在整个 1.x 中：</p>
+<ul>
+<li>本软件写出的格式（结果、记录、报告、回答）可以增加成员，而不改变其 schema 的版本号。读取它的程序应忽略不认识的成员。</li>
+<li>本软件读取的格式仍然拒绝不认识的成员。次版本可以给输入增加可选成员；较早的版本会拒绝含有该成员的输入。</li>
+<li>插件协议不会增加必需的方法或属性：新能力是一个新协议，插件可以实现，也可以不实现。<code>eeglayoutlab.plugins</code> 的值类只增加带默认值的字段。<code>EvaluatedLayout.SCORES</code> 保持不变；新的评分会放在另一个可选成员中。</li>
+<li>插件的 <code>capabilities: {}</code> 始终表示 1.0 的范围（在 Ernie 上评估 8 到 64 个电极）：某个 1.x 版本向插件开放更多操作或头模型时，只有在 <code>capabilities</code> 中写明它们的插件才会在那里使用（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/plugins.md">插件</a>）。</li>
+</ul>
+<p>插件接口有自己的版本号 <code>eeglayoutlab.plugins.API_VERSION</code>，规则相同；插件用 <code>api</code> 声明它接受的版本范围。</p>
+<h2 id="key-与数值">key 与数值<a class="headerlink" href="#key-与数值" title="Permanent link">&para;</a></h2>
+<p>记录的 key 涵盖了产生它的一切：请求、代码、数据和数值计算库。key 和数值不属于公开接口（Q5）。次版本可以改动某项计算，或只改动它的代码，从而改变其结果的 key。每一次这样的改动都会写在更新日志的“Scientific and identity changes”一节中。这种改动前后，已存的结果不会被复用：再次需要时会重新计算。</p>
+<p>要在不同机器或版本之间比较，请比较数值，而不是 key（<code>eeglayoutlab examples run</code> 按 1e-6 的容差检查）。</p>
+<h2 id="始终可读">始终可读<a class="headerlink" href="#始终可读" title="Permanent link">&para;</a></h2>
+<p>已发布版本写出的每一份记录、设计、复现包、先验和项目，后续版本都能读取，即上面格式表中列出的各版本（0001 第 8 节）。读取旧版本时也可能转换它：0.3 的扫描结果在被修改时保存为 <code>/2</code>。<code>eeglayoutlab workspace import-legacy</code> 会把 0.3 及更早版本 Node 主机的记录复制到工作区。</p>
+<h2 id="平台">平台<a class="headerlink" href="#平台" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>支持：</strong> Apple 芯片（arm64）的 macOS 和 x86_64 的 Linux。不支持原生 Windows。</li>
+<li><strong>Python：</strong> 源码安装支持 3.11 至 3.13；conda 包使用 Python 3.11。</li>
+<li><strong>数值一致：</strong> 在 macOS arm64 上，各版本之间的结果按逐位一致检查；在 Linux 上，按各测试记录的容差检查。</li>
+</ul>
+<h2 id="已知限制">已知限制<a class="headerlink" href="#已知限制" title="Permanent link">&para;</a></h2>
+<ul>
+<li>选用了插件的计算进程中途退出时，失败信息会列出所有选用的插件以及信号或退出状态，但不会指出当时正在运行的是哪一个。</li>
+<li>格式插件写出的文件名，只要含有当前运行的 Python 的 Unicode 版本尚未分配的字符就会被拒绝，即使它本可以是一个独立的文件；因为较新的 Unicode 可能把它和另一个名字视为同一个文件。网页端用浏览器自带的 Unicode 版本检查，因此浏览器的版本比 Python 旧时，会拒绝一些服务本可接受的名字。</li>
+<li>联合搜索的拒绝只显示其代码，不会指出涉及的是哪个头模。</li>
+<li>重新构建已发布的头模时，每个阶段都会重新计算，不会复用已发布构建中的阶段。构建器记录旧代码的列表（<code>SAME_STAGE_CODE</code>）位于构建器自身的闭包内，本版本不改动它。</li>
+<li>命令行借助网页端的翻译目录以英文显示服务的拒绝消息；目录中没有的文本按服务原文显示，即中文；计算过程中的进度信息也是中文。</li>
+<li><code>channels</code>、<code>pareto</code> 和 <code>design</code> 在同一步里检查输入并计算：其中由 Python 作为 <code>ValueError</code> 抛出的数值失败（NumPy 的 <code>LinAlgError</code>）与拒绝一样退出 2，而不是 1。</li>
+<li>Python API 的四个拒绝类（<code>PluginRunError</code>、<code>FormatRunError</code>、<code>MappedLayoutRefusal</code>、<code>HeadSearchRefusal</code>）无法经 pickle 往返：它们所在的模块属于计算进程的闭包，本版本不改动这些模块。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="页脚" >
+        
+          
+          <a href="../user-manual.zh-CN/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 使用手册">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                上一页
+              </span>
+              <div class="md-ellipsis">
+                使用手册
+              </div>
+            </div>
+          </a>
+        
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

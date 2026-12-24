@@ -1,0 +1,3280 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../historical-studies/">
+      
+      
+        <link rel="next" href="../python-api/">
+      
+      
+        
+          <link rel="alternate" href="../" hreflang="en">
+        
+          <link rel="alternate" href="../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Command line - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#command-line" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Command line
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model-and-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#result-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Result files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#request-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options-and-request-members" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options and request members
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Error files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#doctor---json" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        doctor --json
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#python-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python workers
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#result-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Result files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#request-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options-and-request-members" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options and request members
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Error files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#doctor---json" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        doctor --json
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#python-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python workers
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/command-line.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h1>
+<p><code>eeglayoutlab</code> runs all nine scientific commands, the reproducible examples, and data-package management in pure Python without a browser or Node.js. Every run uses the same normalizers, result validators, Python workers, thread limits, and SHA-256 scientific identities as the web service—so request keys match the web service on the same installation—without touching the web service's queue, library, or projects.</p>
+<p>In an installed Conda environment, run <code>eeglayoutlab</code> directly; in a source checkout, run <code>.venv/bin/eeglayoutlab</code>:</p>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>--help
+</code></pre></div>
+<p>Bare <code>eeglayoutlab</code>, <code>eeglayoutlab help</code>, <code>eeglayoutlab --help</code>, and <code>eeglayoutlab -h</code> all print the same complete public command-line summary and exit <code>0</code> (<code>eeglayoutlab version</code>, <code>--version</code>, and <code>-V</code> print the installed version; extra arguments after <code>help</code> or <code>version</code> are refused with exit <code>2</code>).</p>
+<p><code>--root DIR</code> names a source checkout (its <code>data/</code> packages, its records of 0.3 and earlier under <code>results/v2/</code>, its <code>.runtime/</code> interpreters, its built interface and documentation), defaulting to <code>EEG_REPOSITORY_ROOT</code>, else the checkout that holds the package. An installed Conda environment has no scientific root and needs no <code>--root</code>: the commands run on the package and its resources (the configurations, the Ernie atlas and mapping, the package index, the examples' inputs), read the data packages in the data directory and keep records there. The managed interpreter is <code>.runtime/simnibs-4.6.0/bin/python</code> if present, else <code>.runtime/compute-linux-64/bin/python</code>. Default Ernie searches resolve the compute interpreter in order: <code>--python</code>, <code>EEG_COMPUTE_PYTHON</code>, managed interpreter, Conda <code>bin/python</code>, or <code>python3</code>. <code>evaluate</code>, <code>study</code>, <code>eeg-summary</code>, <code>prior</code>, <code>search --head</code>, <code>design --reader</code> and <code>export --writer</code> prefer the managed interpreter when present: where the root has one, <code>--python</code> (like <code>EEG_COMPUTE_PYTHON</code>) sets only the interpreter of default Ernie searches, and these commands run in the managed interpreter whatever <code>--python</code> names.</p>
+<h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eeglayoutlab quickstart [WORKSPACE] [--root DIR] [--port N] [--static DIR] [--docs DIR] [--data-dir DIR] [--from URL\|DIR] [--from-root DIR] [--base-only] [--examples] [--verify] [--no-browser] [--cache-only] [--clear-interrupted]</code></td>
+<td>Optional workspace (defaults to current dir if already a workspace, else <code>~/eeglayoutlab-workspace</code>)</td>
+<td>Installs/links missing model data, optionally runs <code>--verify</code> smoke checks, and opens the local web app on <code>127.0.0.1</code></td>
+</tr>
+<tr>
+<td><code>eeglayoutlab doctor [--root DIR] [--static DIR] [--docs DIR] [--data-dir DIR] [--workspace DIR] [--python PATH] [--smoke] [--json]</code></td>
+<td>Optional root, static/docs/data dirs, workspace (auto-detects current dir or <code>~/eeglayoutlab-workspace</code> read-only without locking or creating files), or interpreter; <code>--smoke</code> runs Examples 1, 2, and 4 in a temp directory</td>
+<td>Checks the root (a checkout, or the installed package), Python runtime, model data, static UI, package/record caches, and workspace assets/queue (<code>--json</code> emits <code>eeglayoutlab-doctor/2</code> with launch tokens redacted; <code>--smoke</code> verifies <code>1e-6</code> scores)</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab serve [WORKSPACE] [--root DIR] [--port N] [--static DIR] [--docs DIR] [--no-browser] [--cache-only] [--clear-interrupted] [--no-plugins]</code></td>
+<td>Workspace directory (default: current directory)</td>
+<td>Serves the web app and <code>/docs/</code> (if built) on <code>127.0.0.1</code> with session + CSRF protection; <code>--static</code> and <code>--docs</code> default to the checkout's <code>webapp/dist/client</code> and <code>site</code>, or in an installed environment to <code>$PREFIX/share/eeglayoutlab/web</code> and <code>docs</code>; <code>--no-plugins</code> lists and offers no <a href="../plugins/">plugin</a>, whatever is enabled</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab plugins [--refresh] [--root DIR] [--python PATH] [--data-dir DIR]</code>, <code>plugins enable\|disable DISTRIBUTION</code>, <code>plugins check DISTRIBUTION [GROUP NAME]</code> (<code>GROUP</code>: <code>noise_models</code>, <code>metrics</code>, <code>coordinate_formats</code>)</td>
+<td>A <a href="../plugins/">plugin</a> distribution installed in the interpreter that computes (the evaluation and search interpreters of the root, or <code>--python</code>)</td>
+<td>Lists each environment's plugins with their status (<code>ready</code>, <code>disabled</code>, <code>refused</code>) and reason; enables or disables a distribution in each environment that has it (<code>extensions/enabled.json</code> in the data directory); <code>check</code> runs the conformance kit (<code>kit &lt;check&gt;: ok\|FAIL</code> lines, then <code>PASS</code> or <code>FAIL</code>). Exit <code>1</code> when an environment cannot be probed or a check fails, <code>2</code> for a request that cannot be done (<code>not_installed</code>, <code>not_enabled</code>, …)</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab workspace import-legacy [WORKSPACE] [--root DIR] [--queue-directory DIR] [--dry-run]</code></td>
+<td>Legacy Node queue directory (default <code>R/results/web-service</code>; without a checkout, <code>$PREFIX/share/eeglayoutlab/root/results/web-service</code> while an older installation's records of 0.3 and earlier are there, else <code>--queue-directory</code> is required) and target workspace</td>
+<td>Verifies checksums and copies legacy projects, robustness studies, and completed signal records into the workspace</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab design FILE... --out DESIGN.json [--name NAME] [--regions N] [--unit U] [--root DIR]</code></td>
+<td>BIDS pair (Ernie native, MNI, or digitized landmarks), <code>.elc</code>/<code>.sfp</code>, 10-05 label list, layout CSV, design JSON, or completed search run of 8–63 channels or of 64 balanced channels (a 64-channel <code>adaptive</code> run is refused). <code>--regions 1\|2\|3\|4\|6</code> assigns balanced regions (≥ 2/region) when absent; <code>--unit mm\|cm\|m</code> sets <code>.sfp</code> units</td>
+<td><code>eeg-electrode-design/1</code> with electrode names and source metadata</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab design FILE... --reader NAME [--reader-options JSON] --out DESIGN.json [--name NAME] [--regions N] [--python PATH]</code></td>
+<td>1–16 files of ≤ 64 KiB, read by an enabled coordinate-format <a href="../plugins/">plugin</a> in the evaluation interpreter (the root's managed interpreter when it has one, else <code>--python</code>) within 30 s (not with <code>--unit</code>)</td>
+<td>The design, its <code>source_metadata</code> an <code>electrode-coordinate-source/4</code> (the plugin, its options, each file's SHA-256); exit <code>2</code> when refused before the plugin runs, <code>1</code> when it fails once it runs</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --format F --out-dir DIR [--labels yes\|no] [--root DIR]</code></td>
+<td><code>DESIGN.json</code> or any completed <code>8–64</code> channel <code>radius-search</code> result JSON</td>
+<td><code>bids</code>, <code>mni</code>, <code>mne</code> (<code>.elc</code>), <code>eeglab</code> (<code>.sfp</code>), or 2D <code>svg</code> (<code>--labels yes\|no</code>)</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --writer NAME [--writer-options JSON] --out-dir DIR [--python PATH]</code></td>
+<td>As <code>--format</code>, written by an enabled coordinate-format <a href="../plugins/">plugin</a> instead, in the evaluation interpreter as for <code>design --reader</code> (not with <code>--format</code> or <code>--labels</code>)</td>
+<td>1–16 files, every name checked before any is written, and refused (exit <code>1</code>, nothing written) when the file system of <code>DIR</code> holds two of them as one file; files of those names in <code>DIR</code> are replaced</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab evaluate REQUEST.json... --out-dir DIR [--data-prior PRIOR.json] [--root DIR] [--python PATH]</code></td>
+<td>Evaluation <a href="#request-files">request files</a>: a request, or a <code>design-submission/1</code> envelope that names its electrodes; computed in the evaluation interpreter (the root's managed interpreter when it has one, else <code>--python</code>)</td>
+<td>One <code>&lt;name&gt;.result.json</code> per request</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42 --out-dir DIR [...]</code></td>
+<td>Design + flags: <code>--action evaluate\|perturb</code>, <code>--noise iid\|spatial_10\|spatial_20\|spatial_40\|brain_background</code>, <code>--conductivity skull_x0.5\|skull_x2</code>, <code>--head ID</code>, <code>--robustness standard/1\|standard/2</code> (64: <code>standard/1</code>; 8–63: <code>standard/2</code>), <code>--data-prior PRIOR.json</code>, <code>--min-spacing MM</code> (0.01–12 mm in steps of 0.01, default 4; cross-head enforces 0.75×), <code>--noise-plugin NAME [--noise-options JSON]</code> (an enabled noise-model <a href="../plugins/">plugin</a> instead of <code>--noise</code>), <code>--metric NAME [--metric-options NAME JSON]</code> (an enabled metric plugin; repeat for up to 8). Plugins: <code>evaluate</code> on Ernie only, not with <code>--conductivity</code>, <code>--head</code>, <code>--robustness</code> or <code>--data-prior</code></td>
+<td><code>request.result.json</code> (<code>design-evaluation/3</code> when a plugin is selected)</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab search REQUEST.json... --out-dir DIR [--data-prior PRIOR.json] [--time-limit SECONDS] [--root DIR] [--python PATH]</code></td>
+<td>Search <a href="#request-files">request files</a> (optional top-level <code>time_limit_seconds</code>; <code>--time-limit</code> overrides all)</td>
+<td>One <code>&lt;name&gt;.result.json</code> per request</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab search --regions N --radius MM --mode M --out-dir DIR [...]</code></td>
+<td>Inline search flags: <code>--mode whole_surface\|low_hair\|preset</code>, <code>--masks CODE,...</code>, <code>--electrodes 8\|12\|16\|24\|32\|48\|64</code> (default 64), <code>--allocation balanced\|adaptive</code>, <code>--objective min\|composite\|field</code>, <code>--noise ...</code>, <code>--min-spacing MM</code> (0.01–12 mm in steps of 0.01, default 4) (checked against <code>configs/radius_capacity.json</code>), <code>--seed-index 0–9</code> (<a href="../method-details/#search-seed-index">method details</a>), <code>--head HEAD_ID</code> (installed <code>head-&lt;id&gt;</code> packages only, not personal heads; no <code>--data-prior</code>; <a href="../model-and-metrics/#searching-on-another-head">searching on another head</a>), <code>--data-prior PRIOR.json</code>, <code>--time-limit SECONDS</code></td>
+<td><code>search.result.json</code></td>
+</tr>
+<tr>
+<td><code>eeglayoutlab eeg-summary RECORDING... --out-dir DIR [--band 1,40] [--epoch 2] [--label TEXT] [--root DIR] [--python PATH]</code></td>
+<td>EDF/EDF+C, BDF, BrainVision <code>.vhdr</code>, or EEGLAB <code>.set</code> recordings (read in place)</td>
+<td>One <code>&lt;name&gt;.summary.json</code> (<code>eeg-covariance-summary/1</code>) per recording; <code>--label</code> names the summary of a single recording and is refused with several</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab prior SUMMARY.json\|DIR... --out PRIOR.json [--root DIR] [--python PATH]</code></td>
+<td>Single-band covariance summaries or directories</td>
+<td><code>eeg-data-prior/1</code> with region gains, noise, and leave-one-out summary</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab channels SUMMARY.json\|DIR... --out SUBSET.json [--test FILE,...\|DIR] [--prior PRIOR.json] [--counts 8,16,24,32] [--draws 200] [--seed 1] [--figure FIGURE.svg]</code></td>
+<td>Training summaries, optional held-out test summaries, and optional prior (fitted without the test recordings: a prior fitted on one is refused, matched by SHA-256)</td>
+<td><code>eeg-channel-subset/1</code> + optional SVG error curve</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab pareto RUN.result.json... --out PARETO.json [--objectives LIST]</code></td>
+<td><code>evaluate</code> and <code>search</code> results from one evaluation condition (<code>--head</code> searches group with that head; under a plugin noise model, also one plugin code, its <code>identity_sha256</code>). Objectives (default <code>field,sensitivity,localization</code>): <code>field</code>, <code>sensitivity</code>, <code>localization</code>, <code>p90</code>, <code>area</code>, <code>electrode_count</code>, <code>dropout</code>, <code>dropout_eighth</code>, <code>impedance</code>, <code>replacement</code>. Runs differing only in <code>--seed-index</code> merge into one row with mean, <code>seeds</code>, <code>files</code>, and <code>ranges</code></td>
+<td><code>eeglayoutlab-cli-pareto/1</code>: Pareto rank, dominating count, values, and excluded files</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab study STUDY.json --out-dir DIR [--root DIR] [--python PATH]</code></td>
+<td>Robustness study JSON (<code>noise_seeds</code>, <code>grid_displacements</code>, or <code>heads</code>)</td>
+<td><code>study.json</code> (case summaries + quantiles) and <code>cases/NN.result.json</code></td>
+</tr>
+<tr>
+<td><code>eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--python PATH] [--skip-cross-head]</code></td>
+<td>Runs <code>examples/</code> and checks all 39 scores against <code>examples/expected.json</code> within <code>1e-6</code> (<code>--skip-cross-head</code> runs 1, 2, 4; Linux also needs <code>scalp-node-table</code>; <code>--update-expected</code> is a non-public checkout-only maintainer flag that rewrites <code>examples/expected.json</code>, whose copy in the package <code>python -m eeglayoutlab.adapters.resources --write</code> then updates)</td>
+<td><code>examples/outputs/</code> in a checkout, or <code>./eeglayoutlab-examples</code> in Conda, where the inputs are the package's copies and an <code>--out-dir</code> inside the environment is refused</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab data [--data-dir DIR] list\|verify\|install\|compose\|remove</code></td>
+<td>Data packages from <code>data/packages.json</code> (<code>--from URL\|DIR</code> for mirror; installed packages are read in the data directory, <code>--compose</code> also links them into a checkout, and the installed environment refuses <code>compose</code>; <code>data build</code> is a non-public checkout-only maintainer tool; <a href="../data-packages/">data packages</a>)</td>
+<td>Verified read-only packages in user data store</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab help \| --help \| -h</code>, <code>eeglayoutlab version \| --version \| -V</code></td>
+<td>None (extra arguments exit <code>2</code>)</td>
+<td>Complete public command-line summary (<code>help</code>/<code>--help</code>/<code>-h</code>/bare <code>eeglayoutlab</code>) or installed version (<code>version</code>/<code>--version</code>/<code>-V</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The request files of <code>evaluate</code> and <code>search</code>, the request each command-line option sets, and the error file are described below; coordinate formats are in <a href="../coordinate-file-interface/">coordinate file interface</a>. In a batch of <code>evaluate</code> or <code>search</code>, <code>&lt;name&gt;</code> is the request file's name without <code>.json</code> (<code>request</code> for <code>evaluate --design</code>, <code>search</code> for an inline search); two request files of one name, ignoring case, would write one file and refuse the run (exit <code>2</code>). A failed request writes <code>&lt;name&gt;.error.json</code> (<a href="#error-files">error files</a>), with its message on stderr as <code>failed: &lt;message&gt;</code>; a failed recording of <code>eeg-summary</code> or case of <code>study</code> is reported on stderr, and in <code>study.json</code> for a case.</p>
+<p><code>eeglayoutlab doctor</code> performs strictly read-only storage and workspace inspection: it never acquires <code>.eeglayoutlab/lock</code> (so it runs safely alongside an active <code>serve</code> instance), never creates directories, and always omits <code>runtime.json</code> launch tokens from both terminal and <code>--json</code> (<code>eeglayoutlab-doctor/2</code>) outputs. It checks that the data directory (<code>--data-dir</code>, else <code>EEGLAYOUTLAB_DATA_DIR</code>, else the platform's default) can be written, since the service keeps its records and caches there; the root is only read, so a read-only root is not a failure. <code>--data-dir</code> also names the directory whose packages and records it counts. The records that 0.3 and earlier kept under a checkout's <code>results/v2/*_jobs</code>, or that an older installation left in <code>$PREFIX/share/eeglayoutlab/root/results/v2</code>, which the library lists read-only, are counted apart (<code>[INFO] Records of 0.3 and earlier: …</code> when there are any; <code>legacy_records</code> in the JSON). Passing <code>--workspace DIR</code> explicitly exits <code>1</code> if <code>DIR</code> is missing or holds an unreadable workspace marker or <code>queue.json</code>; omitting <code>--workspace</code> reports <code>[INFO]</code> with <code>0</code> failures when no workspace exists yet.</p>
+<p><code>--time-limit SECONDS</code> sets the wall-clock safety net for <code>search</code> (<code>30–900</code>, default <code>135</code>; rejected by <code>evaluate</code>). Because searches stop at a fixed work budget (<a href="../method-details/#local-layout-search">method details</a>), the limit only triggers on slow runs and does not enter the request or cache key (worker timeout scales as <code>180 s + max(0, limit - 135 s)</code>). A cut search still writes its result file, prints a warning on stderr, and exits <code>0</code>.</p>
+<h2 id="exit-codes">Exit codes<a class="headerlink" href="#exit-codes" title="Permanent link">&para;</a></h2>
+<p>Each command's exit codes are part of its public surface (<a href="../stability/">stability</a>). One rule holds for every command: <code>0</code> when it is done, <code>1</code> when it failed once its work began, <code>2</code> when it was refused before it began (a usage error, an input that cannot be read or is refused). In <code>evaluate</code>, <code>search</code> and <code>eeg-summary</code> each request or recording is part of the work: one that the checks refuse, by a plugin that cannot be used too, is its own failure (<code>1</code>, its error file, or its line on stderr for a recording), wherever it is in the batch. What is checked before the first one runs refuses the whole command (<code>2</code>, nothing written): a request file or a recording that cannot be read (missing, a folder, not readable), two that would write one file, an option that is refused (<code>eeg-summary</code>'s <code>--band</code>, <code>--epoch</code> and <code>--label</code> among them); in <code>study</code> a root without the base model data (the message names the package <code>base</code> and the command that installs it), and a case that cannot be prepared (a head that is not installed, a condition or an input), wherever the case is. An unexpected error exits <code>1</code> too, with its message, or a traceback where the command has no message for it. Top-level help (bare <code>eeglayoutlab</code>, <code>help</code>, <code>--help</code>, <code>-h</code>) and version (<code>version</code>, <code>--version</code>, <code>-V</code>) exit <code>0</code> (or <code>2</code> when given extra arguments). A command interrupted (Ctrl+C) is a failure of its own, not one of its outcomes: <code>evaluate</code>, <code>search</code>, <code>study</code>, <code>eeg-summary</code> and <code>prior</code> stop the worker that runs (its whole process group) and wait for it, print <code>interrupted</code> on stderr and exit <code>130</code>, as a shell reports a command that SIGINT ended. The request, recording or case that was running writes nothing, and an interrupted <code>study</code> writes no file. <code>data install</code> stopped by Ctrl+C or SIGTERM deletes the package it had begun to write, keeps those it installed before, and exits <code>130</code> or <code>143</code>; on SIGTERM it names them. <code>data remove</code> stopped after it moved the package away has removed it; on SIGTERM (<code>143</code>) it says whether the package is still installed (<a href="../data-packages/">data packages</a>).</p>
+<p>In <code>evaluate</code> and <code>search</code>, a request that passes its own checks in a root without the base model data fails (<code>1</code>): its error file holds the service's message for it, <code>尚未安装基础模型数据（数据包 base）；未进行计算</code>, and the terminal prints it in English with the command that installs <code>base</code>.</p>
+<p>A search for one layout shared by several heads (<code>design_head_ids</code>) needs at least two installed design heads. When fewer than two are installed, or a head it names is not, its request fails (<code>1</code>) with a message that names every head package missing and the command that installs each (<code>eeglayoutlab data install head-&lt;id&gt;</code>; with <code>--from</code> a mirror for a head that is not published).</p>
+<p>Options are named in full: a shortened option (<code>--js</code> for <code>--json</code>) is a usage error, exit <code>2</code>, so that an option added later cannot change what a shortened one meant.</p>
+<!-- exit-codes:start -->
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th><code>0</code></th>
+<th><code>1</code></th>
+<th><code>2</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eeglayoutlab --version</code></td>
+<td>the version was printed</td>
+<td>—</td>
+<td>an argument after it: a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab help</code></td>
+<td>the help was printed</td>
+<td>—</td>
+<td>an argument after it: a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab serve</code></td>
+<td>the service stopped, or it was already running and was opened</td>
+<td>the service could not start or stop cleanly</td>
+<td>refused before the service starts: the service's packages are missing, the root or the data directory cannot be used, no workspace was named without a terminal or none was chosen, the workspace is the Node host's queue directory, cannot be opened or another process holds it, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab workspace import-legacy</code></td>
+<td>nothing was refused</td>
+<td>a record was refused</td>
+<td>refused before anything was copied: pydantic is missing, the root or the queue directory cannot be used, no workspace was named without a terminal or none was chosen, the workspace cannot be opened or it is in use, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab quickstart</code></td>
+<td>the data were ready and the app ran</td>
+<td>the data could not be installed or verified, or as <code>serve</code></td>
+<td>refused: the root or the data directory cannot be used, or as <code>data install</code>, <code>examples run</code> (<code>--verify</code>) and <code>serve</code>, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab doctor</code></td>
+<td>no check failed</td>
+<td>a check failed</td>
+<td>the root cannot be found, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab data list</code></td>
+<td>done</td>
+<td>it failed: a file cannot be read or written</td>
+<td>a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab data verify</code></td>
+<td>done</td>
+<td>a package differs from its manifest or is not installed, or a file cannot be read</td>
+<td>a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab data remove</code></td>
+<td>done</td>
+<td>it failed: a file cannot be removed, or the package is a symbolic link</td>
+<td>refused: the package is not installed, another install or removal is working in the data directory, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab data install</code></td>
+<td>done</td>
+<td>it failed once it began: a manifest or an archive cannot be read or does not match, a file cannot be written, or placing the packages (<code>--compose</code>) failed</td>
+<td>refused before any package was installed: a package that does not exist, an index that cannot be read, a package that does not accept this version, a package without a download URL asked for without <code>--from</code>, a package that is installed but damaged (the message gives the command that repairs it), another install or removal working in the data directory, a root that cannot be used or written, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab data compose</code></td>
+<td>done</td>
+<td>it failed once it began: a path conflicts, or a file cannot be read or written</td>
+<td>refused before anything was compared: a package that is not installed, a root that is no checkout or cannot be used or written, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab plugins</code></td>
+<td>every environment was listed</td>
+<td>an environment could not be probed</td>
+<td>the root cannot be found, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab plugins enable</code></td>
+<td>done</td>
+<td>an environment could not be probed, or the enablement cannot be written</td>
+<td>it cannot be done, with its reason (<code>not_installed</code>, ...), or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab plugins disable</code></td>
+<td>done</td>
+<td>an environment could not be probed, or the enablement cannot be written</td>
+<td>it cannot be done, with its reason (<code>not_enabled</code>, ...), or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab plugins check</code></td>
+<td>every rule holds</td>
+<td>a check failed, or an environment could not be probed</td>
+<td>it cannot be done, with its reason (<code>not_installed</code>, <code>not_enabled</code>, ...), or a usage error</td>
+</tr>
+<tr>
+<td><code>python -m eeglayoutlab.plugins.testing</code></td>
+<td>every rule holds</td>
+<td>a rule failed, or the kit stopped</td>
+<td>no such entry, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab examples run</code></td>
+<td>every score is within its tolerance</td>
+<td>a score differs, an example did not run, or a step failed</td>
+<td>refused before any example ran: the root, its examples or the output directory cannot be used, or a usage error</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab design</code></td>
+<td>the design was written</td>
+<td>a format plugin failed once it ran (nothing was written), or the design cannot be written</td>
+<td>refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab export</code></td>
+<td>the files were written</td>
+<td>a format plugin failed once it ran, or two of its files would be one file on the disk (nothing was written), or the files cannot be written</td>
+<td>refused before anything was written: a usage error, an input that cannot be read or is refused, or a format plugin that cannot be used</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab evaluate</code></td>
+<td>every request, recording or case was computed and written</td>
+<td>a request, recording or case failed or was refused, a plugin that cannot be used among them (its error is written or reported; the others were computed), or what was computed cannot be written</td>
+<td>refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab search</code></td>
+<td>every request, recording or case was computed and written</td>
+<td>a request, recording or case failed or was refused, a plugin that cannot be used among them (its error is written or reported; the others were computed), or what was computed cannot be written</td>
+<td>refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab eeg-summary</code></td>
+<td>every request, recording or case was computed and written</td>
+<td>a request, recording or case failed or was refused, a plugin that cannot be used among them (its error is written or reported; the others were computed), or what was computed cannot be written</td>
+<td>refused before any was computed: a usage error, a file that cannot be read, or an option or a prior that is refused</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab study</code></td>
+<td>every request, recording or case was computed and written</td>
+<td>a case failed (its error is in <code>study.json</code>; the others were computed), or the study failed once its cases began, or what was computed cannot be written</td>
+<td>refused before any was computed: a usage error, a file that cannot be read, an option or a prior that is refused, or the base model data is not installed</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab prior</code></td>
+<td>the prior was written</td>
+<td>the fit failed, a summary it cannot use among its causes, or the prior cannot be written</td>
+<td>refused before the fit: a usage error, no summary found, or a file that cannot be read or is no covariance summary</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab channels</code></td>
+<td>the report was written</td>
+<td>the report or the figure cannot be written</td>
+<td>refused: a usage error, or an input that cannot be read or is refused</td>
+</tr>
+<tr>
+<td><code>eeglayoutlab pareto</code></td>
+<td>the report was written</td>
+<td>the report cannot be written</td>
+<td>refused: a usage error, or an input that cannot be read or is refused</td>
+</tr>
+</tbody>
+</table>
+<!-- exit-codes:end -->
+
+<p><code>eeglayoutlab data build</code> and <code>examples run --update-expected</code> are the maintainer's tools and not public (<a href="../stability/">Stability</a>); <code>data build</code> exits as <code>data list</code> does.</p>
+<h2 id="result-files">Result files<a class="headerlink" href="#result-files" title="Permanent link">&para;</a></h2>
+<p><code>evaluate</code> and <code>search</code> write <code>eeglayoutlab-cli-run/2</code> (<code>export</code>, <code>design</code> and <code>pareto</code> also read the <code>eeglayoutlab-cli-run/1</code> files of 0.3 and earlier):</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"eeglayoutlab-cli-run/2"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="s2">"design-evaluation"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"request"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"evaluate"</span><span class="p">,</span><span class="w"> </span><span class="nt">"design"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"..."</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"radius_mm"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="nt">"seed"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;request key&gt;"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"identity"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"design-evaluation-cache/2"</span><span class="p">,</span><span class="w"> </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"&lt;module&gt;"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;sha256&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"eeglayoutlab/resources/&lt;path&gt;"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;sha256&gt;"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"base"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;content sha256&gt;"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"threads"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"runtime"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"platform"</span><span class="p">:</span><span class="w"> </span><span class="s2">"osx-arm64"</span><span class="p">,</span><span class="w"> </span><span class="nt">"distributions"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"numpy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;version build&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"..."</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"annotation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"electrode_names"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"..."</span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"result"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"design-evaluation/2"</span><span class="p">,</span><span class="w"> </span><span class="nt">"nominal"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"field_relative"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>identity.schema</code> names the kind of identity and its version; <code>identity.code</code> holds the digests of the modules the worker imports (its import closure, by module name), then those of the resources its modules declare (<code>eeglayoutlab/resources/&lt;path&gt;</code>: the configurations, the atlas, the mapping), so an edit of one of them changes every key of that worker; <code>identity.data</code> names each data package by the SHA-256 of its content; <code>identity.runtime</code> names the platform and the numerical distributions of the interpreter, with no path; <code>annotation</code> preserves electrode names outside the scientific request. A coordinate evaluation's <code>result.provenance.code_sha256</code> is the SHA-256 of the JSON text of <code>identity.code</code>. <code>study</code> writes <code>eeglayoutlab-cli-study/2</code> with case requests, keys, summaries, and Type-7 quantiles (per-case identities for <code>heads</code>, shared identity otherwise).</p>
+<p>Because keys name the platform and the versions and builds of the numerical libraries, compare numerical scores—not keys—across machines (<code>eeglayoutlab examples run</code> checks within <code>1e-6</code>).</p>
+<h2 id="request-files">Request files<a class="headerlink" href="#request-files" title="Permanent link">&para;</a></h2>
+<p><code>evaluate REQUEST.json...</code> reads one JSON object per file: an evaluation request, or a <code>design-submission/1</code> envelope that adds the electrodes' names to one.</p>
+<table>
+<thead>
+<tr>
+<th>Member of an evaluation request</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action</code></td>
+<td>Required. <code>evaluate</code> scores the design; <code>perturb</code> runs the displacement trials within the forward bank.</td>
+</tr>
+<tr>
+<td><code>design</code></td>
+<td>Required. An <code>eeg-electrode-design/1</code> object: <code>schema</code>, <code>coordinate_system</code> (<code>ernie_native_mm</code>), <code>unit</code> (<code>mm</code>), optional <code>name</code>, <code>xyz_mm</code> (8 to 64 distinct points, at least the minimum spacing apart) and <code>region_indices</code> (one region per point: <code>0</code> to <code>R-1</code> for <code>R</code> of 1, 2, 3, 4 or 6; balanced for 64 points, at least 2 per region for 8 to 63). Other members of the design are dropped.</td>
+</tr>
+<tr>
+<td><code>radius_mm</code></td>
+<td>Required. <code>3</code>, <code>6</code> or <code>10</code>.</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>Required. An integer from <code>0</code> to <code>9999</code>.</td>
+</tr>
+<tr>
+<td><code>noise_model</code></td>
+<td>Optional. <code>{"kind": "iid"}</code> (the default, left out of the key), <code>{"kind": "spatial", "rho": 0.5, "length_mm": 10, 20 or 40}</code>, <code>{"kind": "brain_background", "fraction": 0.5}</code>, or a noise-model <a href="../plugins/">plugin</a>, <code>{"kind": "plugin", "id": NAME, "options": {...}}</code>. Not with <code>data_prior</code>, except <code>{"kind": "iid"}</code>.</td>
+</tr>
+<tr>
+<td><code>data_prior</code></td>
+<td>Optional. The <code>request</code> member of an <code>eeg-data-prior/1</code> file (<code>region_gain</code>, seven numbers; <code>rho</code>; <code>length_mm</code>). Not with a <code>noise_model</code> other than <code>{"kind": "iid"}</code>, nor with <code>head_id</code>.</td>
+</tr>
+<tr>
+<td><code>conductivity_scenario</code></td>
+<td>Optional. <code>skull_x0.5</code> or <code>skull_x2</code>; <code>evaluate</code> on Ernie only.</td>
+</tr>
+<tr>
+<td><code>head_id</code></td>
+<td>Optional. A head package that is installed; <code>evaluate</code> only, not with <code>conductivity_scenario</code>.</td>
+</tr>
+<tr>
+<td><code>robustness</code></td>
+<td>Optional. <code>standard/1</code> for 64 points, <code>standard/2</code> for 8 to 63; <code>evaluate</code> on Ernie only.</td>
+</tr>
+<tr>
+<td><code>min_spacing_mm</code></td>
+<td>Optional. <code>0.01</code> to <code>12</code> in steps of <code>0.01</code>; <code>4</code>, the default, is left out of the key.</td>
+</tr>
+<tr>
+<td><code>extension_metrics</code></td>
+<td>Optional. Up to 8 metric <a href="../plugins/">plugins</a>, <code>[{"id": NAME, "options": {...}}]</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A request that selects a plugin is <code>evaluate</code> on Ernie, without <code>conductivity_scenario</code>, <code>head_id</code>, <code>robustness</code> or <code>data_prior</code>. Any other member is refused.</p>
+<table>
+<thead>
+<tr>
+<th>Member of a <code>design-submission/1</code> envelope</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code></td>
+<td><code>design-submission/1</code>.</td>
+</tr>
+<tr>
+<td><code>request</code></td>
+<td>The evaluation request.</td>
+</tr>
+<tr>
+<td><code>electrode_names</code></td>
+<td>One name for each point of its design, kept in the result file's <code>annotation</code>, outside the request and its key.</td>
+</tr>
+<tr>
+<td><code>source_metadata</code></td>
+<td>Optional. Where the coordinates came from (<code>design</code> writes it), kept with the names.</td>
+</tr>
+</tbody>
+</table>
+<p><code>search REQUEST.json...</code> reads one search request per file:</p>
+<table>
+<thead>
+<tr>
+<th>Member of a search request</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>region_count</code></td>
+<td>Required. <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code> or <code>6</code>.</td>
+</tr>
+<tr>
+<td><code>radius_mm</code></td>
+<td>Required. <code>15</code> to <code>80</code> in steps of <code>5</code>.</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td>Required. <code>whole_surface</code>, <code>low_hair</code>, or <code>preset</code> (with <code>mask_codes</code>).</td>
+</tr>
+<tr>
+<td><code>mask_codes</code></td>
+<td>With <code>preset</code>: one site for each region, from <code>PL</code>, <code>PR</code>, <code>AL</code>, <code>AR</code>, <code>FL</code>, <code>FM</code>, <code>FR</code>, <code>OL</code>, <code>OR</code> (repeats allowed), sorted into that catalog order: <code>["AR", "AL"]</code> is <code>["AL", "AR"]</code>, one request and one key.</td>
+</tr>
+<tr>
+<td><code>electrode_count</code></td>
+<td>Optional. <code>8</code>, <code>12</code>, <code>16</code>, <code>24</code>, <code>32</code>, <code>48</code> or <code>64</code> (the default).</td>
+</tr>
+<tr>
+<td><code>allocation_mode</code></td>
+<td>Optional. <code>balanced</code> (the default) or <code>adaptive</code>; not with one region.</td>
+</tr>
+<tr>
+<td><code>objective_mode</code></td>
+<td>Optional. <code>min</code> (the default), <code>composite</code> or <code>field</code>.</td>
+</tr>
+<tr>
+<td><code>noise_model</code></td>
+<td>Optional. <code>iid</code> or <code>spatial</code>, as above; not <code>brain_background</code> or a plugin.</td>
+</tr>
+<tr>
+<td><code>data_prior</code></td>
+<td>Optional. As above; not with <code>head_id</code> or <code>design_head_ids</code>.</td>
+</tr>
+<tr>
+<td><code>min_spacing_mm</code></td>
+<td>Optional. As above, checked against <code>configs/radius_capacity.json</code> before the search starts.</td>
+</tr>
+<tr>
+<td><code>seed_index</code></td>
+<td>Optional. <code>0</code> (the default, left out) to <code>9</code> (<a href="../method-details/#search-seed-index">method details</a>).</td>
+</tr>
+<tr>
+<td><code>head_id</code></td>
+<td>Optional. The head the candidates are scored on (<a href="../model-and-metrics/#searching-on-another-head">searching on another head</a>).</td>
+</tr>
+<tr>
+<td><code>design_head_ids</code></td>
+<td>Optional. At least two distinct heads that one common layout must serve; not with <code>head_id</code>, <code>data_prior</code> or the <code>composite</code> objective.</td>
+</tr>
+<tr>
+<td><code>time_limit_seconds</code></td>
+<td>Optional. The run's time limit, <code>30</code> to <code>900</code> (default <code>135</code>), which <code>--time-limit</code> overrides; not part of the request or its key.</td>
+</tr>
+</tbody>
+</table>
+<p>Any other member is refused. Each request is checked and made canonical as the web service does, so its key is the service's.</p>
+<h2 id="options-and-request-members">Options and request members<a class="headerlink" href="#options-and-request-members" title="Permanent link">&para;</a></h2>
+<p><code>evaluate --design</code> and <code>search</code> without request files build the request from their options. An option given sets its member; a blank one (<code>--seed</code>, <code>--head</code>, <code>--conductivity</code> or <code>--robustness</code> of <code>evaluate</code>, <code>--head</code> or <code>--seed-index</code> of <code>search</code>) is refused (exit <code>2</code>), never read as <code>0</code> or left out, and so is <code>--data-prior</code> with a <code>--noise</code> other than <code>iid</code>. With request files, the options that set members are refused (exit <code>2</code>), and so is <code>--design</code>: a request file is computed as it is written. <code>--data-prior</code>, <code>--time-limit</code> (<code>search</code>) and the options without a member go with either form.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Request member</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>evaluate --design DESIGN.json</code></td>
+<td><code>design</code>, the design file without its <code>electrode_names</code> and <code>source_metadata</code>; with names, the request goes in a <code>design-submission/1</code> envelope with them</td>
+</tr>
+<tr>
+<td><code>evaluate --action A</code></td>
+<td><code>action</code> (default <code>evaluate</code>)</td>
+</tr>
+<tr>
+<td><code>evaluate --radius MM</code></td>
+<td><code>radius_mm</code> (default <code>6</code>)</td>
+</tr>
+<tr>
+<td><code>evaluate --seed N</code></td>
+<td><code>seed</code> (default <code>42</code>)</td>
+</tr>
+<tr>
+<td><code>evaluate --noise NAME</code>, <code>search --noise NAME</code></td>
+<td><code>noise_model</code>: <code>spatial_10</code>, <code>spatial_20</code> and <code>spatial_40</code> give <code>{"kind": "spatial", "rho": 0.5, "length_mm": 10, 20 or 40}</code>, <code>brain_background</code> gives <code>{"kind": "brain_background", "fraction": 0.5}</code>, and <code>iid</code> leaves it out</td>
+</tr>
+<tr>
+<td><code>evaluate --noise-plugin NAME [--noise-options JSON]</code></td>
+<td><code>noise_model</code>: <code>{"kind": "plugin", "id": NAME, "options": JSON}</code> (options default <code>{}</code>)</td>
+</tr>
+<tr>
+<td><code>evaluate --metric NAME [--metric-options NAME JSON]</code></td>
+<td><code>extension_metrics</code>: <code>[{"id": NAME, "options": JSON}]</code>, sorted by <code>id</code></td>
+</tr>
+<tr>
+<td><code>evaluate --conductivity S</code></td>
+<td><code>conductivity_scenario</code></td>
+</tr>
+<tr>
+<td><code>evaluate --head ID</code>, <code>search --head ID</code></td>
+<td><code>head_id</code></td>
+</tr>
+<tr>
+<td><code>evaluate --robustness P</code></td>
+<td><code>robustness</code></td>
+</tr>
+<tr>
+<td><code>evaluate --min-spacing MM</code>, <code>search --min-spacing MM</code></td>
+<td><code>min_spacing_mm</code></td>
+</tr>
+<tr>
+<td><code>evaluate --data-prior PRIOR.json</code>, <code>search --data-prior PRIOR.json</code></td>
+<td><code>data_prior</code>, the prior file's <code>request</code> member, added to every request of the run, request files included. A request file whose <code>noise_model</code> is other than <code>{"kind": "iid"}</code>, which the prior would replace, fails with its error file (exit <code>1</code>; given by <code>--noise</code>, it is refused, exit <code>2</code>); the other requests are computed</td>
+</tr>
+<tr>
+<td><code>search --regions N</code></td>
+<td><code>region_count</code></td>
+</tr>
+<tr>
+<td><code>search --radius MM</code></td>
+<td><code>radius_mm</code></td>
+</tr>
+<tr>
+<td><code>search --mode M</code></td>
+<td><code>mode</code></td>
+</tr>
+<tr>
+<td><code>search --masks CODE,...</code></td>
+<td><code>mask_codes</code></td>
+</tr>
+<tr>
+<td><code>search --electrodes N</code></td>
+<td><code>electrode_count</code></td>
+</tr>
+<tr>
+<td><code>search --allocation A</code></td>
+<td><code>allocation_mode</code></td>
+</tr>
+<tr>
+<td><code>search --objective O</code></td>
+<td><code>objective_mode</code> (<code>min_field_sensitivity20</code> is another name of <code>min</code>, <code>subspace_info_composite</code> of <code>composite</code>)</td>
+</tr>
+<tr>
+<td><code>search --seed-index I</code></td>
+<td><code>seed_index</code> (<code>0</code> is left out)</td>
+</tr>
+<tr>
+<td><code>search --time-limit SECONDS</code></td>
+<td><code>time_limit_seconds</code>, the run's time limit, for every request of the run; not part of the request</td>
+</tr>
+<tr>
+<td><code>--out-dir DIR</code>, <code>--root DIR</code>, <code>--python PATH</code></td>
+<td>No member: where the results go, the root and the interpreter</td>
+</tr>
+</tbody>
+</table>
+<h2 id="error-files">Error files<a class="headerlink" href="#error-files" title="Permanent link">&para;</a></h2>
+<p><code>&lt;name&gt;.error.json</code> holds a request of <code>evaluate</code> or <code>search</code> that failed:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"eeglayoutlab-cli-run/2"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"request"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"region_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"radius_mm"</span><span class="p">:</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"preset"</span><span class="p">,</span><span class="w"> </span><span class="nt">"mask_codes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"AL"</span><span class="p">],</span><span class="w"> </span><span class="nt">"electrode_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">64</span><span class="p">,</span><span class="w"> </span><span class="nt">"min_spacing_mm"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;the message&gt;"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"region_capacity"</span>
+<span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code></td>
+<td><code>eeglayoutlab-cli-run/2</code>.</td>
+</tr>
+<tr>
+<td><code>request</code></td>
+<td>The request as it was given (the request file's content, or what the options built), with <code>--data-prior</code>'s prior put in where the request takes it, not made canonical.</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>The message, as the web service gives it (stderr gives it in English).</td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>When the refusal has one, its reason, a word that does not change with the language of the message: a plugin's (<code>missing</code>, <code>disabled</code>, <code>bounds</code>, <code>options</code>, … when it cannot be selected; <code>not_enabled</code>, <code>plugin_failed</code>, <code>invalid_outputs</code>, … once it ran: <a href="../plugins/">plugins</a>), the bound of <code>configs/radius_capacity.json</code> that refuses a search (<code>region_capacity</code>, <code>each_region_capacity</code>, <code>total_capacity</code>), or a head search's refusal (<code>head_region_capacity</code>, <code>head_region_share</code>, <code>head_reference_screen</code>). Left out otherwise.</td>
+</tr>
+</tbody>
+</table>
+<p>A plugin that cannot be selected fails its request, wherever it is in the run: its error file, with the reason, and exit <code>1</code>; the other requests are computed. The options that name plugins are checked before the run: a <code>--noise-plugin</code> or <code>--metric</code> name that is no plugin's name, a <code>--metric</code> given twice or more than 8 of them exit <code>2</code>, with nothing written.</p>
+<p>A request's result file and its error file are its two outcomes: once one is written, the other, left by an earlier run into the same folder, is removed.</p>
+<h2 id="doctor---json"><code>doctor --json</code><a class="headerlink" href="#doctor---json" title="Permanent link">&para;</a></h2>
+<p><code>doctor --json</code> prints one <code>eeglayoutlab-doctor/2</code> object:</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code></td>
+<td><code>eeglayoutlab-doctor/2</code>.</td>
+</tr>
+<tr>
+<td><code>ok</code></td>
+<td><code>true</code> when no check failed.</td>
+</tr>
+<tr>
+<td><code>exit_code</code></td>
+<td>The exit code: <code>0</code>, or <code>1</code> when a check failed.</td>
+</tr>
+<tr>
+<td><code>failures</code></td>
+<td>The number of checks that failed.</td>
+</tr>
+<tr>
+<td><code>scientific_root</code></td>
+<td><code>path</code>, and <code>form</code>: <code>source</code> (a checkout) or <code>installed</code> (the installed package).</td>
+</tr>
+<tr>
+<td><code>data_directory</code></td>
+<td><code>path</code>, <code>writable</code>, and the <code>error</code> that makes it not writable, else <code>null</code>.</td>
+</tr>
+<tr>
+<td><code>service_packages</code></td>
+<td><code>ready</code>, and the Python packages of the service that are <code>missing</code>.</td>
+</tr>
+<tr>
+<td><code>compute_python</code></td>
+<td>The interpreter that computes: <code>executable</code>; <code>probed</code>, whether it could be started; its <code>version</code>, or the <code>error</code> that stopped it; <code>ready</code>; the <code>modules</code> it has and those <code>missing</code>; <code>direct_fem</code>, whether it can run SimNIBS; <code>table_runtime</code>, whether it can use the scalp-node table.</td>
+</tr>
+<tr>
+<td><code>model_data</code></td>
+<td><code>base_ready</code>, <code>base_present</code> and <code>base_total</code> (the files of the <code>base</code> package), <code>table_ready</code> (the scalp-node table), the <code>heads</code> and <code>scenarios</code> (conductivity scenarios) installed, and <code>damaged_packages</code>: the installed packages whose files are missing or differ in size from their manifests, by name (<code>[]</code> when none; a damaged <code>base</code> is a failure).</td>
+</tr>
+<tr>
+<td><code>web_interface</code>, <code>docs_site</code></td>
+<td><code>path</code> and <code>ready</code>.</td>
+</tr>
+<tr>
+<td><code>package_store</code></td>
+<td>The installed packages: <code>path</code>, <code>exists</code>, <code>error</code>, <code>package_count</code>, <code>total_bytes</code>, and <code>packages</code>, each with <code>name</code>, <code>version</code>, <code>stem</code>, <code>file_count</code> and <code>total_bytes</code>.</td>
+</tr>
+<tr>
+<td><code>record_cache</code></td>
+<td>The records in the data directory: <code>total_records</code>, <code>total_bytes</code>, and <code>kinds</code>, each with its <code>directory</code>, <code>records</code> and <code>bytes</code>.</td>
+</tr>
+<tr>
+<td><code>legacy_records</code></td>
+<td>The records of 0.3 and earlier, as <code>record_cache</code>.</td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td><code>null</code> when no workspace was named or found; else <code>path</code>, <code>source</code>, <code>exists</code>, <code>valid</code>, <code>error</code>, <code>disk_free_bytes</code> and, for a workspace that can be read, <code>workspace_id</code>, <code>created_at</code>, <code>runtime</code> (<code>running</code>, <code>pid</code>, <code>port</code>, <code>started_at</code>; never the launch token), <code>assets</code> (<code>total_bytes</code>, and the <code>count</code> and <code>bytes</code> of <code>projects</code>, <code>studies</code>, <code>sweeps</code>, <code>personal_heads</code> with its <code>ready_count</code>, <code>electrode_annotations</code> and <code>record_labels</code>) and <code>queue</code> (<code>present</code>, <code>valid</code>, <code>task_count</code>, <code>status_counts</code>, <code>interrupted_count</code>, <code>unconfirmed_starting_count</code>, <code>blocked_pids</code>, <code>recovery_blocked</code>, <code>needs_attention</code>, <code>clear_hint</code>, <code>error</code>).</td>
+</tr>
+<tr>
+<td><code>smoke</code></td>
+<td><code>requested</code>, and <code>status</code>: <code>not_requested</code>, <code>skipped</code>, <code>failed</code> or <code>passed</code>.</td>
+</tr>
+<tr>
+<td><code>plugins</code></td>
+<td><code>probed</code>; the <code>environments</code>, each with its <code>executable</code>, <code>roles</code>, <code>prefix</code>, <code>error</code>, the plugins <code>ready</code> (<code>group:name</code>), the numbers <code>disabled</code> and <code>refused</code>, the <code>startup</code> files that run code and the executables <code>elsewhere</code> that have its plugins enabled; and the plugins the interpreters <code>disagree</code> on.</td>
+</tr>
+</tbody>
+</table>
+<p>When the root cannot be found, it prints <code>schema</code>, <code>ok</code> (<code>false</code>), <code>exit_code</code> (<code>2</code>), <code>failures</code> (<code>1</code>) and the <code>error</code> instead, and exits <code>2</code>.</p>
+<h2 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>.venv/bin/eeglayoutlab<span class="w"> </span>design<span class="w"> </span>labels.tsv<span class="w"> </span>--name<span class="w"> </span><span class="s2">"my layout"</span><span class="w"> </span>--out<span class="w"> </span>my-layout.json
+.venv/bin/eeglayoutlab<span class="w"> </span>evaluate<span class="w"> </span>--design<span class="w"> </span>my-layout.json<span class="w"> </span>--radius<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span>--out-dir<span class="w"> </span>runs/
+.venv/bin/eeglayoutlab<span class="w"> </span><span class="nb">export</span><span class="w"> </span>my-layout.json<span class="w"> </span>--format<span class="w"> </span>mne<span class="w"> </span>--out-dir<span class="w"> </span>files/
+.venv/bin/eeglayoutlab<span class="w"> </span>design<span class="w"> </span>sub-01_electrodes.tsv<span class="w"> </span>sub-01_coordsystem.json<span class="w"> </span>--regions<span class="w"> </span><span class="m">4</span><span class="w"> </span>--out<span class="w"> </span>digitized.json
+</code></pre></div>
+<p>Four complete examples with expected scores live in <a href="../examples/"><code>examples/</code></a>.</p>
+<h2 id="python-workers">Python workers<a class="headerlink" href="#python-workers" title="Permanent link">&para;</a></h2>
+<p>Workers can also be invoked directly on stdin JSON (emitting JSON-line progress, result, or error events):</p>
+<div class="highlight"><pre><span></span><code><span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>.runtime/simnibs-4.6.0/bin/python<span class="w"> </span>-m<span class="w"> </span>eeglayoutlab.workers.design_evaluation<span class="w"> </span>&lt;<span class="w"> </span>request.json
+<span class="nv">PYTHONPATH</span><span class="o">=</span>src<span class="w"> </span>.runtime/simnibs-4.6.0/bin/python<span class="w"> </span>-m<span class="w"> </span>eeglayoutlab.workers.run_local_radius_compute<span class="w"> </span>&lt;<span class="w"> </span>search.json
+</code></pre></div>
+<p>The workers are modules of <code>eeglayoutlab.workers</code>; run them from a checkout with its <code>src</code> on the import path, as the service does. Direct invocation bypasses HTTP normalization, result validation, and identity recording. Both radius workers (<code>run_local_radius_compute</code> and <code>run_head_radius_compute</code>) strip an optional top-level <code>time_limit_seconds</code> (<code>30–900</code>, default <code>135</code>) before validating the request. Use <code>eeglayoutlab</code> whenever results must match the web service.</p>
+<p>To compute in your own Python process instead, with no worker and no result files, use the <a href="../python-api/">Python API</a> (<code>eeglayoutlab.api</code>): it gives the results of these commands as dictionaries, and refuses what needs FEM.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../historical-studies/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Historical studies">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Historical studies
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../python-api/" class="md-footer__link md-footer__link--next" aria-label="Next: Python API">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Python API
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

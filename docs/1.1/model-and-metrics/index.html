@@ -1,0 +1,3811 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Design and compare compact EEG electrode layouts on a realistic head model.">
+      
+      
+      
+      
+        <link rel="prev" href="../user-manual/">
+      
+      
+        <link rel="next" href="../method-details/">
+      
+      
+        
+          <link rel="alternate" href="../" hreflang="en">
+        
+          <link rel="alternate" href="../zh-CN/" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Model and metrics - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#model-and-metrics" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Model and metrics
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-CN/" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run locally
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Run locally
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reproduce-softwarex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SoftwareX reproduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Model data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data bundle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-packages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-and-reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data and reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/SOURCES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data sources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How to use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model and metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#head-model-sources-and-observations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head model, sources, and observations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layout-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layout constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#placement-sites-and-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Placement sites and terms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#three-relative-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Three relative metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#noise-and-reconstruction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Noise and reconstruction
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Noise and reconstruction">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#optional-noise-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional noise models
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-mismatch-and-other-heads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model mismatch and other heads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Model mismatch and other heads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#searching-on-another-head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Searching on another head
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#head-measurements-and-nearest-heads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head measurements and nearest heads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Head measurements and nearest heads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#three-axis-geometric-fit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Three-axis geometric fit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wearable-sml-sizing-and-plunger-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wearable S/M/L sizing and plunger geometry
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-session-robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-session robustness
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cross-session robustness">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#layouts-of-8-to-63-electrodes-standard2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layouts of 8 to 63 electrodes: standard/2
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-objective-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-objective comparison
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-objective comparison">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#geometric-coverage-baseline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Geometric coverage baseline
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-a-score-difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a score difference
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-derived-source-prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data-derived source prior
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data-derived source prior">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cognitive-scenario-presets-and-fmri-priors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cognitive scenario presets and fMRI priors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#channel-subsets-from-recordings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Channel subsets from recordings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#amplitude-retention-in-the-lower-10-tail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amplitude retention in the lower 10% tail
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relative-localization-score" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relative localization score
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#thresholds-and-search-objectives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Thresholds and search objectives
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#source-reception" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source reception
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scope-of-the-scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope of the scores
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#method-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Method references
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../method-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Method details
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../historical-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Historical studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command-line/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability and versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coordinate-file-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coordinate file interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../robustness-studies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeated evaluation studies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Verification
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Native release check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../task-reconciliation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task reconciliation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SOURCE_ROI_VALIDATION/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ROI validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CACHE_PRECOMPUTE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Atlas source cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment and operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment and operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read-only showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Access and dependencies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Legacy Node host (frozen at node-host-freeze)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../server-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../anonymous-queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared data contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/api-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contracts/project-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projects and deliveries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-local-first-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Local-first application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-own-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Own surface projection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-2-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 2 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-3-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 3 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0001-phase-4-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001: Phase 4 plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0002-installed-scientific-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002: Installed scientific root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0003-identity-at-1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003: Identity change (0.4.0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0004-interface-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004: Structure of the interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0005-k-channel-workflow-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005: 8–64-channel layouts, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0006-plugin-api-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006: Plugin API, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design/0007-one-zero-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007: Version 1.0, in slices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../THIRD_PARTY_NOTICES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Third-party notices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#head-model-sources-and-observations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head model, sources, and observations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layout-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layout constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#placement-sites-and-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Placement sites and terms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#three-relative-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Three relative metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#noise-and-reconstruction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Noise and reconstruction
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Noise and reconstruction">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#optional-noise-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional noise models
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-mismatch-and-other-heads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model mismatch and other heads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Model mismatch and other heads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#searching-on-another-head" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Searching on another head
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#head-measurements-and-nearest-heads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head measurements and nearest heads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Head measurements and nearest heads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#three-axis-geometric-fit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Three-axis geometric fit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wearable-sml-sizing-and-plunger-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wearable S/M/L sizing and plunger geometry
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-session-robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-session robustness
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cross-session robustness">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#layouts-of-8-to-63-electrodes-standard2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layouts of 8 to 63 electrodes: standard/2
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-objective-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-objective comparison
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-objective comparison">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#geometric-coverage-baseline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Geometric coverage baseline
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-a-score-difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a score difference
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-derived-source-prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data-derived source prior
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data-derived source prior">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cognitive-scenario-presets-and-fmri-priors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cognitive scenario presets and fMRI priors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#channel-subsets-from-recordings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Channel subsets from recordings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#amplitude-retention-in-the-lower-10-tail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amplitude retention in the lower 10% tail
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relative-localization-score" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relative localization score
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#thresholds-and-search-objectives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Thresholds and search objectives
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#source-reception" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Source reception
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scope-of-the-scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope of the scores
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#method-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Method references
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/model-and-metrics.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="model-and-metrics">Model and metrics<a class="headerlink" href="#model-and-metrics" title="Permanent link">&para;</a></h1>
+<p>EEG Layout Lab compares electrode layouts under a fixed volume-conductor model, cortical source model, and measurement-noise model. Every relative score is normalized to a 64-channel BioSemi reference (<code>standard64</code> = 1), whose absolute reconstruction and localization errors are reported alongside the ratios.</p>
+<h2 id="head-model-sources-and-observations">Head model, sources, and observations<a class="headerlink" href="#head-model-sources-and-observations" title="Permanent link">&para;</a></h2>
+<p>The default head is SimNIBS subject <strong>Ernie</strong>. Candidate sensors sit on the admissible exterior scalp surface, and sources sit on the central cortical surface with fixed normal orientations and cortical-area weights.</p>
+<p>For any layout X, observations and the clean reference target are:</p>
+<div class="highlight"><pre><span></span><code>y_X = H_X j + epsilon_X
+z_64 = H_64 j
+</code></pre></div>
+<p><code>H_X</code> is the lead-field matrix in V/(A m), <code>j</code> is the vector of dipole moments, <code>epsilon_X</code> is sensor noise, and <code>z_64</code> is the clean potential at the 64 reference sensors. SimNIBS FEM with reciprocity supplies <code>H_X</code>. Comparisons remove the common voltage reference via Helmert contrasts so reference choice cannot alter the scores.</p>
+<p>The production bank holds 5,387 scalp candidates, a 4,096-source inverse dictionary, and 256 held-out generation sources for localization. Field reconstruction is computed analytically from the source and noise covariances (independent of the short waveforms in Signal Simulation). Both layouts share the same source covariance and physical noise scale. See <a href="../method-details/">method details</a> for the FEM solve, source sampling, noise calibration, and default parameters.</p>
+<h2 id="layout-constraints">Layout constraints<a class="headerlink" href="#layout-constraints" title="Permanent link">&para;</a></h2>
+<p>Default regional searches place 64 measurement electrodes (excluding reference/ground) across 1, 2, 3, 4, or 6 regions with balanced counts (64; 32+32; 22+21+21; 16+16+16+16; 11+11+11+11+10+10). Searches also support reduced channel counts (<code>8, 12, 16, 24, 32, 48</code>, ≥ 2 per region in balanced mode) and cross-region <code>adaptive</code> allocation (<code>R &gt;= 2</code>, ≥ 4 anchors per region). Every layout is scored against the same 63-dimensional reference-free <code>standard64</code> target.</p>
+<p>Regions grow along ROI-constrained paths on the scalp mesh edge graph and must stay disconnected. Minimum straight-line center-to-center spacing defaults to 4 mm and can be set to any value from 0.01 to 12 mm in 0.01 mm steps (electrode diameter plus edge gap). Wider spacing limits how many electrodes fit in a patch; for 6, 8, 10 and 12 mm a precomputed capacity table bounds each site/radius combination and rejects requests above the upper bound, while other spacings are not refused up front (<a href="../method-details/#minimum-spacing-and-region-capacity">method details</a>). Patch area sums vertex-area weights on the native scalp mesh.</p>
+<p>A layout is geometrically feasible when it places all requested electrodes within the allowed regions and radius while meeting the spacing and separation rules. A search that returns no layout leaves feasibility open unless <code>diagnostics.infeasibility_certified</code> is true (which certifies infeasibility on the finite candidate grid).</p>
+<p>The production fixed-area collection (<code>strict_area</code>) spans 30 conditions: 5 region counts × 2 domains × 3 total-area caps (60, 120, 180 cm²). Area-capped and radius-capped searches define different problems and are kept separate. Electrode-editor copies that disable channels are also tracked separately from fixed-64 curves.</p>
+<h2 id="placement-sites-and-terms">Placement sites and terms<a class="headerlink" href="#placement-sites-and-terms" title="Permanent link">&para;</a></h2>
+<p>A <strong>placement region</strong> is the scalp area where electrodes may sit; a <strong>source position</strong> is a cortical dipole location. A <strong>layout</strong> is a set of 8–64 electrode coordinates; a <strong>configuration</strong> specifies region count, placement domain, and size; a <strong>record</strong> is a saved result.</p>
+<p>Besides whole-scalp and low-hair free placement, 19 preset combinations come from the <a href="../validation/#retained-protocol-file">retained protocol file</a>, and each region can be assigned individually to any of nine coordinate-defined low-hair masks:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Site</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PL, PR</td>
+<td>Left, right near-postauricular region (behind the ear)</td>
+</tr>
+<tr>
+<td>AL, AR</td>
+<td>Left, right expanded periauricular region (around the ear)</td>
+</tr>
+<tr>
+<td>FL, FM, FR</td>
+<td>Left, middle, right forehead</td>
+</tr>
+<tr>
+<td>OL, OR</td>
+<td>Left, right superolateral periorbital region (above/lateral to the orbit)</td>
+</tr>
+</tbody>
+</table>
+<p>Sites follow region allocation order and may repeat if the resulting patches remain disconnected.</p>
+<p><strong>Exposure screen.</strong> Candidate scalp vertices pass a line-of-sight screen over three direction sets (128, 256, and 128 rotated rays) to drop folded inner points hidden behind the outer surface. This admits 40,041 of 52,410 scalp vertices and 4,847 of 5,387 bank candidates.</p>
+<p><strong>Patches and area.</strong> Colored 3D patches render the native vertex sets saved by the search, with each vertex carrying one-third of its adjacent triangles' area. Earlier pre-screen results remain in the historical area batch.</p>
+<p><strong>Metric names.</strong> The UI reports field reconstruction retention (<code>R_field</code>), amplitude retention in the worst 10% (<code>R_sens</code>), and relative localization utility (<code>R_loc</code>), with <code>G = min(R_field, R_sens, R_loc)</code> compared against the user threshold <code>AR</code> (<code>τ</code>).</p>
+<h2 id="three-relative-metrics">Three relative metrics<a class="headerlink" href="#three-relative-metrics" title="Permanent link">&para;</a></h2>
+<p>Each metric compares a layout against <code>standard64</code> from a different angle:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#noise-and-reconstruction">Field reconstruction retention</a>, <code>R_field</code></td>
+<td>How much of the clean <code>standard64</code> scalp field can be reconstructed from this layout?</td>
+</tr>
+<tr>
+<td><a href="#amplitude-retention-in-the-lower-10-tail">Amplitude retention in the lower 10% tail</a>, <code>R_sens</code></td>
+<td>For the weakest 10% of cortical sources, how much bipolar amplitude survives?</td>
+</tr>
+<tr>
+<td><a href="#relative-localization-score">Relative localization score</a>, <code>R_loc</code></td>
+<td>How well does single-source localization hold up relative to <code>standard64</code>?</td>
+</tr>
+</tbody>
+</table>
+<p>A <a href="#worked-example">worked example</a> walks through all three below.</p>
+<h2 id="noise-and-reconstruction">Noise and reconstruction<a class="headerlink" href="#noise-and-reconstruction" title="Permanent link">&para;</a></h2>
+<p>Nominal SNR is 20 dB calibrated once at <code>standard64</code>, giving one physical electrode-noise scale in volts that is applied identically to the candidate layout (so a candidate with weaker brain signal has lower effective SNR).</p>
+<p>Both layouts apply their own LMMSE estimator to reconstruct the clean reference field <code>z_64</code>:</p>
+<div class="highlight"><pre><span></span><code>E_X = 1 - expected(||z_64 - estimated_z_64(y_X)||²)
+            / expected(||z_64||²)
+R_field = E_X / E_64
+</code></pre></div>
+<p>Read <code>R_field</code> alongside the absolute explained-energy values <code>E_X</code> and <code>E_64</code> (implemented in <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/layout_search_metrics.py"><code>layout_search_metrics.py</code></a> and <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/metrics.py"><code>metrics.py</code></a>).</p>
+<h3 id="optional-noise-models">Optional noise models<a class="headerlink" href="#optional-noise-models" title="Permanent link">&para;</a></h3>
+<p>Independent equal-variance noise lets closely packed electrodes average noise away, favoring dense clusters. Two optional models (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/noise_models.py"><code>noise_models.py</code></a>) test that effect:</p>
+<ul>
+<li><code>spatial</code>: noise covariance <code>sigma² N</code> with <code>N = (1 - rho) I + rho exp(-d² / 2L²)</code>, <code>rho = 0.5</code>, and <code>L ∈ {10, 20, 40}</code> mm. Every electrode keeps the same 20 dB variance while nearby sensors become correlated. Applies to field reconstruction, radius search, and localization (<code>R_sens</code> has no noise term).</li>
+<li><code>brain_background</code>: at <code>standard64</code>, half the noise power is cortical background <code>kappa H diag(area) Hᵀ</code> and half is independent sensor noise. Applies to localization only (field reconstruction already treats whole-brain activity as signal). Because background activity concentrates in a few spatial modes, whitening lowers noise in most directions and reduces <code>standard64</code> median error from 10.75 mm to ~8.6 mm—compare reference-normalized ratios across noise models rather than raw millimetres.</li>
+</ul>
+<p>Search seeds exclude <code>noise_model</code>, so independent and spatial searches share the same random stream. On a typical compact layout, spatial noise shifts <code>R_field</code> modestly (<code>0.704</code> vs. <code>0.699 / 0.709 / 0.715</code> for <code>L = 10 / 20 / 40</code> mm) while shifting localization more strongly.</p>
+<h2 id="model-mismatch-and-other-heads">Model mismatch and other heads<a class="headerlink" href="#model-mismatch-and-other-heads" title="Permanent link">&para;</a></h2>
+<p>By default, data generation and inversion share the same head and conductivities. Two optional protocols break that symmetry.</p>
+<p><strong>Conductivity mismatch</strong> (<code>conductivity_scenario</code>, Ernie only). <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/configs/conductivity_scenarios.json"><code>configs/conductivity_scenarios.json</code></a> scales compact and spongy bone conductivities (tags 7 and 8) by <code>0.5</code> or <code>2</code>, each with its own scalp-node table. Observations come from the perturbed head while reconstruction and localization use the nominal Ernie model:</p>
+<ul>
+<li><strong>Field:</strong> nominal LMMSE estimator applied to perturbed observations, scored against the perturbed reference field and normalized by <code>standard64</code> under the same mismatch.</li>
+<li><strong>Sensitivity:</strong> perturbed lead fields.</li>
+<li><strong>Localization:</strong> nominal dictionary, perturbed generation fields, and perturbed noise covariance.</li>
+</ul>
+<p>Matched-model scores are preserved in provenance under <code>model_mismatch</code>.</p>
+<p><strong>Other heads</strong> (<code>head_id</code>). Each head package under <code>results/v2/heads/&lt;id&gt;/</code> is built from a SimNIBS <code>charm</code> segmentation by <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/workers/build_head_package.py"><code>build_head_package.py</code></a> using the same rules as Ernie: largest skin component + exposure screen, 4,096 dictionary and 256 generation sources on the central cortical surfaces (excluding the unlabeled medial wall), a deep white-matter gauge node, and native source QA.</p>
+<p>Candidate layouts and <code>standard64</code> map from Ernie → MNI → target head and project onto the target scalp. A head refuses a layout if any mapped electrode:</p>
+<ul>
+<li>lies &gt; 10 mm from the target scalp before projection (mainly outer ear, face, or lowest occipital rows on some IXI heads);</li>
+<li>lands on a non-admissible triangle or missing table vertex;</li>
+<li>comes closer than 3 mm to another electrode (or <code>0.75 × min_spacing_mm</code> for 6–12 mm evaluations).</li>
+</ul>
+<p>Across 356 library layouts mapped onto <code>ixi002</code>, <code>ixi012</code>, and <code>ixi013</code>, 99% of electrodes projected under 6 mm (tail up to 43 mm) and 1st-percentile nearest-neighbour spacing retained 0.75–0.83 of Ernie spacing.</p>
+<p>Each result stores mapped coordinates (<code>head_xyz_mm</code>), minimum spacing, and projection distances under <code>native_qa.head</code>, with <code>forward_mode: head_scalp_node_table</code>. Ernie itself is packaged under this protocol as <code>ernie_xh</code> (<code>mapping.same_subject_as_ernie: true</code>). Because cross-head source sampling differs from production Ernie, use <code>ernie_xh</code> as the Ernie baseline in cross-head comparisons (<a href="../validation/#single-layout-readings">validation</a>).</p>
+<h3 id="searching-on-another-head">Searching on another head<a class="headerlink" href="#searching-on-another-head" title="Permanent link">&para;</a></h3>
+<p>A radius search with <code>head_id</code> (Python service only) optimizes directly on that head instead of transferring an Ernie layout. Ernie's candidate bank maps onto the target head using the same projection, admissibility, and table screens, reading lead fields from the target head's table and scoring against the target head's sources and mapped <code>standard64</code> reference.</p>
+<p><strong>Spacing cover.</strong> Where scalp warping compresses two Ernie candidates closer than <code>0.75 × s</code> on the target head, a greedy vertex cover drops candidates (highest conflict degree first, breaking ties by larger projection distance then lower index) so every returned layout passes the head's spacing screen. On <code>ixi002</code> (4,834 of 4,847 candidates retained), this drops 100–132 candidates across 4–12 mm spacing.</p>
+<p><strong>Quota.</strong> Before searching, each requested site must keep enough candidates for its electrode share and at least 80% of its Ernie pool (e.g., on <code>ixi002</code>, AL keeps 820/861 and AR keeps 764/835); otherwise the request is refused without saving.</p>
+<p><strong>Output and re-evaluation.</strong> The returned layout stays in Ernie coordinates (<code>layout.xyzMm</code>), while scores and provenance (<code>provenance.head_search</code>) reflect the target head. Re-evaluating the layout on that head matches <code>R_field</code> to ~<code>1e-13</code> and <code>R_sens</code> exactly; <code>R_loc</code> differs slightly because each draws its own noise stream. For K = 8 in <code>AL + AR</code> (35 mm) on <code>ixi002</code>, searching directly on <code>ixi002</code> scores <code>0.6259 / 0.1936 / 0.2170</code> (<code>0.2316</code> on re-evaluation) versus <code>0.6042 / 0.1908 / 0.1725</code> for the transferred Ernie layout (+2.2 points field, +5.9 points localization). Sweeps and data priors run on Ernie only.</p>
+<h2 id="head-measurements-and-nearest-heads">Head measurements and nearest heads<a class="headerlink" href="#head-measurements-and-nearest-heads" title="Permanent link">&para;</a></h2>
+<p>The personalizer scales a layout geometrically to a subject's circumference and cephalic index (CI) without running FEM on the morphed coordinates. To show how the layout performs on anatomies of similar size and shape, <strong>Scores on the nearest heads</strong> evaluates the layout on the three closest packaged heads (<code>GET /api/design-evaluation/head-measurements</code>, <a href="../contracts/api-formats/">API formats</a>).</p>
+<p><strong>Definition (<code>standard64-equator/1</code>).</strong> Each head is measured on its 20-electrode 10–10 equator ring (<code>Fpz, Fp2, AF8, F8, FT8, T8, TP8, P8, PO8, O2, Oz, O1, PO7, P7, TP7, T7, FT7, F7, AF7, Fp1</code>):</p>
+<ul>
+<li>Circumference <code>C</code>: 3D perimeter of the closed 20-point polygon (0.52–0.61% shorter than a periodic spline, keeping head rankings intact; not projected onto a plane, which would shorten <code>C</code> unevenly by 3.8–7.0 mm).</li>
+<li>Length <code>L = |Oz − Fpz|</code>, breadth <code>W = |T8 − T7|</code>, and <code>CI = 100 W / L</code>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Head</th>
+<th>C (mm)</th>
+<th>CI</th>
+<th>L, Fpz–Oz (mm)</th>
+<th>W, T7–T8 (mm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ernie (production; <code>ernie_xh</code> identical)</td>
+<td>600.7</td>
+<td>74.72</td>
+<td>211.3</td>
+<td>157.9</td>
+</tr>
+<tr>
+<td><code>ixi002</code></td>
+<td>559.0</td>
+<td>82.16</td>
+<td>188.9</td>
+<td>155.2</td>
+</tr>
+<tr>
+<td><code>ixi012</code></td>
+<td>595.4</td>
+<td>78.02</td>
+<td>209.0</td>
+<td>163.0</td>
+</tr>
+<tr>
+<td><code>ixi013</code></td>
+<td>589.6</td>
+<td>74.11</td>
+<td>206.9</td>
+<td>153.4</td>
+</tr>
+<tr>
+<td><code>ixi015</code></td>
+<td>584.6</td>
+<td>73.95</td>
+<td>205.4</td>
+<td>151.9</td>
+</tr>
+<tr>
+<td><code>ixi017</code></td>
+<td>565.7</td>
+<td>78.38</td>
+<td>197.0</td>
+<td>154.4</td>
+</tr>
+<tr>
+<td><code>ixi019</code></td>
+<td>608.4</td>
+<td>76.12</td>
+<td>210.3</td>
+<td>160.1</td>
+</tr>
+<tr>
+<td><code>ixi020</code></td>
+<td>577.7</td>
+<td>85.36</td>
+<td>191.7</td>
+<td>163.6</td>
+</tr>
+<tr>
+<td><code>ixi035</code></td>
+<td>582.6</td>
+<td>78.98</td>
+<td>201.2</td>
+<td>158.9</td>
+</tr>
+<tr>
+<td><code>ixi230</code></td>
+<td>558.9</td>
+<td>79.90</td>
+<td>192.2</td>
+<td>153.6</td>
+</tr>
+<tr>
+<td><code>ixi231</code></td>
+<td>563.3</td>
+<td>78.78</td>
+<td>194.1</td>
+<td>152.9</td>
+</tr>
+</tbody>
+</table>
+<p>Across the 10 IXI heads, <code>C</code> averages <code>578.5 ± 16.7 mm</code> (<code>558.9–608.4</code>) and <code>CI</code> averages <code>78.58 ± 3.47</code> (<code>73.95–85.36</code>, <code>r = −0.50</code>).</p>
+<p><strong>Distance and nearest heads.</strong> Head distance is <code>√((ΔC / 17 mm)² + (ΔCI / 3.5)²)</code> using the rounded IXI sample SDs (over the slider grid of 13,056 inputs) the set of three differs for 111 (0.85 %), their order for 290 (2.2 %) compared with the unrounded SDs. Candidates exclude Ernie (<code>same_subject_as_ernie: false</code>), while <code>ernie_xh</code> appears as a separate reference row under the same cross-head protocol. Distances above <code>2</code> are flagged as far (~1% of nearest heads and 10% of third-nearest heads in typical adult ranges <code>C = 530–610 mm</code>, <code>CI = 74–86</code>).</p>
+<p><strong>What is scored.</strong> Each nearest head and <code>ernie_xh</code> runs one standard cross-head evaluation of the source layout (independent noise, default conductivities, 6 mm shift, seed 42, layout's own spacing).</p>
+<p><strong>Photo-mode CI.</strong> Front/side photos compute CI from tragus-to-tragus width over nasion–inion length (each normalized by photo head height), which differs from equator CI by <code>−4.6</code> to <code>+2.9</code> across the 11 heads (Ernie <code>+2.86</code>). Crown height uses <code>L_nasion–inion = L_ellipse × (201.85 / 217.73)</code> so Ernie-proportioned photos reproduce Ernie coordinates within <code>0.04 mm</code>. Photo calibration requires upright landmarks, solved CI in <code>67–92</code>, and crown height in <code>104–152 mm</code>.</p>
+<h3 id="three-axis-geometric-fit">Three-axis geometric fit<a class="headerlink" href="#three-axis-geometric-fit" title="Permanent link">&para;</a></h3>
+<p><img alt="Camera-invariant front and side head-photo landmark calibration, dome-preserving three-axis geometric fit, and three nearest validation heads" src="../images/head-fit-and-photo-calibration.svg" /></p>
+<p>Given circumference <code>C</code> (<code>460–680 mm</code>), <code>CI = 100 W / L</code> (<code>65–95</code>), and crown height <code>H</code> above the inter-auricular line, <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/head-personalization.ts"><code>lib/head-personalization.ts</code></a> solves <code>L</code> and <code>W</code> via Ramanujan's ellipse perimeter formula (<code>a = L / 2</code>, <code>b = W / 2</code>):</p>
+<div class="highlight"><pre><span></span><code>P(L, W) = pi (a + b) (1 + 3 h / (10 + sqrt(4 - 3 h))),   h = (a - b)² / (a + b)²
+L = C / P(1, CI / 100),   W = L · (CI / 100)
+</code></pre></div>
+<p>Scaling operates in Ernie's orthonormal fiducial frame (<code>ex</code> from <code>LPA</code> to <code>RPA</code>, origin closest to <code>Nz</code> on <code>LPA–RPA</code>, <code>ey</code> from <code>Iz</code> toward <code>Nz</code> orthogonalized to <code>ex</code>, <code>ez = ex × ey</code>, <code>H_0 ≈ 130.50 mm</code>), referenced to Ernie's equator ellipse (<code>L_0 = 217.73 mm</code>, <code>W_0 = 162.69 mm</code>):</p>
+<div class="highlight"><pre><span></span><code>sx = W / W_0,   sy = L / L_0,   sz = H / H_0
+</code></pre></div>
+<p>Horizontal offsets scale by <code>(sx, sy)</code>; vertical offsets scale by <code>sz</code> above the auricular plane (<code>lz &gt;= 0</code>) and <code>sqrt(sy · sz)</code> below it (<code>lz &lt; 0</code>) to preserve lower peri-auricular geometry. The result checks <code>subject_min_spacing_mm</code> against the layout's minimum spacing and exports as <code>eeg-personalized-montage/1</code> CSV/JSON for cap or patch prototyping (it is not passed to FEM).</p>
+<h3 id="wearable-sml-sizing-and-plunger-geometry">Wearable S/M/L sizing and plunger geometry<a class="headerlink" href="#wearable-sml-sizing-and-plunger-geometry" title="Permanent link">&para;</a></h3>
+<p><img alt="Five adult head archetypes, outward normal radial plunger stroke versus tangential drift decomposition, one-size versus three-size S/M/L shell modes, and three-way mount classification bounds" src="../images/hardware-sizing-tolerance-geometry.svg" /></p>
+<p>On <code>/robustness</code>, <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/hardware-sizing.ts"><code>lib/hardware-sizing.ts</code></a> projects any <code>2–64</code> channel layout onto five adult archetypes: <code>S / M / L</code> (<code>54.0 / 57.2 / 60.5 cm</code>) plus <code>dolichoM</code> (<code>CI 72.8</code>) and <code>brachyM</code> (<code>CI 84.0</code>) at the <code>M</code> circumference. At each <code>M</code>-tier site <code>p_M</code>, the outward plunger axis <code>n</code> is the unit normal of the cranial ellipsoid.</p>
+<p>For every target point <code>c</code> a shell must cover—all five archetypes under <code>one_size_universal</code>, or <code>{p_M, p_dol, p_bra, p_M + alpha (p_S − p_M), p_M + alpha (p_L − p_M)}</code> with tier factor <code>alpha</code> (default <code>0.34</code>) under <code>three_size_sml</code>—the displacement <code>Delta = c − p_M</code> splits into:</p>
+<div class="highlight"><pre><span></span><code>radial_stroke_mm    = max_c (Delta · n) - min_c (Delta · n)
+tangential_drift_mm = max_c || Delta - (Delta · n) n ||
+</code></pre></div>
+<p>Sites classify into <code>rigid_pod</code> (default ≤ <code>3.5 / 2.5 mm</code>), <code>spring_plunger</code> (≤ <code>9.0 / 6.5 mm</code>), or <code>slotted_rail</code>. All 21 defaults are editable example values; the UI and <code>eeg-hardware-sizing-reference/1</code> exports tag each parameter group (<code>example_values_no_published_source</code>, <code>partly_example_values_no_published_source</code>, or <code>user_values</code>).</p>
+<h2 id="cross-session-robustness">Cross-session robustness<a class="headerlink" href="#cross-session-robustness" title="Permanent link">&para;</a></h2>
+<p>With <code>robustness: "standard/1"</code>, an evaluation adds three between-session perturbations (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/workflows/design_robustness.py"><code>design_robustness.py</code></a>), each scored as 20 dB LMMSE field retention relative to unperturbed <code>standard64</code> (with <code>standard64</code> scored under paired draws):</p>
+<table>
+<thead>
+<tr>
+<th>Perturbation</th>
+<th>Model</th>
+<th>Draws</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Electrode dropout</td>
+<td>Drop channels, re-reference remaining channels, retrain estimator</td>
+<td>All 64 single removals; 32 random sets of 2, 4, and 8</td>
+</tr>
+<tr>
+<td>Unequal electrode noise</td>
+<td>Multiply each channel's noise SD by <code>max(1, exp(s z))</code>, <code>z ~ N(0, 1)</code> (floor keeps draws ≤ nominal); estimator knows per-channel noise</td>
+<td><code>s = 0.5</code> and <code>1.0</code>, 32 draws each</td>
+</tr>
+<tr>
+<td>Cap re-placement</td>
+<td>Rotate cap about head centre around random axis (5 or 10 mm RMS on <code>standard64</code>) + 2 mm per-axis jitter, project onto scalp via scalp-node table</td>
+<td>16 per level</td>
+</tr>
+</tbody>
+</table>
+<p>Re-placement is scored twice: <code>fixed_estimator</code> (nominal estimator applied to the shifted cap) and <code>redigitized</code> (estimator retrained on the new positions). The gap shows what per-session digitization recovers. Trials landing off the admissible table are counted and skipped.</p>
+<p>Median retentions on Ernie (seed 42):</p>
+<table>
+<thead>
+<tr>
+<th>Perturbation</th>
+<th>standard64</th>
+<th>Compact 2-region 30 mm search layout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>None (nominal)</td>
+<td>100.00%</td>
+<td>66.06%</td>
+</tr>
+<tr>
+<td>4 electrodes dropped</td>
+<td>99.85%</td>
+<td>65.90%</td>
+</tr>
+<tr>
+<td>Unequal noise, <code>s</code> = 1.0</td>
+<td>99.36%</td>
+<td>65.04%</td>
+</tr>
+<tr>
+<td>Re-placement 10 mm, original estimator</td>
+<td>97.10%</td>
+<td>64.14%</td>
+</tr>
+<tr>
+<td>Re-placement 10 mm, re-measured positions</td>
+<td>99.84%</td>
+<td>66.52%</td>
+</tr>
+</tbody>
+</table>
+<p>Robustness runs on nominal Ernie evaluations only (no conductivity scenario or other head); spatial noise enters every perturbation, while <code>brain_background</code> affects localization only.</p>
+<h3 id="layouts-of-8-to-63-electrodes-standard2">Layouts of 8 to 63 electrodes: <code>standard/2</code><a class="headerlink" href="#layouts-of-8-to-63-electrodes-standard2" title="Permanent link">&para;</a></h3>
+<p>Layouts with <code>K = 8–63</code> channels use <code>robustness: "standard/2"</code> under the same 20 dB protocol and streams:</p>
+<table>
+<thead>
+<tr>
+<th>Perturbation</th>
+<th>Layout of K electrodes</th>
+<th>Standard64 reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Electrode dropout</td>
+<td>Each of K single removals; 32 random sets of <code>r1 = ceil(K/8)</code> and <code>r2 = ceil(K/4)</code></td>
+<td>64 single removals; 32 random sets of matched fraction <code>m = floor(64 r / K + 1/2)</code></td>
+</tr>
+<tr>
+<td>Unequal electrode noise</td>
+<td>First K of the 64 noise factors</td>
+<td>All 64</td>
+</tr>
+<tr>
+<td>Cap re-placement</td>
+<td>Same rotations with first K jitter rows; K-row original &amp; redigitized estimators</td>
+<td>Same as <code>standard/1</code></td>
+</tr>
+</tbody>
+</table>
+<p>For <code>K = 8, 12, 16, 63</code>, random levels <code>(r, m)</code> are <code>(1, 8) / (2, 16)</code>, <code>(2, 11) / (3, 16)</code>, <code>(2, 8) / (4, 16)</code>, and <code>(8, 8) / (16, 16)</code>. Median retentions on Ernie (seed 42, two-region 35 mm <code>AL + AR</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Perturbation</th>
+<th>standard64</th>
+<th>8 electrodes</th>
+<th>16 electrodes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>None (nominal)</td>
+<td>100.00%</td>
+<td>62.86%</td>
+<td>66.23%</td>
+</tr>
+<tr>
+<td>One electrode removed (median)</td>
+<td>99.97%</td>
+<td>60.54%</td>
+<td>65.92%</td>
+</tr>
+<tr>
+<td><code>r1</code> removed (8 of reference)</td>
+<td>99.69% / 99.67%</td>
+<td>61.42% (1)</td>
+<td>65.46% (2)</td>
+</tr>
+<tr>
+<td><code>r2</code> removed (16 of reference)</td>
+<td>99.24% / 99.28%</td>
+<td>55.68% (2)</td>
+<td>64.19% (4)</td>
+</tr>
+<tr>
+<td>Unequal noise, <code>s</code> = 1.0</td>
+<td>99.36%</td>
+<td>60.45%</td>
+<td>64.47%</td>
+</tr>
+<tr>
+<td>Re-placement 10 mm, original estimator</td>
+<td>97.10%</td>
+<td>61.17%</td>
+<td>64.27%</td>
+</tr>
+<tr>
+<td>Re-placement 10 mm, re-measured positions</td>
+<td>99.84%</td>
+<td>62.52%</td>
+<td>66.28%</td>
+</tr>
+</tbody>
+</table>
+<h2 id="multi-objective-comparison">Multi-objective comparison<a class="headerlink" href="#multi-objective-comparison" title="Permanent link">&para;</a></h2>
+<p>The library ranks layouts within a matched evaluation condition by Pareto dominance (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/pareto.ts"><code>lib/pareto.ts</code></a>; differences within <code>1e-12</code> tie):</p>
+<ul>
+<li><strong>Maximized:</strong> <code>R_field</code>, <code>R_sens</code>, <code>R_loc</code>, and robustness medians (<code>4</code> dropped, <code>ceil(K/8)</code> dropped, <code>s = 1.0</code> noise, 10 mm fixed-estimator re-placement).</li>
+<li><strong>Minimized:</strong> localization P90, search patch area, and electrode count <code>K</code>.</li>
+</ul>
+<p>Searches differing only by <a href="../method-details/#search-seed-index">seed index</a> merge into one point (mean + min–max range). <code>standard64</code> is drawn as reference lines (<code>100%</code>, <code>64</code> channels) and excluded from ranking. The CLI <code>pareto</code> command applies the same ranking.</p>
+<h3 id="geometric-coverage-baseline">Geometric coverage baseline<a class="headerlink" href="#geometric-coverage-baseline" title="Permanent link">&para;</a></h3>
+<p>The comparison page can rank the same layout pool both by <code>R_field</code> and by <strong>coverage distance</strong>—the mean 3D straight-line distance (mm) from each <code>standard64</code> position to its nearest candidate electrode, shorter first. Both TypeScript (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/layout-geometry-ranking.ts"><code>lib/layout-geometry-ranking.ts</code></a>) and Python (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/geometry/ranking.py"><code>eeglayoutlab.core.geometry.ranking</code></a>) are parity-tested to the last bit (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/tests/cli/test_geometry_ranking.py"><code>tests/cli/test_geometry_ranking.py</code></a>).</p>
+<h3 id="reading-a-score-difference">Reading a score difference<a class="headerlink" href="#reading-a-score-difference" title="Permanent link">&para;</a></h3>
+<p>Small score gaps under matched conditions can fall within model or Monte Carlo noise, so the comparison conclusion applies two display resolutions (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/score-resolution.ts"><code>lib/score-resolution.ts</code></a>):</p>
+<table>
+<thead>
+<tr>
+<th>Score</th>
+<th>Resolution</th>
+<th>Smaller gap reported as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Field retention</td>
+<td>1 percentage point</td>
+<td>too small to separate the two layouts</td>
+</tr>
+<tr>
+<td>Relative localization</td>
+<td>3 percentage points</td>
+<td>within the variation of one layout's own score</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Field retention</strong> is deterministic to <code>1e-15</code>, but switching noise assumptions shifts a compact layout's score by <code>0.5–1.1</code> points.</li>
+<li><strong>Relative localization</strong> uses 16 Monte Carlo noise draws per source; across five seeds, Example 4's 8-electrode layout spans <code>0.186–0.216</code> (and reordering electrodes shifts it by <code>0.024</code>). Use a <a href="../robustness-studies/"><code>noise_seeds</code> study</a> to compare localization reliably.</li>
+</ul>
+<p>These display rules do not alter saved scores or Pareto ranks.</p>
+<h2 id="data-derived-source-prior">Data-derived source prior<a class="headerlink" href="#data-derived-source-prior" title="Permanent link">&para;</a></h2>
+<p>By default, every cortical source gets power proportional to its area. A data prior fits regional cortical gains and sensor-noise correlation from recorded EEG so search and evaluation match real signal structure.</p>
+<p><strong>Covariance summaries.</strong> <code>eeg-summary</code> (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/adapters/formats/eeg_recording.py"><code>eeg_recording.py</code></a>) reads EDF/EDF+C, BDF, BrainVision (<code>.vhdr</code>), and EEGLAB <code>.set</code> (rejecting discontinuous EDF+D/BDF+D and MATLAB v7.3). Channels map to the Ernie 10-05 cap (<code>T3/T4/T5/T6 → T7/T8/P7/P8</code>; unknown/bipolar channels skipped with reasons), units convert to µV, and recordings are processed as:</p>
+<ul>
+<li>causal 4th-order Butterworth band-pass (default 1–40 Hz) + 50/60 Hz notches (Q 30), dropping the first 2 s epoch of each segment;</li>
+<li>flat or outlier channels dropped (variance &lt; <code>10⁻⁶</code> median, or robust log-variance <code>|z| &gt; 5</code> with &gt; 4× or &lt; 0.25× median);</li>
+<li>average-referenced 2 s epochs with log total-power robust <code>z &gt; 3</code> or <code>&lt; −4</code> rejected;</li>
+<li>output is the mean average-referenced covariance (µV²) plus input file hashes (no raw samples). Readers match MNE-Python within <code>2 × 10⁻¹⁶</code> on EDF/BDF.</li>
+</ul>
+<p><strong>Model.</strong> Trace-normalized summary covariance is modeled at the recorded cap positions as:</p>
+<div class="highlight"><pre><span></span><code>C ≈ P [ Σ_r a_r H_r diag(w_r) H_rᵀ + c G_L + diag(d) ] P
+</code></pre></div>
+<p><code>H_r</code> and <code>w_r</code> are the dictionary lead fields and area weights for the seven cortical regions (six atlas ROIs + "other", <a href="../SOURCE_ROI_VALIDATION/">source regions</a>), <code>G_L = exp(-d² / 2L²)</code> is spatially correlated noise (<code>L ∈ {5, 10, 15, 20, 30, 40}</code> mm or none), <code>d</code> is per-channel noise variance, and <code>P</code> is the average-reference projector. Bounded least squares fits a common scale <code>s₀</code>, then seven gains in <code>[0.1, 10] s₀</code>, normalized to area-weighted mean 1, with <code>ρ = c / (c + mean d)</code> rounded to <code>0.01</code> (max <code>0.95</code>).</p>
+<p><strong>Channels and shrinkage.</strong> Channels present in ≥ 90% of summaries are kept. With ≥ 3 summaries, leave-one-out cross-validation selects shrinkage <code>t ∈ {0, 0.25, 0.5, 0.75, 1}</code> in <code>g_t = 1 + t (g − 1)</code> (<code>t = 0</code> falls back to the area prior).</p>
+<p><strong>Use.</strong> Passing <code>data_prior</code> multiplies dictionary and generation weights by regional gains and applies the fitted noise correlation on Ernie (keeping the 20 dB <code>standard64</code> calibration). Records under a prior only compare with the same prior and do not enter signal simulation or the electrode editor.</p>
+<p><strong>Validation.</strong> Leave-one-out comparison against the area prior across four public datasets:</p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Band (Hz)</th>
+<th>Summaries used</th>
+<th>Channels</th>
+<th>Held-out summaries fitted better than area prior</th>
+<th>Mean held-out residual, prior / area prior</th>
+<th>Fitted noise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ma2022 (figshare 19228725 v1)</td>
+<td>1–40</td>
+<td>102</td>
+<td>32</td>
+<td>62</td>
+<td>0.584 / 0.588</td>
+<td>ρ = 0.36, L = 20 mm</td>
+</tr>
+<tr>
+<td></td>
+<td>8–30</td>
+<td>96</td>
+<td>32</td>
+<td>61</td>
+<td>0.543 / 0.550</td>
+<td>ρ = 0.39, L = 30 mm</td>
+</tr>
+<tr>
+<td>Yang2025 (BDF)</td>
+<td>1–40</td>
+<td>134</td>
+<td>58</td>
+<td>127</td>
+<td>0.682 / 0.711</td>
+<td>independent</td>
+</tr>
+<tr>
+<td></td>
+<td>8–30</td>
+<td>128</td>
+<td>56</td>
+<td>118</td>
+<td>0.483 / 0.529</td>
+<td>independent</td>
+</tr>
+<tr>
+<td>PhysioNet eegmmidb 1.0.0, runs 4, 8, 12</td>
+<td>1–40</td>
+<td>61</td>
+<td>61</td>
+<td>54</td>
+<td>0.642 / 0.666</td>
+<td>independent</td>
+</tr>
+<tr>
+<td></td>
+<td>8–30</td>
+<td>55</td>
+<td>63</td>
+<td>48</td>
+<td>0.499 / 0.533</td>
+<td>ρ = 0.23, L = 40 mm</td>
+</tr>
+<tr>
+<td>High-Gamma Dataset (Schirrmeister et al. 2017)</td>
+<td>1–40</td>
+<td>25</td>
+<td>121</td>
+<td>25</td>
+<td>0.609 / 0.630</td>
+<td>independent</td>
+</tr>
+<tr>
+<td></td>
+<td>8–30</td>
+<td>26</td>
+<td>122</td>
+<td>24</td>
+<td>0.499 / 0.546</td>
+<td>ρ = 0.28, L = 40 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Leave-one-out chose <code>t = 1</code> in all cases; central gain was <code>1.8–3.5</code> and 8–30 Hz occipital gain was <code>2.8–5.2</code> (alpha). Parietal and "other" hit the <code>0.1</code> lower bound because scalp channels do not cleanly separate them from neighbours. Because in-sample residuals sit around <code>0.28–0.66</code>, treat a 7-region prior as a coarse spatial reweighting.</p>
+<h3 id="cognitive-scenario-presets-and-fmri-priors">Cognitive scenario presets and fMRI priors<a class="headerlink" href="#cognitive-scenario-presets-and-fmri-priors" title="Permanent link">&para;</a></h3>
+<p><img alt="Seven-ROI gain profiles for the four cognitive scenario presets and the closed-form MNI152 / 3D NIfTI projection pipeline into eeg-data-prior/1" src="../images/fmri-scenario-prior-pipeline.svg" /></p>
+<p>Without EEG recordings, the browser prior builder (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/fmri-prior.ts"><code>lib/fmri-prior.ts</code></a>, <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/scenario-presets.ts"><code>lib/scenario-presets.ts</code></a>) constructs <code>eeg-data-prior/1</code> weights across the same seven regions in three ways:</p>
+<ol>
+<li><strong>Cognitive paradigm presets (<code>SCENARIO_PRIOR_PRESETS</code>)</strong> (baseline floor <code>0.18</code>):</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Preset ID</th>
+<th>Target paradigm</th>
+<th><code>region_gain</code> (<code>[F, C, P, O, TL, TR, Other]</code>)</th>
+<th>Noise (<code>rho</code>, <code>L</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ssvep_occipital</code></td>
+<td>Occipital SSVEP / visual BCI</td>
+<td><code>[0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804]</code></td>
+<td><code>0.25</code>, <code>20 mm</code></td>
+</tr>
+<tr>
+<td><code>motor_imagery_smr</code></td>
+<td>Sensorimotor rhythm (SMR) / motor imagery</td>
+<td><code>[0.9251, 2.259, 1.11, 0.5547, 0.5918, 0.5918, 0.5177]</code></td>
+<td><code>0.25</code>, <code>20 mm</code></td>
+</tr>
+<tr>
+<td><code>frontal_cognitive</code></td>
+<td>Prefrontal working memory / attention</td>
+<td><code>[1.893, 0.6513, 0.6203, 0.465, 0.729, 0.729, 0.5737]</code></td>
+<td><code>0.30</code>, <code>20 mm</code></td>
+</tr>
+<tr>
+<td><code>auditory_sleep_ear</code></td>
+<td>Bilateral auditory / ear-EEG sleep monitoring</td>
+<td><code>[0.699, 0.8314, 0.699, 0.6044, 2.307, 2.307, 0.6423]</code></td>
+<td><code>0.20</code>, <code>15 mm</code></td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li><strong>MNI152 activation peak tables (<code>projectMniPeaksToDataPrior</code>)</strong>: Maps the 256 cortical anchors into MNI152 via a 3D affine fitted to Ernie's fiducials and 10 cap anchors, sums <code>|stat| · exp(−d² / 2 sigma²)</code> (<code>sigma = FWHM / 2.35482</code>, defaults <code>|stat| = 5.0</code>, <code>FWHM = 20 mm</code>), and averages per region.</li>
+<li><strong>3D NIfTI-1 statistical volumes (<code>niftiVolumeToDataPrior</code>)</strong>: Parses 3D <code>.nii</code> / <code>.nii.gz</code> <code>t</code>/<code>Z</code> maps in browser memory (≤ <code>64 MiB</code> compressed, ≤ <code>128 MiB</code> decompressed; 4D rejected), taking the max <code>|scl_slope · raw + scl_inter|</code> in each anchor's <code>3 × 3 × 3</code> voxel neighbourhood above <code>statThreshold</code> (default <code>1.5</code>).</li>
+</ol>
+<p>All three map scores to <code>f_i = b + (1 − b) (r_i / max r)</code> (<code>b = 0.20</code> for peaks/NIfTI), normalize to dictionary-weighted mean 1, round to 4 significant figures in <code>[0.1, 10]</code>, and export as <code>eeg-data-prior/1</code> (<code>origin: "scenario_or_fmri"</code>) ready for <code>eeglayoutlab search/evaluate --data-prior</code>.</p>
+<h2 id="channel-subsets-from-recordings">Channel subsets from recordings<a class="headerlink" href="#channel-subsets-from-recordings" title="Permanent link">&para;</a></h2>
+<p><code>channels</code> and <strong>Analysis → Channel Subsets (<code>/channels</code>)</strong> select recorded channel subsets from covariance summaries (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/lib/channel-subset.ts"><code>lib/channel-subset.ts</code></a>). A subset <code>S</code> observes <code>|S| − 1</code> reference-free differences and reconstructs the full shared average-referenced cap via LMMSE <code>W = C Dᵀ (D C Dᵀ)⁻¹</code>:</p>
+<div class="highlight"><pre><span></span><code>error = tr((I − W D) C' (I − W D)ᵀ) / tr(C')
+</code></pre></div>
+<p>Greedy rank-one selection chooses the best pair, then adds whichever channel cuts the most residual variance, using either the training covariance, the data-prior model covariance, or the area-prior model covariance (compared against 10-20 and 200 seeded random subsets, all scored with the training reconstructor). Training and test summaries cannot share a recording hash; use a subject-level split for cross-participant testing.</p>
+<p><strong>Validation</strong> (subject-level 50/50 split, 1–40 Hz, mean held-out error):</p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Channels</th>
+<th>Summaries, training / held-out</th>
+<th>16 channels: data</th>
+<th>data-prior model</th>
+<th>area-prior model</th>
+<th>random, median (P10–P90)</th>
+<th>10-20 subset (size)</th>
+<th>data greedy at that size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ma2022</td>
+<td>32</td>
+<td>47 / 55</td>
+<td>0.394</td>
+<td>0.403</td>
+<td>0.403</td>
+<td>0.445 (0.392–0.498)</td>
+<td>0.304 (19)</td>
+<td>0.318</td>
+</tr>
+<tr>
+<td>Yang2025</td>
+<td>58</td>
+<td>64 / 70</td>
+<td>0.144</td>
+<td>0.168</td>
+<td>0.156</td>
+<td>0.196 (0.174–0.231)</td>
+<td>0.134 (18)</td>
+<td>0.130</td>
+</tr>
+<tr>
+<td>eegmmidb</td>
+<td>62</td>
+<td>30 / 29</td>
+<td>0.187</td>
+<td>0.200</td>
+<td>0.190</td>
+<td>0.258 (0.227–0.320)</td>
+<td>0.214 (18)</td>
+<td>0.164</td>
+</tr>
+<tr>
+<td>High-Gamma Dataset</td>
+<td>124</td>
+<td>12 / 8</td>
+<td>0.131</td>
+<td>0.147</td>
+<td>0.147</td>
+<td>0.196 (0.163–0.256)</td>
+<td>0.126 (18)</td>
+<td>0.118</td>
+</tr>
+</tbody>
+</table>
+<p>Greedy selection beat the random median on every dataset and size (8–32), and data-greedy beat model-based selection in almost every case (data-prior beat area-prior in only 3/15 pairs). For subset selection, use the recorded covariance directly; reserve the regional prior for layout search and evaluation.</p>
+<h2 id="amplitude-retention-in-the-lower-10-tail">Amplitude retention in the lower 10% tail<a class="headerlink" href="#amplitude-retention-in-the-lower-10-tail" title="Permanent link">&para;</a></h2>
+<p>For each source <code>q</code>, the largest bipolar amplitude is:</p>
+<div class="highlight"><pre><span></span><code>A_X(q) = max_i phi_i(q) - min_i phi_i(q)
+r(q) = A_X(q) / A_64(q)
+R_sens = cortical-area-weighted mean of the lowest 10% mass of r(q)
+</code></pre></div>
+<p>Sources are sorted by <code>r(q)</code> and averaged by cortical area over the worst 10% tail (with the boundary source weighted to reach exactly 10%). Near-zero reference sources (<code>A_64(q) &lt;= 2 × 10⁻⁸</code> times the max absolute average-referenced potential) are excluded and weights renormalized; if excluded sources exceed 0.1% of cortical area, <code>R_sens</code> is reported unavailable (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/layout_search_metrics.py"><code>layout_search_metrics.py</code></a>).</p>
+<h2 id="relative-localization-score">Relative localization score<a class="headerlink" href="#relative-localization-score" title="Permanent link">&para;</a></h2>
+<p>Localization tests 256 held-out generation sources (16 noise draws each) against the 4,096-source fixed-normal dictionary. Each error <code>d</code> (mm) maps to a linear utility:</p>
+<div class="highlight"><pre><span></span><code>u(d) = max(0, 1 - d / 50 mm)
+</code></pre></div>
+<p>Average <code>u(d)</code> over the 16 noise draws per source, take the cortical-area-weighted lower-10% mean <code>U</code> separately for each layout, and divide: <code>R_loc = U_X / U_64</code>. Always read median and P90 errors (mm) alongside <code>R_loc</code> (<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/prototype_localization.py"><code>prototype_localization.py</code></a>, <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/src/eeglayoutlab/core/metrics/inverse_pilot.py"><code>inverse_pilot.py</code></a>).</p>
+<table>
+<thead>
+<tr>
+<th>Localization error</th>
+<th>Utility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 mm</td>
+<td>1.0</td>
+</tr>
+<tr>
+<td>10 mm</td>
+<td>0.8</td>
+</tr>
+<tr>
+<td>25 mm</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td>50 mm or more</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h2 id="thresholds-and-search-objectives">Thresholds and search objectives<a class="headerlink" href="#thresholds-and-search-objectives" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>G = min(R_field, R_sens, R_loc)
+accepted at AR &lt;=&gt; each required metric &gt;= AR
+</code></pre></div>
+<p><code>AR</code> (<code>τ</code>) is evaluated on unrounded scores without recomputing. Default search maximizes <code>min(R_field, R_sens)</code>; <code>composite</code> adds mutual-information retention (<code>R_info</code>) and dictionary confusion-margin screening (<code>R_margin</code>, <a href="../method-details/#local-layout-search">method details</a>). Out-of-sample localization is always evaluated after coordinates are frozen.</p>
+<h2 id="worked-example">Worked example<a class="headerlink" href="#worked-example" title="Permanent link">&para;</a></h2>
+<p>Example record <code>d474e3b2006437767104367a8860d792e0b942963d08594ced8c82d96a2d722d</code> (bilateral near-postauricular, 32+32 electrodes, 25 mm radius cap, 4 mm spacing, Ernie at 20 dB SNR; <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/webapp/public/data/retention-example.json"><code>retention-example.json</code></a>):</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Standard64</th>
+<th>Example layout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Field explained energy <code>E</code></td>
+<td>99.31%</td>
+<td>56.76%</td>
+</tr>
+<tr>
+<td>Lower-tail localization utility <code>U</code></td>
+<td>0.52111</td>
+<td>0.09663</td>
+</tr>
+<tr>
+<td>Median localization error</td>
+<td>10.92 mm</td>
+<td>21.98 mm</td>
+</tr>
+<tr>
+<td>P90 localization error</td>
+<td>20.59 mm</td>
+<td>58.83 mm</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code>R_field = 56.76% / 99.31% ≈ 57.15%
+R_sens  = 12.50%
+R_loc   = 0.09663 / 0.52111 ≈ 18.54%
+G       = min(57.15%, 12.50%, 18.54%) = 12.50%
+</code></pre></div>
+<p>Here <code>R_sens</code> (<code>12.50%</code>) is the bottleneck: the layout explains 57% as much scalp field energy as <code>standard64</code>, but loses nearly 88% of bipolar amplitude on the weakest 10% of cortex. It fails at <code>AR = 50%</code> even though <code>R_field &gt; 50%</code>, whereas it passes the model's point-estimate rule at AR = 10%.</p>
+<h2 id="reading-order">Reading order<a class="headerlink" href="#reading-order" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Read <code>R_field</code> (with absolute <code>E_X</code> and <code>E_64</code>) for whole-field signal recovery.</li>
+<li>Read <code>R_sens</code> to spot deep or distant cortical blind spots.</li>
+<li>Read median/P90 errors (mm) and <code>R_loc</code> for source localization.</li>
+<li>Compare <code>G</code> against <code>AR</code> (<code>τ</code>) to see which metric is the limiting factor.</li>
+</ol>
+<h2 id="source-reception">Source reception<a class="headerlink" href="#source-reception" title="Permanent link">&para;</a></h2>
+<p>Signal Simulation holds one layout fixed and passes user-chosen cortical waveforms plus synthetic ECG/EOG spatial interference fields through the matching forward matrix. See <a href="../method-details/#reception-simulation">method details</a> for waveforms and display rules, and <a href="../validation/">validation</a> for what each protocol covers.</p>
+<h2 id="scope-of-the-scores">Scope of the scores<a class="headerlink" href="#scope-of-the-scores" title="Permanent link">&para;</a></h2>
+<p>Production scores describe bounded searches on a finite candidate grid over the single Ernie head with cortical-normal sources (no deep subcortical dipoles), coordinate-defined low-hair masks, and shared generation/inversion head models unless a conductivity scenario or cross-head package is selected. They are simulation point estimates—not population confidence bounds or clinical/BCI task accuracy. See <a href="../validation/#established-limits">validation</a> for the complete matrix of what is established vs. open.</p>
+<table>
+<thead>
+<tr>
+<th>Workspace</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Layout design</td>
+<td>Search and score electrode layouts under the source prior and noise model.</td>
+</tr>
+<tr>
+<td>Signal simulation</td>
+<td>Inspect reception and reconstruction for fixed sources, waveforms, and interference.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="method-references">Method references<a class="headerlink" href="#method-references" title="Permanent link">&para;</a></h2>
+<p>Full bibliography grouped by topic: <a href="../references/">reference list</a>.</p>
+<ul>
+<li>Nielsen JD, Puonti O, Xue R, Thielscher A, Madsen KH (2023). <a href="https://doi.org/10.1016/j.neuroimage.2023.120259">Evaluating the influence of anatomical accuracy and electrode positions on EEG forward solutions</a>. <em>NeuroImage</em>, 277, 120259.</li>
+<li>Saturnino GB, Madsen KH, Thielscher A (2019). <a href="https://doi.org/10.1088/1741-2552/ab41ba">Electric field simulations for transcranial brain stimulation using FEM: an efficient implementation and error analysis</a>. <em>Journal of Neural Engineering</em>, 16, 066032.</li>
+<li><a href="https://simnibs.github.io/simnibs/build/html/documentation/coordinates.html">SimNIBS coordinate conventions</a> and <a href="https://github.com/simnibs/example-dataset/releases/tag/v4.1">example dataset release</a>.</li>
+</ul>
+<p>Related electrode-coverage and ear-EEG studies:</p>
+<ul>
+<li>Meiser A, Tadel F, Debener S, Bleichner MG (2020). <a href="https://doi.org/10.1007/s10548-020-00793-2">The sensitivity of ear-EEG: evaluating the source-sensor relationship using forward modeling</a>. <em>Brain Topography</em>, 33, 665–676.</li>
+<li>Song J, Davey C, Poulsen C, Luu P, Turovets S, Anderson E, Li K, Tucker D (2015). <a href="https://doi.org/10.1016/j.jneumeth.2015.08.015">EEG source localization: sensor density and head surface coverage</a>. <em>Journal of Neuroscience Methods</em>, 256, 9–21.</li>
+<li>Meiser A, Knoll AL, Bleichner MG (2024). <a href="https://doi.org/10.1088/1741-2552/ad1783">High-density ear-EEG for understanding ear-centered EEG</a>. <em>Journal of Neural Engineering</em>, 21, 016001.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../user-manual/" class="md-footer__link md-footer__link--prev" aria-label="Previous: User manual">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                User manual
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../method-details/" class="md-footer__link md-footer__link--next" aria-label="Next: Method details">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Method details
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>

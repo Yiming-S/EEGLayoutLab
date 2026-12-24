@@ -1,0 +1,2342 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="在头部模型上设计和比较脑电电极布局。">
+      
+      
+      
+      
+        <link rel="prev" href="../source-installation.zh-CN/">
+      
+      
+        <link rel="next" href="../stability.zh-CN/">
+      
+      
+        
+          <link rel="alternate" href="../../user-manual/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh-CN">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>使用手册 - EEGLayoutLab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#完整使用手册" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="EEGLayoutLab" class="md-header__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            EEGLayoutLab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              使用手册
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../user-manual/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-CN" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Yiming-S/EEGLayoutLab" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="EEGLayoutLab" class="md-nav__button md-logo" aria-label="EEGLayoutLab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    EEGLayoutLab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Yiming-S/EEGLayoutLab" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Yiming-S/EEGLayoutLab
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入门指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    安装
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    完整安装手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source-installation.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    源码安装说明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用手册
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-软件定位与端到端科研工作流" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 软件定位与端到端科研工作流
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-界面导航顶栏五大板块与本地会话机制" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 界面导航、顶栏五大板块与本地会话机制
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. 界面导航、顶栏五大板块与本地会话机制">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#顶栏五大功能板块速览" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        顶栏五大功能板块速览
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#三个高频全局交互机制" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        三个高频全局交互机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-头皮解剖分区代码场景效能画像与参考线对照" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 头皮解剖分区代码、场景效能画像与参考线对照
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 头皮解剖分区代码、场景效能画像与参考线对照">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#布置范围模式与九大预设区域代码" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布置范围模式与九大预设区域代码
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#核心评分指标" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        核心评分指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-浏览研究结果布局列表与三维头模详情页" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 浏览研究结果、布局列表与三维头模详情页
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 浏览研究结果、布局列表与三维头模详情页">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#研究结果研究结果--总面积研究findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        研究结果（研究结果 → 总面积研究，/findings）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#布局列表library与布局详情页layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布局列表（/library）与布局详情页（/layout）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-局部区域布局优化设计布局--区域设计design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 局部区域布局优化设计（布局 → 区域设计，/design）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. 局部区域布局优化设计（布局 → 区域设计，/design）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#认知范式预设与-fmri-脑功能先验" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        认知范式预设与 fMRI 脑功能先验
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#自动推荐布局design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自动推荐布局（/design）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#布局扫描design-页面底部" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布局扫描（/design 页面底部）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#在其他头模上搜索design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        在其他头模上搜索（/design）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-外部坐标导入评价与单颗电极微调" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 外部坐标导入评价与单颗电极微调
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. 外部坐标导入评价与单颗电极微调">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#坐标导入布局--坐标导入coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        坐标导入（布局 → 坐标导入，/coordinates）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#电极编辑布局--电极编辑electrodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        电极编辑（布局 → 电极编辑，/electrodes）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-双方案并排对比稳健性研究与硬件-sml-尺码公差" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 双方案并排对比、稳健性研究与硬件 S/M/L 尺码公差
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. 双方案并排对比、稳健性研究与硬件 S/M/L 尺码公差">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#方案对比分析--方案对比decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方案对比（分析 → 方案对比，/decision）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="方案对比（分析 → 方案对比，/decision）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#比较仿真与几何覆盖排名" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        比较仿真与几何覆盖排名
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#双耳周-8-导图文案例" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        双耳周 8 导图文案例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="双耳周 8 导图文案例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-用同样的限制搜索两套布局" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 用同样的限制搜索两套布局
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-固定坐标用相同条件复评" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 固定坐标，用相同条件复评
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-看并排图再读分数" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 看并排图，再读分数
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-保存项目并重新打开" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 保存项目并重新打开
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-导出文件并检查能否打开" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 导出文件并检查能否打开
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#稳健性批量研究与穿戴硬件分尺码公差分析--稳健性研究robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        稳健性批量研究与穿戴硬件分尺码公差（分析 → 稳健性研究，/robustness）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#由-mri-构建个人头模robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        由 MRI 构建个人头模（/robustness）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-皮层信号接收仿真分析--信号仿真reception" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 皮层信号接收仿真（分析 → 信号仿真，/reception）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-结合真实采集脑电经验源先验与通道子集筛选" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 结合真实采集脑电：经验源先验与通道子集筛选
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="9. 结合真实采集脑电：经验源先验与通道子集筛选">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#零文件快速体验通道子集无需任何真实脑电文件" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        零文件快速体验通道子集（无需任何真实脑电文件）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#用你自己的真实脑电录音命令行三步" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用你自己的真实脑电录音（命令行三步）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#第一步就地提取频带通道协方差摘要eeg-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一步：就地提取频带通道协方差摘要（eeg-summary）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#第二步-a拟合七脑区经验源先验prior用于布局搜索或评价" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二步 A：拟合七脑区经验源先验（prior）用于布局搜索或评价
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#第二步-b筛选-k-导通道子集分析--通道子集-或-channels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二步 B：筛选 K 导通道子集（分析 → 通道子集 或 channels）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-研究项目管理与可复现离线交付包projects-与-deliveries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. 研究项目管理与可复现离线交付包（/projects 与 /deliveries）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-命令行全功能速查与自动化脚本示例" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. 命令行全功能速查与自动化脚本示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="11. 命令行全功能速查与自动化脚本示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#端到端批处理示例从-10-05-导联表生成设计评估稳健性并导出-mne-与矢量图" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        端到端批处理示例：从 10-05 导联表生成设计、评估稳健性并导出 MNE 与矢量图
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-导命令行示例示例-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8 导命令行示例（示例 4）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#在-python-中调用eeglayoutlabapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        在 Python 中调用（eeglayoutlab.api）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#插件eeglayoutlab-plugins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        插件（eeglayoutlab plugins）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-常见问题解答faq" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. 常见问题解答（FAQ）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stability.zh-CN/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    稳定性与版本
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-软件定位与端到端科研工作流" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 软件定位与端到端科研工作流
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-界面导航顶栏五大板块与本地会话机制" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 界面导航、顶栏五大板块与本地会话机制
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. 界面导航、顶栏五大板块与本地会话机制">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#顶栏五大功能板块速览" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        顶栏五大功能板块速览
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#三个高频全局交互机制" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        三个高频全局交互机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-头皮解剖分区代码场景效能画像与参考线对照" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 头皮解剖分区代码、场景效能画像与参考线对照
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 头皮解剖分区代码、场景效能画像与参考线对照">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#布置范围模式与九大预设区域代码" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布置范围模式与九大预设区域代码
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#核心评分指标" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        核心评分指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-浏览研究结果布局列表与三维头模详情页" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 浏览研究结果、布局列表与三维头模详情页
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 浏览研究结果、布局列表与三维头模详情页">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#研究结果研究结果--总面积研究findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        研究结果（研究结果 → 总面积研究，/findings）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#布局列表library与布局详情页layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布局列表（/library）与布局详情页（/layout）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-局部区域布局优化设计布局--区域设计design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 局部区域布局优化设计（布局 → 区域设计，/design）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. 局部区域布局优化设计（布局 → 区域设计，/design）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#认知范式预设与-fmri-脑功能先验" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        认知范式预设与 fMRI 脑功能先验
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#自动推荐布局design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自动推荐布局（/design）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#布局扫描design-页面底部" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布局扫描（/design 页面底部）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#在其他头模上搜索design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        在其他头模上搜索（/design）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-外部坐标导入评价与单颗电极微调" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 外部坐标导入评价与单颗电极微调
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. 外部坐标导入评价与单颗电极微调">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#坐标导入布局--坐标导入coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        坐标导入（布局 → 坐标导入，/coordinates）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#电极编辑布局--电极编辑electrodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        电极编辑（布局 → 电极编辑，/electrodes）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-双方案并排对比稳健性研究与硬件-sml-尺码公差" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 双方案并排对比、稳健性研究与硬件 S/M/L 尺码公差
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. 双方案并排对比、稳健性研究与硬件 S/M/L 尺码公差">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#方案对比分析--方案对比decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方案对比（分析 → 方案对比，/decision）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="方案对比（分析 → 方案对比，/decision）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#比较仿真与几何覆盖排名" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        比较仿真与几何覆盖排名
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#双耳周-8-导图文案例" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        双耳周 8 导图文案例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="双耳周 8 导图文案例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-用同样的限制搜索两套布局" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 用同样的限制搜索两套布局
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-固定坐标用相同条件复评" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 固定坐标，用相同条件复评
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-看并排图再读分数" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 看并排图，再读分数
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-保存项目并重新打开" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 保存项目并重新打开
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-导出文件并检查能否打开" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 导出文件并检查能否打开
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#稳健性批量研究与穿戴硬件分尺码公差分析--稳健性研究robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        稳健性批量研究与穿戴硬件分尺码公差（分析 → 稳健性研究，/robustness）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#由-mri-构建个人头模robustness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        由 MRI 构建个人头模（/robustness）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-皮层信号接收仿真分析--信号仿真reception" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 皮层信号接收仿真（分析 → 信号仿真，/reception）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-结合真实采集脑电经验源先验与通道子集筛选" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 结合真实采集脑电：经验源先验与通道子集筛选
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="9. 结合真实采集脑电：经验源先验与通道子集筛选">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#零文件快速体验通道子集无需任何真实脑电文件" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        零文件快速体验通道子集（无需任何真实脑电文件）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#用你自己的真实脑电录音命令行三步" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用你自己的真实脑电录音（命令行三步）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#第一步就地提取频带通道协方差摘要eeg-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一步：就地提取频带通道协方差摘要（eeg-summary）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#第二步-a拟合七脑区经验源先验prior用于布局搜索或评价" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二步 A：拟合七脑区经验源先验（prior）用于布局搜索或评价
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#第二步-b筛选-k-导通道子集分析--通道子集-或-channels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二步 B：筛选 K 导通道子集（分析 → 通道子集 或 channels）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-研究项目管理与可复现离线交付包projects-与-deliveries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. 研究项目管理与可复现离线交付包（/projects 与 /deliveries）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-命令行全功能速查与自动化脚本示例" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. 命令行全功能速查与自动化脚本示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="11. 命令行全功能速查与自动化脚本示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#端到端批处理示例从-10-05-导联表生成设计评估稳健性并导出-mne-与矢量图" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        端到端批处理示例：从 10-05 导联表生成设计、评估稳健性并导出 MNE 与矢量图
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-导命令行示例示例-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8 导命令行示例（示例 4）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#在-python-中调用eeglayoutlabapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        在 Python 中调用（eeglayoutlab.api）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#插件eeglayoutlab-plugins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        插件（eeglayoutlab plugins）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-常见问题解答faq" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. 常见问题解答（FAQ）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/user-manual.zh-CN.md" title="编辑此页" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="完整使用手册">完整使用手册<a class="headerlink" href="#完整使用手册" title="Permanent link">&para;</a></h1>
+<p>脑电（EEG）传感器贴在头皮的不同位置，采到的脑信号差别很大。<strong>EEGLayoutLab</strong> 让你不用先做硬件样机，就能在三维仿真头模上试排 8–64 颗电极，看看这套摆法能保留多少脑信号、哪里存在盲区、能不能准确定位脑源，甚至还能模拟真实波形、按头围照片调整尺码。</p>
+<p>不管你是第一次接触脑电的高中生或本科生，还是正在做贴片硬件的工程师，跟着下面的步骤都能一步步上手探索。</p>
+<p><a href="../installation.zh-CN/">完整安装手册</a> · <a href="../">快速上手</a> · <a href="../stability.zh-CN/">稳定性与版本</a></p>
+<p><strong>想马上动手试一次？</strong> 直接跳到<a href="#双耳周-8-导图文案例">双耳周 8 导图文案例</a>，10 分钟跑完一次完整的“设计 → 对比 → 存档”。</p>
+<h2 id="1-软件定位与端到端科研工作流">1. 软件定位与端到端科研工作流<a class="headerlink" href="#1-软件定位与端到端科研工作流" title="Permanent link">&para;</a></h2>
+<p>医院里的 64 导脑电帽虽然覆盖全头，但戴起来麻烦、日常根本没法穿戴。便携头环、前额贴片、耳周（ear-EEG）设备只有几颗到几十颗电极，重点是<strong>在有限位置里尽量抓到目标脑区的信号</strong>。</p>
+<p>EEGLayoutLab 用三维有限元头模（默认是 SimNIBS 标准头模 <strong>Ernie</strong>，另可选 11 个其他成年人头模）来模拟不同摆法的表现，并把同条件下的全头 64 导脑电帽（<code>standard64</code>）当成 <code>100%</code> 的参照标尺，方便你一眼看出“这套轻便方案相当于全头帽的百分之多少”。</p>
+<p><img alt="端到端六阶段科研工作流全景图：方案生成与坐标导入、电极编辑与通道子集、方案对比与 Pareto 排序、跨模型假设检验、信号接收仿真以及研究项目离线交付" src="../images/research-workflow-map.zh-CN.svg" /></p>
+<p>网页端和命令行背后跑的是同一套计算程序：网页端把结果存在本机布局库里随时查看，命令行直接把结果写成文件方便批处理。常见探索顺序分六步：</p>
+<ol>
+<li><strong>找方案或导坐标（<code>/design</code>、<code>/coordinates</code>）</strong>：指定电极贴在哪些区域、一共几颗（<code>8–64</code> 导），让软件自动搜索最优摆法；或者导入你已有的坐标，再按头围/照片把点位缩放到自己的头型。</li>
+<li><strong>微调或删电极（<code>/electrodes</code>、<code>/channels</code>）</strong>：手动关掉几颗电极看看掉多少分，或者把某颗电极挪到旁边；如果手头有真实脑电录音，还能直接挑出最关键的 <code>K</code> 个通道。</li>
+<li><strong>挑优与并排对比（<code>/library</code>、<code>/decision</code>）</strong>：用 Pareto 筛选剔除明显落后的方案，把两套看中的方案放到左右两边并排比分数、看差异。</li>
+<li><strong>压力测试与硬件尺码（<code>/coordinates</code>、<code>/robustness</code>）</strong>：模拟戴歪帽子、个别电极脱落、换到 11 个不同人头上会不会掉分；做硬件外壳时，还能一键算出成人 S/M/L 头围需要多长的弹簧顶针。</li>
+<li><strong>看仿真脑电波形（<code>/reception</code>）</strong>：在三维大脑里选一个活跃脑区，点击播放，亲眼看看左右两颗头模上的电位变化和单导波形对比。</li>
+<li><strong>存项目与发给别人（<code>/projects</code>、<code>/deliveries</code>）</strong>：把满意的结果打包成一个 <code>.json</code> 文件，发给同学、导师或合作者，对方在浏览器里就能直接打开看三维头模和波形。</li>
+</ol>
+<h2 id="2-界面导航顶栏五大板块与本地会话机制">2. 界面导航、顶栏五大板块与本地会话机制<a class="headerlink" href="#2-界面导航顶栏五大板块与本地会话机制" title="Permanent link">&para;</a></h2>
+<p>在终端激活环境后运行 <code>eeglayoutlab quickstart</code>（源码安装运行 <code>.venv/bin/eeglayoutlab quickstart --base-only</code>，详见<a href="../installation.zh-CN/">完整安装手册</a>），浏览器会自动打开首页。</p>
+<p><img alt="首次启动浏览器工作区中文标注图：顶栏五大板块、任务队列连接角标、双语与主题切换以及三大起点卡片" src="../images/workspace-first-launch.zh-CN.svg" /></p>
+<p><strong>打开后的前 3 分钟可以这样先逛一遍：</strong></p>
+<ol>
+<li>看一眼右上角：看到<strong>绿点 + <code>0</code></strong>，说明浏览器已经连上本机计算引擎；点旁边的<strong>语言切换</strong>可以随时在中英文之间切换，点太阳/月亮图标切换浅色或深色主题。</li>
+<li>点顶栏的<strong>研究结果 → 总面积研究</strong>，随便点一行右侧的<strong>查看布局与指标</strong>，用鼠标左键拖动画布旋转三维头模、滚轮缩放，感受一下电极分布和得分长什么样。</li>
+<li>回到<strong>工作区</strong>首页，从三个起点卡片里选一个开始你自己的实验。</li>
+</ol>
+<h3 id="顶栏五大功能板块速览">顶栏五大功能板块速览<a class="headerlink" href="#顶栏五大功能板块速览" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>顶栏板块</th>
+<th>包含子页面与路由</th>
+<th>你在这里做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>工作区（Workspace）</strong></td>
+<td>工作区首页（<code>/</code>）· 研究项目（<code>/projects</code>）· 交付包阅读器（<code>/deliveries</code>）</td>
+<td>看数据是否装齐、查看正在跑的任务、整理项目快照、打开别人发来的交付包</td>
+</tr>
+<tr>
+<td><strong>布局（Layout）</strong></td>
+<td>布局列表（<code>/library</code>）· 布局详情（<code>/layout</code>）· 区域设计（<code>/design</code>）· 坐标导入（<code>/coordinates</code>）· 电极编辑（<code>/electrodes</code>）</td>
+<td>查找所有已存方案、3D 看电极位置、自动搜索新方案、导入坐标和照片拟合、增删单颗电极</td>
+</tr>
+<tr>
+<td><strong>分析（Analysis）</strong></td>
+<td>方案对比（<code>/decision</code>）· 稳健性研究（<code>/robustness</code>）· 信号仿真（<code>/reception</code>）· 通道子集（<code>/channels</code>）</td>
+<td>左右对比两套方案、批量换头模/加抖动测试、算 S/M/L 顶针行程、播放脑电动画、选录音通道子集</td>
+</tr>
+<tr>
+<td><strong>研究结果（Findings）</strong></td>
+<td>总面积研究（<code>/findings</code>）· 历史批次（<code>/results</code>、<code>/pilot-results</code>）</td>
+<td>直接看软件自带的 30 组面积预算研究结果和早期实验数据</td>
+</tr>
+<tr>
+<td><strong>文档（Documentation）</strong></td>
+<td>使用指南（<code>/guide</code>）· 建模与原理（<code>/method</code>）· 完整文档站（<code>/docs/</code>）</td>
+<td>随时查名词解释、数学公式和本手册</td>
+</tr>
+</tbody>
+</table>
+<h3 id="三个高频全局交互机制">三个高频全局交互机制<a class="headerlink" href="#三个高频全局交互机制" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>场景目标参考线（<code>τ</code>）滑块</strong>：这是一条“心理预期线”，默认带三档快捷按钮——<strong>轻便穿戴 <code>35%</code></strong>、<strong>靶向脑区 <code>60%</code></strong>、<strong>全脑高密 <code>85%</code></strong>。拖动它只会立即刷新“哪些指标高于或低于这条线”，<strong>不会触发重新计算</strong>，可以放心来回拖着看。</li>
+<li><strong>中英双语与明暗主题切换</strong>：随时切换，界面文字和导出的 Markdown 报告都会跟着变，底层数值完全一致。</li>
+<li><strong>任务队列（右上角角标）</strong>：为了不把电脑内存占满，本机最多同时跑 <strong>2 个</strong>计算任务：一个搜索，加一个评价、电极编辑或信号仿真；内存不够同时跑两个时，一次只跑 1 个（见<a href="../installation.zh-CN/#硬件配置内存磁盘与处理器">硬件配置</a>）。个人头模的构建（仅源码安装）不占这两个名额。你连续点多次提交时，后面的任务会自动排队（保存在 <code>&lt;工作区&gt;/.eeglayoutlab/queue.json</code>）；点开队列面板能看到进度条，想停掉随时点<strong>停止计算</strong>。</li>
+</ul>
+<h2 id="3-头皮解剖分区代码场景效能画像与参考线对照">3. 头皮解剖分区代码、场景效能画像与参考线对照<a class="headerlink" href="#3-头皮解剖分区代码场景效能画像与参考线对照" title="Permanent link">&para;</a></h2>
+<p>刚上手时，只需要先记住两件事：<strong>电极能贴在哪（9 个区域代码）</strong>，以及<strong>怎么判断摆得好不好（3 个核心分数）</strong>。（完整数学公式见 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/model-and-metrics.md">Model and metrics</a> 与 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/method-details.md">Method details</a>。）</p>
+<p><img alt="头皮俯视九大解剖分区代码与相对于全头 64 导的三项核心保留率判据图解" src="../images/metrics-and-regions-guide.zh-CN.svg" /></p>
+<h3 id="布置范围模式与九大预设区域代码">布置范围模式与九大预设区域代码<a class="headerlink" href="#布置范围模式与九大预设区域代码" title="Permanent link">&para;</a></h3>
+<p>软件在 Ernie 头皮上划出了 <code>4,847</code> 个可贴电极的候选点（两颗电极中心默认至少隔开 <code>4 mm</code>，可在 <code>0.01–12 mm</code> 之间按 <code>0.01 mm</code> 调整），提供三种范围选法：</p>
+<ul>
+<li><strong>全头自由选址（<code>whole_surface</code>）</strong>：头皮上哪都能贴，适合看理论上限。</li>
+<li><strong>少毛发区域（<code>low_hair</code>）</strong>：只贴在前额和耳朵周围没有头发或头发很少的区域，适合可穿戴头环和贴片。</li>
+<li><strong>预设解剖分区（<code>preset</code>）</strong>：直接指定每块贴片放在哪，9 个代码用英文首字母记很方便（<code>L</code>=左、<code>R</code>=右、<code>M</code>=中）：<ul>
+<li><code>FL</code>、<code>FM</code>、<code>FR</code>：<strong>前额</strong>（Forehead 左 / 中 / 右）</li>
+<li><code>OL</code>、<code>OR</code>：<strong>眼眶外上方</strong>（Orbital 左 / 右，太阳穴前侧）</li>
+<li><code>AL</code>、<code>AR</code>：<strong>大耳周</strong>（Around-ear 左 / 右，绕耳朵一圈较大范围）</li>
+<li><code>PL</code>、<code>PR</code>：<strong>近耳后</strong>（Postauricular 左 / 右，紧贴耳朵后方的小块区域）</li>
+</ul>
+</li>
+</ul>
+<h3 id="核心评分指标">核心评分指标<a class="headerlink" href="#核心评分指标" title="Permanent link">&para;</a></h3>
+<p>软件给每套布局打三个核心分，全部以同条件下的全头 64 导（<code>standard64</code>）为 <code>100%</code>：</p>
+<table>
+<thead>
+<tr>
+<th>界面指标名称</th>
+<th>JSON 字段名</th>
+<th>通俗理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>模型场重建保留率（<code>R_field</code>）</strong></td>
+<td><code>field_relative</code></td>
+<td><strong>头皮电位分布能还原到什么程度？</strong> 在相同仿真条件下，候选布局重建目标电位场时解释的能量占 <code>standard64</code> 所解释能量的比例（越高越好）</td>
+</tr>
+<tr>
+<td><strong>敏感度下尾保留率（<code>R_sens</code>）</strong></td>
+<td><code>sensitivity_tail</code></td>
+<td><strong>有没有严重盲区？</strong> 专门盯住最难测到的 <strong>10% 脑区</strong>（往往离贴片最远或最深），看它们的信号幅度还剩多少（越高越好）</td>
+</tr>
+<tr>
+<td><strong>源定位效用保留率（<code>R_loc</code>）</strong></td>
+<td><code>localization_relative</code></td>
+<td><strong>猜脑源位置准不准？</strong> 在 256 个测试脑源上做定位测试，综合得分占 64 导的比例（越高越好）</td>
+</tr>
+<tr>
+<td><strong>中位 / P90 定位误差（<code>mm</code>）</strong></td>
+<td><code>median_mm</code>、<code>p90_mm</code></td>
+<td>定位偏差了多少毫米：中位数代表一般水平，P90 代表较差 10% 的水平（<strong>越小越好</strong>，可与全头基准 <code>reference_median_mm</code> / <code>reference_p90_mm</code> 对照）</td>
+</tr>
+<tr>
+<td><strong>总贴片覆盖面积（<code>cm²</code>）</strong></td>
+<td><code>union_area_cm2</code></td>
+<td>所有贴片在头皮上占的总面积</td>
+</tr>
+</tbody>
+</table>
+<p>假设一套双耳周 8 导方案的 <code>R_field = 63%</code>、<code>R_sens = 19%</code>、<code>R_loc = 20%</code>。这表示在相同仿真条件下，它的场重建解释能量、最弱 10% 脑源的幅度指标和定位效用分别为 <code>standard64</code> 对应值的 63%、19% 和 20%。任务解码准确率需要用带任务标签的实测脑电另行评估。</p>
+<p><strong>补充：场重建保留率怎么算的？</strong> 候选布局和 <code>standard64</code> 各自用线性最小均方误差估计器（LMMSE）去重建同一个无噪声的 <code>standard64</code> 电位场（默认噪声按 <code>standard64</code> 20 dB 信噪比标定）。若候选布局解释了目标场 72% 的能量，而 <code>standard64</code> 解释了 80%，则 <code>R_field = 72% ÷ 80% = 90%</code>。读比例时建议顺手看一眼两边的绝对解释能量。</p>
+<p><strong>怎么用参考线 <code>τ</code>：</strong> 默认的<strong>三项统一参考线</strong>模式会算出三项保留率里的最短板 <code>G = min(R_field, R_sens, R_loc)</code> 并和 <code>τ</code> 对比。如果你不在意其中某一项（例如只关心场重建和 P90 误差），去<strong>方案对比（<code>/decision</code>）</strong>里切成<strong>自定义参考条件</strong>，单独设比如 <code>R_field &gt;= 65%</code>、<code>P90 &lt;= 25 mm</code>。</p>
+<h2 id="4-浏览研究结果布局列表与三维头模详情页">4. 浏览研究结果、布局列表与三维头模详情页<a class="headerlink" href="#4-浏览研究结果布局列表与三维头模详情页" title="Permanent link">&para;</a></h2>
+<h3 id="研究结果研究结果--总面积研究findings">研究结果（<code>研究结果 → 总面积研究</code>，<code>/findings</code>）<a class="headerlink" href="#研究结果研究结果--总面积研究findings" title="Permanent link">&para;</a></h3>
+<p>打开<strong>研究结果 → 总面积研究</strong>，可以直接看到内置的 30 组“控制总面积（<code>40–240 cm²</code>）、变换贴片数（<code>1–6</code> 区）”对比实验。</p>
+<ol>
+<li>对比表格里的<strong>全头</strong>和<strong>少毛发</strong>两类方案，看看把电极限制在少毛发区后分数变化了多少。</li>
+<li>点击任意一行右侧的<strong>查看布局与指标</strong>，右侧会滑出抽屉，直接显示三维头模和详细评分，关掉抽屉还在原表格位置。</li>
+</ol>
+<h3 id="布局列表library与布局详情页layout">布局列表（<code>/library</code>）与布局详情页（<code>/layout</code>）<a class="headerlink" href="#布局列表library与布局详情页layout" title="Permanent link">&para;</a></h3>
+<p>这里像一个“方案仓库”，收录了内置方案和你自己算出来的所有布局：</p>
+<ol>
+<li><strong>筛选与找最优解（<code>/library</code>）</strong>：<ul>
+<li>顶部可按<strong>协议</strong>、<strong>区域数</strong>、<strong>电极数</strong>或关键词（比如输入 <code>AL</code> 或 <code>耳周</code>）缩小范围。</li>
+<li>打开 <strong>Pareto 前沿排序</strong>：软件会自动找出“没有被其他方案全面压制”的方案标为 <strong>Rank 1</strong>（通俗说，就是去掉那些“电极更多、分数反而更低”的明显劣解，只看最值得选的边界方案）。因为<strong>电极数（越少越好）</strong>也是排序目标，你可以把 8 导、16 导、32 导、64 导放在同一张图里看性价比。</li>
+<li><strong>多种子自动合并</strong>：如果同一套设置你用不同搜索种子跑了多次，图上会自动合并成一个点（圆点是均值，上下短线是最小到最大值），表里也附带每个种子的链接（<strong>搜索种子0</strong>、<strong>搜索种子1</strong>……）。</li>
+<li><strong>标准 64 参照线</strong>：勾选<strong>显示标准64参照</strong>（默认开）时，图上会用虚线标出 <code>100%</code> 和 <code>64</code> 导，交点画一个空心菱形，方便一眼看出你的方案离全头帽有多近。</li>
+<li><strong>稳健性排序小提示</strong>：如果按跨会次稳健性排序，<strong>随机脱落 1/8 电极（向上取整）</strong>适用于所有电极数，而<strong>随机脱落 4 个电极</strong>仅适用于 <code>64</code>、<code>25–32</code> 和 <code>13–16</code> 导记录。</li>
+</ul>
+</li>
+<li><strong>在布局详情页看 3D 模型（点任意行的<code>查看布局</code>进入 <code>/layout</code>）</strong>：<ul>
+<li><strong>操作三维头模</strong>：鼠标左键拖拽旋转视角、滚轮放大缩小；勾选项可切换显示候选电极（不同贴片不同颜色）、半透明的 <code>standard64</code> 全头点位以及大脑皮层分区网格。</li>
+<li><strong>给方案起个好记的名字</strong>：点击页面上的重命名输入框，起一个自己看得懂的名字（如“双耳周 8 导初版”），只存在本地 <code>&lt;工作区&gt;/annotations/record-labels/</code>，不会影响任何数值和缓存；用认知范式预设跑出来的方案会自动带范式标签。</li>
+<li><strong>同一组坐标的多条件汇总</strong>：如果你对同一套点位测过不同噪声、电导率或其他头模，所有结果都会归在这一页下（名义 Ernie 排第一），底部直接放了<strong>方案对比</strong>、<strong>电极编辑</strong>、<strong>信号仿真</strong>和<strong>创建稳健性研究</strong>四个快捷按钮。</li>
+</ul>
+</li>
+</ol>
+<h2 id="5-局部区域布局优化设计布局--区域设计design">5. 局部区域布局优化设计（<code>布局 → 区域设计</code>，<code>/design</code>）<a class="headerlink" href="#5-局部区域布局优化设计布局--区域设计design" title="Permanent link">&para;</a></h2>
+<p>想自己设计一套新布局时，打开<strong>布局 → 区域设计（<code>/design</code>）</strong>，从上往下按这 4 步填完就能跑：</p>
+<ol>
+<li><strong>选贴几块、贴在哪、怎么分电极</strong>：<ul>
+<li><strong>区域数</strong>：选 <code>1、2、3、4</code> 或 <code>6</code> 块贴片。新手推荐先试 <code>2</code> 区。</li>
+<li><strong>布置范围</strong>：选<strong>全头表面</strong>、<strong>少毛发区域</strong>或<strong>指定解剖分区</strong>。比如想做“左右耳周各贴一块”，就选<strong>指定解剖分区</strong>，然后把两个区分别选成 <code>AL</code> 和 <code>AR</code>。</li>
+<li><strong>通道配额</strong>：默认<strong>各区均分</strong>（比如 8 导就是左右各 4 颗）；<code>R &gt;= 2</code> 时也可选<strong>跨区自适应</strong>（每区至少留 4 颗锚点，其余电极由算法自动分配给更需要的区域）。</li>
+</ul>
+</li>
+<li><strong>设贴片大小、总电极数、最小间距和搜索种子</strong>：<ul>
+<li><strong>每区半径上限（<code>15–80 mm</code>，步长 <code>5 mm</code>）</strong>：控制每块贴片有多大，新手可以先试 <code>30</code> 或 <code>35 mm</code>。</li>
+<li><strong>优化目标</strong>：默认<strong>下尾极小极大</strong>（同时照顾整体重建和最弱盲区）；也可选<strong>子空间信息复合目标</strong>（额外提升空间信息量）。</li>
+<li><strong>电极总数 <code>K</code></strong>：可选 <strong><code>8、12、16、24、32、48、64</code></strong> 导（新建设计默认 <code>48</code>）。想体验轻量穿戴可以先选 <code>8</code> 或 <code>16</code>。在紧半径下，部分 24/32 导方案的仿真定位分甚至能接近 64 导，但定位分随种子有一定波动（如 <code>24</code> 导 <code>45 mm</code> 在种子 <code>0–2</code> 下为 <code>40.0–44.1%</code>），正式比较时建议多看几个种子。</li>
+<li><strong>电极直径与最小间距</strong>：如果你用的是实物干电极（比如直径 <code>8 mm</code>，两颗之间想留 <code>2 mm</code> 缝隙），填进去后搜索会让任意两颗电极的中心距不小于两者之和，精度为 <code>0.01 mm</code>（最大 <code>12 mm</code>，留空默认 <code>4 mm</code>），也可以直接点<strong>间距 8 / 10 / 12 mm</strong> 快捷预设。预先计算过容量的间距，页面会先显示每个区最多塞得下几颗电极：如果超出上限，<strong>开始搜索</strong>会变灰并提示原因（此时调大半径、减少电极数或减小间距即可）。设定的间距会写进记录标题（如 <code>… · 16导 · 最小间距10 mm</code>），后续编辑、评价和稳健性研究都会自动沿用。</li>
+<li><strong>搜索种子（<code>0–9</code>，默认 <code>0</code>）</strong>：决定算法的随机起点和定位噪声抽样。换个种子会保存成另一条记录（<code>&amp;seed=2</code>），想一次多跑几个种子看稳定性，直接用页面底部的<strong>布局扫描</strong>最省事。</li>
+</ul>
+</li>
+<li><strong>（可选）加噪声模型或大脑功能先验</strong>：<ul>
+<li>第一次探索可以先保持默认独立噪声（<code>iid</code>）、不加先验。</li>
+<li>想模拟“离得近的电极容易串扰”，可切换空间相关噪声（<code>spatial_10 / 20 / 40</code>）。</li>
+<li>想专门针对某个实验任务（比如看视觉刺激、做运动想象、测前额专注力）优化电极位置，直接展开下方的<strong>认知范式预设与 fMRI 先验</strong>面板选一个预设。</li>
+</ul>
+</li>
+<li><strong>开始计算并看结果</strong>：<ul>
+<li>如果本机以前算过一模一样的参数，主按钮会直接变成<strong>读取已保存结果</strong>，一点秒开。</li>
+<li>否则点击<strong>开始搜索</strong>，等待进度条走完（通常几秒到几十秒），三维头模会立刻刷新成算出来的电极位置，并自动存入布局库。</li>
+<li><strong>时间上限（秒）</strong>藏在<strong>修改条件后自动计算</strong>折叠区里（<code>30–900</code> 秒，默认 <code>135</code> 秒，仅存本浏览器）：因为软件在固定计算量处停止，它只作超时保险。万一电脑太慢触发了时间上限，页面会显示当前最佳结果但不入库，调大上限重算即可。输入框留空或越界时会暂时禁用提交按钮。</li>
+<li><strong>分享草稿</strong>：复制带 <code>?draft=1&amp;...</code> 的网址发给别人，打开后会自动填好你的全部参数，但不会自动开始算。</li>
+</ul>
+</li>
+</ol>
+<h3 id="认知范式预设与-fmri-脑功能先验">认知范式预设与 fMRI 脑功能先验<a class="headerlink" href="#认知范式预设与-fmri-脑功能先验" title="Permanent link">&para;</a></h3>
+<p><img alt="四大认知范式七脑区增益分布与 MNI152 / 3D NIfTI 闭式投影为 eeg-data-prior/1 的完整流程示意图" src="../images/fmri-scenario-prior-pipeline.zh-CN.svg" /></p>
+<p>默认搜索把整个大脑皮层看得一样重要；如果你明确知道实验主要激活某个脑区（比如看闪烁画面激活枕叶），在<strong>区域设计（<code>/design</code>）</strong>或<strong>坐标导入（<code>/coordinates</code>）</strong>展开先验面板，可以用三种方式告诉软件“重点盯哪块脑区”：</p>
+<ul>
+<li><strong>最简单——一键选四大认知范式预设</strong>：直接点<strong>稳态视觉诱发 SSVEP（枕区）</strong>、<strong>运动想象与 SMR（感觉运动区）</strong>、<strong>前额工作记忆与注意</strong>或<strong>双侧听觉与耳周睡眠</strong>，七个脑区的权重柱状图会立刻更新，随后正常点<strong>开始搜索</strong>即可。</li>
+<li><strong>有文献激活坐标——贴入 MNI152 峰值表</strong>：把论文里的 MNI 毫米坐标表（CSV/TSV/JSON 或空格分隔的 <code>([标签,] x, y, z[, 统计量, FWHM_mm])</code>，默认 <code>|stat| = 5.0</code>、<code>FWHM = 20 mm</code>，允许 <code>1 &lt; FWHM &lt;= 120 mm</code>）粘贴进去，点<strong>将峰值投影到皮层先验</strong>，软件会自动把激活点投影到 Ernie 七个脑区。</li>
+<li><strong>有 fMRI 统计图——上传三维 NIfTI-1（<code>.nii</code> / <code>.nii.gz</code>）</strong>：直接拖入单帧三维 <code>t</code> 图或 <code>Z</code> 图（压缩 ≤ <code>64 MiB</code>，解压 ≤ <code>128 MiB</code>，不接收 4D 时间序列）。手头没有文件？点<strong>载入合成 fMRI 示例</strong>就能马上体验，拖动 <strong><code>|t|</code> 阈值</strong>滑块停顿 <code>0.3</code> 秒就能看到各脑区权重实时变化。</li>
+<li><strong>保存给命令行复用</strong>：点<strong>导出先验 JSON</strong> 会下载标准 <code>eeg-data-prior/1</code> 文件（<code>origin: "scenario_or_fmri"</code>），下次可以直接导入网页，或传给命令行 <code>eeglayoutlab search/evaluate --data-prior</code>。</li>
+</ul>
+<h3 id="自动推荐布局design">自动推荐布局（<code>/design</code>）<a class="headerlink" href="#自动推荐布局design" title="Permanent link">&para;</a></h3>
+<p>在<strong>区域设计</strong>中先设置布置范围、每区半径上限和最小电极间距，再打开<strong>自动推荐布局</strong>。例如，双侧耳周选两个贴片和 <code>AL</code>、<code>AR</code>，填写设备支持的电极数上限。若只指定贴片数，可选全头表面或少毛发区域，由搜索选出贴片位置。每次推荐沿用当前的配额、噪声和几何设置。</p>
+<ul>
+<li><strong>单头模。</strong> 依次试算上限内的电极数。每档默认以场重建保留率为目标运行两个搜索种子，扩展预算运行三个。填写幅度或定位要求时，每档另外运行一次上方设置中的复合目标或默认下尾极小极大目标。搜索完成后固定候选坐标，统一用定位噪声种子 <code>42</code> 复评。填写性能要求后，结果给出已试算布局中通过全部要求的最少电极方案，并单独给出场重建保留率最高的方案。结果表可查看每档电极数和搜索状态。</li>
+<li><strong>共用布局。</strong> 选至少两个已准备好的头模参加设计。搜索用同一组候选点，并要求基准模板和每个设计头模上的电极中心间距均达到所设间距。候选点选定后在每个设计头模上复评，以最低场重建保留率优先排名。填写性能要求时，达标方案须在所有设计头模上同时满足。留出的头模用于选定方案后的复评。已安装的头模少于两个时，页面会说明已装几个，并给出各个缺失头模数据包的安装命令；未安装基础模型数据（base）时，“开始推荐”按钮不可用，装好后再点“重新检查数据”。</li>
+<li><strong>同时探索间距和电极数量。</strong> 最小间距默认 <code>4 mm</code>，可直接填写小数。用高级设置选多个间距和电极数，软件按组合运行并显示各组状态、实际最小间距和最差头模的场重建保留率。例如可以比较 <code>32、48、64</code> 导在 <code>4、4.5、5 mm</code> 下的表现。64 导固定坐标评价使用各区均分配额。搜索预算内未找到方案、计算未完成和性能未达标会显示不同状态。分数来自仿真。</li>
+</ul>
+<p>推荐运行时保留页面。停止或离开页面会结束后续任务提交，已提交的任务可以继续完成。再次用同样的设置运行时，服务会复用符合条件的已有计算。</p>
+<p><strong>如何比较单头模下的不同导数</strong></p>
+<p>设置性能门槛后，每档从符合全部要求的布局中选出模型场重建保留率最高的一套进行比较。表格另列该档全部候选的最高分，以及对应布局是否达标。未设性能门槛时，各档直接比较通过几何检查的布局中的最高分。</p>
+<p>表格从当前导数往下找出本次试算中第一个可比较的档位，标明参照导数。未完成或没有符合条件的布局时，跳过该档。差值用两套完整布局的保留率在舍入前计算，单位为百分点。</p>
+<p><strong>合成示例。</strong> 32 导布局的保留率为 72%，定位误差中位数为 15 mm。两套 48 导布局中，A 为 80% 和 25 mm，B 为 75% 和 15 mm。将定位误差中位数上限设为 20 mm 时，A 超限，B 达标。与 32 导相比，B 提高 <strong>3.00 个百分点</strong>。对同一组候选取消性能门槛后，比较的是 A，差值为 <strong>+8.00 个百分点</strong>。</p>
+<h3 id="布局扫描design-页面底部">布局扫描（<code>/design</code> 页面底部）<a class="headerlink" href="#布局扫描design-页面底部" title="Permanent link">&para;</a></h3>
+<p>如果你想同时对比好几组参数（比如“8 导 vs. 16 导” × “半径 25 mm vs. 35 mm” × “3 个随机种子”），不用手动点十几次，直接滚到 <code>/design</code> 页面底部用<strong>布局扫描</strong>：</p>
+<ol>
+<li>点击<strong>按当前设置新建扫描</strong>：草稿会自动带入上方当前的噪声模型、配额、目标和最小间距。</li>
+<li>在电极数 <code>K</code>、半径、区域组合、数据先验这几个维度上勾选或添加你想对比的值，并选<strong>搜索种子数</strong>（默认 <strong>3（种子 0–2）</strong>，或 <strong>1（种子 0）</strong>）。总组合数上限 <code>500</code>；区域代码会自动去重（<code>AR + AL</code> 与 <code>AL + AR</code> 视为同一组）。</li>
+<li><strong>核对容量清单</strong>：草稿表会在开跑前标出哪些组合已有缓存（秒出）、哪些超出区域容量（自动跳过不跑）。</li>
+<li>点击<strong>开始扫描</strong>：软件会一次跑一个组合，不卡死其他操作；中途重启服务会自动续跑，想停随时点<strong>取消扫描</strong>（删除扫描记录不会删掉已算好的布局）。</li>
+<li><strong>看结果表</strong>：多种子时每行显示均值和最小–最大值，点数值列标题按均值排序，勾选<strong>逐个种子列出</strong>可展开看每次运行。因为不同种子间的定位波动常接近相邻半径之差，表内不硬标“第一名”，方便你结合波动范围判断。刷新或分享带 <code>&amp;sweep=&lt;编号&gt;</code> 的网址会直接回到当前扫描。</li>
+</ol>
+<h3 id="在其他头模上搜索design">在其他头模上搜索（<code>/design</code>）<a class="headerlink" href="#在其他头模上搜索design" title="Permanent link">&para;</a></h3>
+<p>想看看“如果直接在另一个人的头模上找最优电极位置，结果会怎样”，在<strong>头模</strong>下拉框里把默认的<strong>Ernie模板头</strong>换成已安装的头模包（<code>ernie_xh</code> 或 IXI）或本工作区建好的个人 MRI 头模（<em>仅 Python 服务</em>），然后像平时一样点<strong>开始搜索</strong>即可：</p>
+<ul>
+<li><strong>背后发生了什么</strong>：软件把 Ernie 的候选点映射到所选头模上，用该头模自己的导联场评分（每次约 8–15 秒，不复用常驻 Ernie 进程），最后仍保存为 Ernie 坐标方便三维查看和导出。</li>
+<li><strong>候选点筛选</strong>：映射后离目标头皮超过 <code>10 mm</code>、落在无效区域或耳周距离小于 <code>0.75</code> 倍最小间距的点会被去掉；若某区留下的候选点少于所需电极数或低于 Ernie 候选点的 <code>80%</code>，会直接提示原因并拒绝保存。</li>
+<li><strong>公平对比提醒</strong>：跨头模评分用的是另一套源采样协议，想和 Ernie 对比时请选 <code>ernie_xh</code> 作为基线。数据先验、布局扫描、电极编辑和信号仿真仅支持 Ernie。记录标题会标明头模（<code>… · 头模：ixi002</code>，网址 <code>&amp;head=ixi002</code>），Pareto 排序自动按头模分组；个人头模在记录中只存匿名编号不存姓名。</li>
+</ul>
+<h2 id="6-外部坐标导入评价与单颗电极微调">6. 外部坐标导入评价与单颗电极微调<a class="headerlink" href="#6-外部坐标导入评价与单颗电极微调" title="Permanent link">&para;</a></h2>
+<p><img alt="外部五类坐标格式配准评价与多格式导出流水线，以及真实脑电录音协方差摘要、经验先验与通道子集筛选流程图" src="../images/coordinate-and-eeg-pipeline.zh-CN.svg" /></p>
+<h3 id="坐标导入布局--坐标导入coordinates">坐标导入（<code>布局 → 坐标导入</code>，<code>/coordinates</code>）<a class="headerlink" href="#坐标导入布局--坐标导入coordinates" title="Permanent link">&para;</a></h3>
+<p><img alt="正侧面照片无距标志点标定、Ernie 基准框架保穹顶三轴缩放与最近 3 个验证头模匹配图解" src="../images/head-fit-and-photo-calibration.zh-CN.svg" /></p>
+<p>如果你手里已经有一套现成的电极坐标（例如 10-05 导联名表、脑电帽厂家文件或数字化仪测的点），想看看这套方案打几分，或者想把某套布局缩放到某个人的头型上，就打开<strong>布局 → 坐标导入（<code>/coordinates</code>）</strong>（评价新坐标需安装 <code>scalp-node-table</code> 或含 SimNIBS 的 Mac 环境）：</p>
+<ol>
+<li><strong>上传你的坐标文件</strong>（网页端和 <code>eeglayoutlab design</code> 均支持这五种格式）：<ul>
+<li><strong>10-05 导联名列表（<code>.tsv</code> / <code>.csv</code> / <code>.txt</code>）</strong>：最适合新手！只要一个文本文件，每行写一个标准电极名（如 <code>Fp1</code>、<code>Fp2</code>、<code>C3</code>、<code>C4</code>、<code>O1</code>、<code>O2</code>，8–64 个，<code>T3/T4/T5/T6</code> 自动转为 <code>T7/T8/P7/P8</code>），可选带 <code>region</code> 列。</li>
+<li><strong>BIDS 坐标对（<code>*_electrodes.tsv</code> + <code>*_coordsystem.json</code>）</strong>：支持 Ernie 原生毫米（<code>ernie_native_mm</code>）、MNI 模板空间，或带 <code>NAS</code>/<code>LPA</code>/<code>RPA</code> 三个解剖地标的实测坐标（自动用 500 步相似 ICP 对齐到 Ernie）。</li>
+<li><strong>MNE（<code>.elc</code>）</strong>或 <strong>EEGLAB（<code>.sfp</code>）</strong>（选好单位 <code>mm</code>、<code>cm</code> 或 <code>m</code>）。</li>
+<li><strong>软件自有的设计 JSON（<code>eeg-electrode-design/1</code>）</strong>、布局 CSV 或可复现包。</li>
+<li><strong>格式插件</strong>（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/plugins.md">插件</a>，英文）：已启用的坐标格式插件能读取时，页面会出现它自己的卡片，必须显式选择（文件后缀只用于提示）。设计会记录插件、其选项以及每个文件的 SHA-256。</li>
+</ul>
+</li>
+<li><strong>选评价条件并点击评价</strong>：<ul>
+<li>选择常规评价或位置偏移扰动（默认偏移半径 <code>6 mm</code>、随机种子 <code>42</code>），按需勾选噪声模型、颅骨电导率（<code>skull_x0.5</code> / <code>skull_x2</code>）或跨会次稳健性（64 导用 <code>standard/1</code>，8–63 导用 <code>standard/2</code>）。最小间距同区域设计页（默认 <code>4 mm</code>）。</li>
+<li>算完后可以在列表里逐颗检查<strong>输入坐标 → 投影后坐标 → 投影距离</strong>（Ernie 要求距头皮 ≤ <code>2 mm</code>，跨头模要求 ≤ <code>10 mm</code> 且保持 ≥ <code>75%</code> 最小间距）。自定义电极名存在 <code>&lt;工作区&gt;/annotations/electrode-names/</code>，不影响缓存键。</li>
+<li>已启用的噪声模型插件和指标插件（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/plugins.md">插件</a>，英文）排在内置噪声模型之后（标注“仅定位”）并列为插件指标，各有自己的选项；它们只用于 Ernie 上的<strong>常规评价</strong>，与电导率情景、稳健性评价和数据先验互斥。</li>
+</ul>
+</li>
+<li><strong>导出给其他软件画图或分析</strong>：一键下载 Ernie BIDS、MNI BIDS、MNE <code>.elc</code>、EEGLAB <code>.sfp</code>、CSV、二维矢量/高清布局图（SVG/PNG）或完整 JSON 包，或用已启用的写出插件生成的文件。</li>
+<li><strong>按头围或照片做个体头型几何拟合（页面下方）</strong>：<ul>
+<li><strong>方法 A（直接拉滑块）</strong>：选定任意 <code>8–64</code> 导方案，拖动<strong>头围</strong>（<code>50.0–63.5 cm</code>）、<strong>头长宽指数 CI</strong>（<code>70–89</code>）和<strong>颅顶高</strong>（<code>114–150 mm</code>），实时看到电极坐标如何随头型缩放。</li>
+<li><strong>方法 B（上传正侧面照片标定）</strong>：拍一张正立正面照和一张正立侧面照上传，按页面提示依次点 <strong>7 个点</strong>——正面点左耳屏、右耳屏、头顶最高点；侧面点鼻根、后脑枕骨隆凸、耳屏中心、头顶最高点——再填入软尺量的头围（<code>480–650 mm</code>）。软件会自动算出身高比例无关的 CI 与颅顶高（点反了或解算超出 CI <code>67–92</code> / 颅顶高 <code>104–152 mm</code> 会提示重选；解算后如果手动改滑块会退出照片模式）。</li>
+<li>通过最小间距核验后，点导出即可下载 <code>eeg-personalized-montage/1</code> CSV/JSON 坐标表用于打印头环或贴片开模。</li>
+<li>想看这套布局在头型接近的真实头模上表现如何？点击<strong>相近头模评分</strong>，软件会自动挑出头围和 CI 最接近的 3 个验证头模（外加 <code>ernie_xh</code> 作参照）逐一打分。</li>
+</ul>
+</li>
+</ol>
+<h3 id="电极编辑布局--电极编辑electrodes">电极编辑（<code>布局 → 电极编辑</code>，<code>/electrodes</code>）<a class="headerlink" href="#电极编辑布局--电极编辑electrodes" title="Permanent link">&para;</a></h3>
+<p>想做“如果掉了某 1 颗电极分数会掉多少”或“把某颗电极往旁边挪一格会不会更好”的交互小实验？</p>
+<ol>
+<li>在任意布局详情页（<code>/layout</code>）点<strong>编辑电极</strong>，或者直接打开 <code>/electrodes</code> 选一个父布局（须是在默认独立噪声、无数据先验下搜索出的 8–64 导布局）。</li>
+<li>在左侧电极清单里<strong>取消勾选</strong>就能临时关掉某颗电极，或者选中某颗电极并在同区内点另一个候选点把它挪过去（64 导父布局编号为 <code>E01</code>–<code>E64</code>，更少电极的父布局保留原名或默认 10-05 名）。</li>
+<li>点击<strong>评价并另存此布局</strong>：原布局完好无损，修改后的版本会算出新分数并挂在原布局历史记录下（启用的电极须保持父布局的最小间距，总数不能超过原布局的 <code>K</code>）。</li>
+</ol>
+<h2 id="7-双方案并排对比稳健性研究与硬件-sml-尺码公差">7. 双方案并排对比、稳健性研究与硬件 S/M/L 尺码公差<a class="headerlink" href="#7-双方案并排对比稳健性研究与硬件-sml-尺码公差" title="Permanent link">&para;</a></h2>
+<h3 id="方案对比分析--方案对比decision">方案对比（<code>分析 → 方案对比</code>，<code>/decision</code>）<a class="headerlink" href="#方案对比分析--方案对比decision" title="Permanent link">&para;</a></h3>
+<p>把两套看中的方案放在一起比高下：</p>
+<ol>
+<li>在左右两侧分别选择<strong>方案 A</strong> 和<strong>方案 B</strong>（如果某个方案有多种评价条件，用右侧下拉框选定具体条件）。</li>
+<li>在上方选择<strong>三项统一参考线 <code>τ</code></strong> 或<strong>自定义分项参考条件</strong>（比如 <code>R_field &gt;= 68%</code>、<code>R_sens &gt;= 30%</code>、<code>P90 &lt;= 20 mm</code>）。</li>
+<li>直接读页面上的逐项差值和同尺度二维图。如果 <code>R_field</code> 差不到 1 个百分点或 <code>R_loc</code> 差不到 3 个百分点，结论会提醒你差距太小、不足以区分两套方案（<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/model-and-metrics.md#reading-a-score-difference">原因见此</a>）。需要写进报告时，点<strong>导出对比报告</strong>即可下载 Markdown 文件。</li>
+</ol>
+<h4 id="比较仿真与几何覆盖排名">比较仿真与几何覆盖排名<a class="headerlink" href="#比较仿真与几何覆盖排名" title="Permanent link">&para;</a></h4>
+<p>肉眼觉得“铺得更均匀”的布局，脑电仿真分一定更高吗？你可以用这个功能亲自验证：</p>
+<ol>
+<li>把已保存的 Ernie 布局设为<strong>方案 A</strong>，在<strong>仿真与几何排名</strong>区点击<strong>显示候选排名</strong>，软件会自动找出一批同类、同约束的候选布局。</li>
+<li>对比左右两张榜：左榜（<strong>仿真排名</strong>）按 <code>R_field</code> 从高到低排；右榜（<strong>几何排名</strong>）只看空间距离——算每个 <code>standard64</code> 点位到最近候选电极的平均三维距离，越近越靠前。</li>
+<li>当两榜第一名不一致时，点<strong>并排查看两种方法的第一名</strong>，一键把两个第一名送进方案 A 和方案 B 细看差别。</li>
+</ol>
+<p><img alt="仿真与几何方法给同一批五个候选布局排序，各选出不同的第一名" src="../images/compare-geometry.zh-CN.png" /></p>
+<p><em>上图中，仿真选出 6 区布局（<code>R_field = 94.39%</code>），而纯几何距离选出 4 区布局（平均覆盖距离 <code>26.32 mm</code>）。</em></p>
+<h3 id="双耳周-8-导图文案例">双耳周 8 导图文案例<a class="headerlink" href="#双耳周-8-导图文案例" title="Permanent link">&para;</a></h3>
+<p>这是最适合新手的 10 分钟实操练习：我们在左右耳周各放 4 颗电极，用两种优化目标各算一套方案，再公平复评、存进项目并导出交付包。<a href="../installation.zh-CN/">安装与启动</a></p>
+<h4 id="1-用同样的限制搜索两套布局">1. 用同样的限制搜索两套布局<a class="headerlink" href="#1-用同样的限制搜索两套布局" title="Permanent link">&para;</a></h4>
+<ol>
+<li>打开<strong>工作区</strong>，点<strong>查看双耳周 8 导示例</strong> → <strong>用这个设置新建布局</strong>（系统会自动填好：Ernie 头模、<code>AL + AR</code> 双侧耳周、共 8 导、每区半径上限 <code>35 mm</code>）。</li>
+<li>展开<strong>高级设置</strong>，确认配额为<strong>各区均分（默认）</strong>、搜索种子为 <code>0</code>、电极直径与间隙留空（默认 <code>4 mm</code> 间距）。</li>
+<li>优化目标保持<strong>下尾极小极大（默认）</strong>，点<strong>开始布局计算</strong>，得到<strong>方案 A</strong>。</li>
+<li>只把优化目标改成<strong>子空间信息复合目标</strong>，其他不动再点一次计算，得到<strong>方案 B</strong>（如果本机已有缓存，点读取即可）。你会发现两套布局有 4 颗电极位置重合。</li>
+</ol>
+<h4 id="2-固定坐标用相同条件复评">2. 固定坐标，用相同条件复评<a class="headerlink" href="#2-固定坐标用相同条件复评" title="Permanent link">&para;</a></h4>
+<ol>
+<li>打开<strong>分析 → 方案对比</strong>，把刚才的 A 和 B 分别选为<strong>方案 A</strong> 和<strong>方案 B</strong>。</li>
+<li>在页面里的<strong>位置偏移测试</strong>区，选测试对象 A、随机种子 <code>42</code>、网格偏移上限 <code>6 mm</code>、默认噪声和电导率，点<strong>评价当前坐标</strong>；等 A 跑完后，切到 B 用完全相同的设置再评一次。</li>
+<li>把左右两边的评价条件都切成<strong>已评价坐标布局</strong>，现在两边的分数完全可比。</li>
+</ol>
+<h4 id="3-看并排图再读分数">3. 看并排图，再读分数<a class="headerlink" href="#3-看并排图再读分数" title="Permanent link">&para;</a></h4>
+<p><a href="../images/bilateral-ear-8-comparison.zh-CN.png"><img alt="并排显示双耳周布局 A 和 B 的电极编号、区域面积和最小点距。" src="../images/bilateral-ear-8-comparison.zh-CN.png" /></a></p>
+<p>两张图比例尺完全一致，鼻尖朝上，蓝点和橙色方块分别代表左右耳周两区。</p>
+<table>
+<thead>
+<tr>
+<th>复评指标</th>
+<th style="text-align: right;">A 默认目标</th>
+<th style="text-align: right;">B 复合目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>区域面积</td>
+<td style="text-align: right;">41.78 cm²</td>
+<td style="text-align: right;">41.78 cm²</td>
+</tr>
+<tr>
+<td>最小电极中心距</td>
+<td style="text-align: right;">17.44 mm</td>
+<td style="text-align: right;">16.25 mm</td>
+</tr>
+<tr>
+<td>模型场重建保留率</td>
+<td style="text-align: right;">62.86%</td>
+<td style="text-align: right;">63.51%</td>
+</tr>
+<tr>
+<td>幅度保留率（最弱 10%）</td>
+<td style="text-align: right;">19.11%</td>
+<td style="text-align: right;">19.02%</td>
+</tr>
+<tr>
+<td>定位效用保留率</td>
+<td style="text-align: right;">20.10%</td>
+<td style="text-align: right;">19.49%</td>
+</tr>
+<tr>
+<td>定位误差中位数</td>
+<td style="text-align: right;">29.28 mm</td>
+<td style="text-align: right;">30.14 mm</td>
+</tr>
+<tr>
+<td>定位误差第 90 百分位数</td>
+<td style="text-align: right;">73.67 mm</td>
+<td style="text-align: right;">72.58 mm</td>
+</tr>
+</tbody>
+</table>
+<p>一眼就能看出取舍：B 的场重建保留率高了 <code>0.65</code> 个百分点，但 A 的最近两颗电极之间多留出 <code>1.19 mm</code> 的物理空间，硬件排布更宽松。</p>
+<h4 id="4-保存项目并重新打开">4. 保存项目并重新打开<a class="headerlink" href="#4-保存项目并重新打开" title="Permanent link">&para;</a></h4>
+<ol>
+<li>打开<strong>工作区 → 研究项目 → 新建或打开项目</strong>，填好项目名（如“耳周 8 导对比”）和负责人，点<strong>创建项目</strong>。</li>
+<li>展开<strong>保存已完成结果到项目</strong>，把 A、B 的搜索和复评共 4 条记录逐条<strong>保存到项目</strong>。</li>
+<li>回到对比页，确认两边选的都是复评记录，点<strong>保存当前对比设置到项目</strong>。以后随时在<strong>研究项目</strong>里打开这个项目，点<strong>打开保存的方案对比</strong>就能一键还原全部图表和设置。</li>
+</ol>
+<h4 id="5-导出文件并检查能否打开">5. 导出文件并检查能否打开<a class="headerlink" href="#5-导出文件并检查能否打开" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>电极坐标</strong>：在对比页分别导出 A、B 的坐标 CSV，再去<strong>布局 → 坐标导入</strong>打开核对 8 个点位。</li>
+<li><strong>对比报告和图片</strong>：按需点<strong>导出对比报告</strong>（Markdown）、<strong>导出完整 JSON</strong> 或<strong>下载 SVG</strong>。</li>
+<li><strong>项目交付包</strong>：在项目页点<strong>下载项目交付包</strong>，再用同一页的<strong>打开本地交付包</strong>读回来，用<strong>选择交付记录</strong>核验两套复评（<a href="#10-研究项目管理与可复现离线交付包projects-与-deliveries">研究项目与交付包</a>）。</li>
+</ul>
+<p>图中点位与分数基于 SimNIBS Ernie 头模（<a href="https://github.com/simnibs/example-dataset/releases/tag/v4.1">SimNIBS 示例数据集 v4.1</a>，© SimNIBS 开发者 2024，<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>）。</p>
+<h3 id="稳健性批量研究与穿戴硬件分尺码公差分析--稳健性研究robustness">稳健性批量研究与穿戴硬件分尺码公差（<code>分析 → 稳健性研究</code>，<code>/robustness</code>）<a class="headerlink" href="#稳健性批量研究与穿戴硬件分尺码公差分析--稳健性研究robustness" title="Permanent link">&para;</a></h3>
+<p><img alt="五类成人头型轮廓叠合、椭球外法向压缩行程与切向漂移分解以及三尺码分档与三档结构件判定边界图解" src="../images/hardware-sizing-tolerance-geometry.zh-CN.svg" /></p>
+<p>这个页面有两个实用工具：</p>
+<p><strong>工具 1：穿戴硬件 S/M/L 尺码与顶针公差计算（纯浏览器秒出结果）</strong></p>
+<ol>
+<li>选定任意 <code>8–64</code> 导布局，选择“单均码壳体”还是“S / M / L 三尺码壳体”。</li>
+<li>面板会自动把电极投影到 5 种成人头型（小/中/大号 + 长头/圆头极值），算出每颗电极需要多长的<strong>法向弹簧顶针行程</strong>、会发生多少<strong>切向滑移</strong>，并给出结构件建议（刚性直装 <code>rigid_pod</code>、弹簧顶针 <code>spring_plunger</code> 或滑槽 <code>slotted_rail</code>）。</li>
+<li>内置的阈值（刚性 ≤ <code>3.5 / 2.5 mm</code>、弹簧 ≤ <code>9 / 6.5 mm</code>）、S/M/L 头围（<code>54.0 / 57.2 / 60.5 cm</code>）与三尺码系数（<code>0.34</code>）都是<strong>可编辑示例值</strong>。展开<strong>硬件参数</strong>就能填入你自己的结构件参数，导出 <code>eeg-hardware-sizing-reference/1</code> CSV/JSON 时会自动标注哪些组用了你填的值、哪些仍是示例值（点<strong>恢复示例值</strong>随时重置）。</li>
+</ol>
+<p><strong>工具 2：批量稳健性研究（测稳定性）</strong></p>
+<ol>
+<li>从<strong>坐标导入 → 用此坐标创建稳健性研究</strong>跳转，或在 <code>/robustness</code> 直接选布局新建。</li>
+<li>选一个协议：<ul>
+<li><strong><code>noise_seeds</code></strong>：换多个随机种子，看定位分数波动有多大。</li>
+<li><strong><code>grid_displacements</code></strong>：把整套电极往不同方向整体偏移几毫米，模拟每次戴帽戴歪。</li>
+<li><strong><code>heads</code></strong>：把同一套布局搬到最多 11 个不同的真人头模（<code>ernie_xh</code> + 10 套 <code>ixi*</code>，用 <code>eeglayoutlab data install --examples --from /path/to/model-mirror</code> 安装：10 套 IXI 头模尚未公开发布，需维护者提供的镜像）及本工作区已建成的个人 MRI 头模上打分。</li>
+</ul>
+</li>
+<li>点<strong>保存草稿</strong> → <strong>开始计算</strong>。每个算完的案例都会存快照到 <code>&lt;工作区&gt;/studies/&lt;id&gt;/snapshots/</code>；中途关掉终端也没关系，下次点<strong>继续研究</strong>会从断点接着跑。</li>
+<li>跑完后直接看<strong>中位数</strong>、<strong>P10（最差 10%）</strong>和 <strong>P90</strong>（Type-7 分位数）。</li>
+</ol>
+<h3 id="由-mri-构建个人头模robustness">由 MRI 构建个人头模（<code>/robustness</code>）<a class="headerlink" href="#由-mri-构建个人头模robustness" title="Permanent link">&para;</a></h3>
+<p>如果你有自己的结构像 MRI（T1，可选配 T2），可以在 Mac 上直接建出专属头模，用来单独评分或加入 <code>heads</code> 研究。</p>
+<p><strong>先核对 5 项条件</strong>（卡片自动打勾，点<strong>重新检查</strong>刷新）：</p>
+<ul>
+<li><strong>macOS</strong>（Apple 芯片须装 <strong>Rosetta 2</strong>：<code>softwareupdate --install-rosetta --agree-to-license</code>）+ 含 <code>charm</code> 的 <strong>SimNIBS 4.6.0 运行环境</strong>（在<a href="../source-installation.zh-CN/">源码安装</a>里运行 <code>python3 scripts/setup_local.py</code>；用一条命令或 Conda 安装的应用不含它）。</li>
+<li><strong>Ernie 的 MNI 变换</strong>：把 SimNIBS 示例数据集 v4.1 完整的 <code>m2m_ernie</code>（约 1.1 GB）放到 <code>data/external/simnibs4_examples/m2m_ernie</code>（含 <code>toMNI/Conform2MNI_nonl.nii.gz</code>）。</li>
+<li><strong>可用内存 ≥ 48 GiB</strong>（按“活动监视器”口径，<code>charm</code> 峰值约 34–38 GB）且工作区磁盘<strong>剩余 ≥ 6 GiB</strong>（建成约占 2 GiB）。</li>
+<li>工作区与运行环境路径<strong>不含空格</strong>，且未以 <code>--cache-only</code> 启动。</li>
+</ul>
+<p><strong>构建 3 步：</strong></p>
+<ol>
+<li>填一个名称（1–80 字符），点<strong>新建个人头模</strong>。</li>
+<li>上传 <strong>T1</strong>（必选）和 <strong>T2</strong>（可选），须为单个 <code>.nii</code> 或 <code>.nii.gz</code>（≤ 1 GiB，三维，每轴 64–1024 体素、体素 <code>0.3–2.0 mm</code>、覆盖 ≥ <code>100 mm</code>、单位毫米；<code>.hdr/.img</code> 请先合并）。</li>
+<li>点<strong>开始构建</strong>（约 40–50 分钟：<strong>检查影像</strong> → <strong>charm 分割与网格</strong>约 35 分钟 → <strong>头模包</strong> 3–4 分钟 → <strong>头皮节点表</strong> 3–5 分钟，求解 4,352 个源点 → <strong>核对</strong>）。qform/sform 仅有微小舍入差异会自动启用 <code>--forceqform</code>，差异过大则退回草稿提示修正头文件。全机同时只跑一个构建，不影响常规搜索；<strong>取消构建</strong>约 20 秒停止，失败或取消后点<strong>继续构建</strong>可复用已完成的 <code>charm</code> 阶段。</li>
+</ol>
+<p>建成后点<strong>在此头模上评价当前布局</strong>即可与 <code>ernie_xh</code> 并排打分（建成后不可修改，重做需删后重建）。</p>
+<p><strong>隐私与删除：</strong> 影像、<code>charm</code> 输出和头皮网格全留在 <code>&lt;工作区&gt;/heads/&lt;id&gt;/</code>，绝不离开本机；结果库只记分数和匿名编号（<code>personal-&lt;12位十六进制&gt;</code>），不存姓名或路径。删除头模会清空工作区对应文件（你的外部原影像和已有得分保留），每工作区上限 20 个。</p>
+<h2 id="8-皮层信号接收仿真分析--信号仿真reception">8. 皮层信号接收仿真（<code>分析 → 信号仿真</code>，<code>/reception</code>）<a class="headerlink" href="#8-皮层信号接收仿真分析--信号仿真reception" title="Permanent link">&para;</a></h2>
+<p>光看数字不够直观？打开<strong>分析 → 信号仿真（<code>/reception</code>）</strong>，亲眼看看“大脑某个区域放电时，全头 64 导和你的紧凑布局分别采到了什么波形”：</p>
+<ol>
+<li><strong>选一套兼容布局</strong>：支持默认独立噪声、无数据先验下搜索出的 <code>8–64</code> 导布局，或默认协议的坐标评价（少于 64 导的布局在自身 <code>K</code> 导平均参考下接收，并重建到同一组 64 导目标位置；电极编辑结果不进入仿真）。</li>
+<li><strong>选脑源模式</strong>（<code>v2</code>；脑区取自 <code>dk40-six-roi-v1</code>：额叶、中央感觉运动区、顶叶、枕叶、左颞叶、右颞叶）：<ul>
+<li><strong>区域内6源</strong>：在一个脑区内放 6 个源。所有安装方式都能跑新仿真（仅需 <code>base</code> 包）。</li>
+<li><strong>跨区域多源（1–6源）</strong>：在勾选的每个脑区各放 1 个源。</li>
+<li><strong>固定法向单源探索</strong>：选定单个冻结测试源（<code>0..255</code>）。</li>
+<li><strong>波形与干扰</strong>：<strong>间歇振荡</strong> <code>burst</code> 或 <strong>持续振荡</strong> <code>rhythm</code>，再选模拟心电/眼电干扰的幅度倍数（<code>0、0.5、1、2、4</code>）；这些干扰是假设的场分布，不是经过验证的心电/眼电模型。<em>新算</em>跨区域多源或单源仿真需要 SimNIBS 皮层法向求解器（Apple 芯片 macOS 源码环境）；已存记录和交付包在任意环境都能回放。</li>
+</ul>
+</li>
+<li><strong>点击播放看动画</strong>：<ul>
+<li>点<strong>播放时间标记</strong>（或直接拖动时间滑块），左侧<strong>标准 64 导</strong>与右侧<strong>候选布局</strong>两颗三维头模会用同一色标同步变色。</li>
+<li>用<strong>查看电极</strong>下拉框选任意通道，直接对比原始波形与重建波形；点<strong>导出本场景JSON</strong> 可保存这次结果。其中的波形是 8 秒、50 Hz 的显示预览；评价指标用的是完整的 20 秒、200 Hz 数据。</li>
+</ul>
+</li>
+</ol>
+<h2 id="9-结合真实采集脑电经验源先验与通道子集筛选">9. 结合真实采集脑电：经验源先验与通道子集筛选<a class="headerlink" href="#9-结合真实采集脑电经验源先验与通道子集筛选" title="Permanent link">&para;</a></h2>
+<h3 id="零文件快速体验通道子集无需任何真实脑电文件">零文件快速体验通道子集（无需任何真实脑电文件）<a class="headerlink" href="#零文件快速体验通道子集无需任何真实脑电文件" title="Permanent link">&para;</a></h3>
+<ol>
+<li>在浏览器打开<strong>分析 → 通道子集（<code>/channels</code>）</strong>。</li>
+<li>直接点击<strong>载入示例协方差摘要</strong>，软件会在浏览器本地载入内置的 32 导 10-05 示例数据。</li>
+<li>比较<strong>贪心筛选（Greedy）</strong>、<strong>标准 10-20 子集</strong>和 <strong>200 次随机抽样</strong>在不同通道数 <code>K</code> 下的重建误差曲线，可导出 SVG / PNG 图。对于同一批录制脑电，重建误差越低，所选通道还原原始信号的效果越好。</li>
+</ol>
+<h3 id="用你自己的真实脑电录音命令行三步">用你自己的真实脑电录音（命令行三步）<a class="headerlink" href="#用你自己的真实脑电录音命令行三步" title="Permanent link">&para;</a></h3>
+<p>支持就地读取 <code>EDF</code>/<code>EDF+C</code>、<code>BDF</code>、BrainVision <code>.vhdr</code> 和 EEGLAB <code>.set</code>，原始录音文件不离开本机：</p>
+<h3 id="第一步就地提取频带通道协方差摘要eeg-summary">第一步：就地提取频带通道协方差摘要（<code>eeg-summary</code>）<a class="headerlink" href="#第一步就地提取频带通道协方差摘要eeg-summary" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>eeg-summary<span class="w"> </span>/path/to/recordings/*.edf<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--band<span class="w"> </span><span class="m">1</span>,40<span class="w"> </span>--epoch<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--out-dir<span class="w"> </span>./summaries
+</code></pre></div>
+<p>每份录制生成一个轻量的 <code>&lt;文件名&gt;.summary.json</code>（<code>eeg-covariance-summary/1</code>），只存频带协方差与输入文件的 SHA-256。<code>--label TEXT</code> 只用于单份录制，给多份录制时会被拒绝：</p>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>eeg-summary<span class="w"> </span>/path/to/recordings/sub-01.edf<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--band<span class="w"> </span><span class="m">1</span>,40<span class="w"> </span>--epoch<span class="w"> </span><span class="m">2</span><span class="w"> </span>--label<span class="w"> </span><span class="s2">"task-eeg"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--out-dir<span class="w"> </span>./summaries
+</code></pre></div>
+<h3 id="第二步-a拟合七脑区经验源先验prior用于布局搜索或评价">第二步 A：拟合七脑区经验源先验（<code>prior</code>）用于布局搜索或评价<a class="headerlink" href="#第二步-a拟合七脑区经验源先验prior用于布局搜索或评价" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>prior<span class="w"> </span>./summaries<span class="w"> </span>--out<span class="w"> </span>./empirical-prior.json
+</code></pre></div>
+<p>拟合 7 脑区源增益与噪声参数并打印留一法交叉验证结果。随后在<strong>区域设计</strong>或<strong>坐标导入</strong>载入 <code>empirical-prior.json</code>（或命令行加 <code>--data-prior</code>），即可按你的真实脑电分布优化布局。</p>
+<h3 id="第二步-b筛选-k-导通道子集分析--通道子集-或-channels">第二步 B：筛选 <code>K</code> 导通道子集（<code>分析 → 通道子集</code> 或 <code>channels</code>）<a class="headerlink" href="#第二步-b筛选-k-导通道子集分析--通道子集-或-channels" title="Permanent link">&para;</a></h3>
+<p>把 <code>.summary.json</code> 拖进 <code>/channels</code> 网页，或在命令行指定独立测试集并导出 SVG 曲线。先验只能用训练摘要拟合，不能包含检验录制：先验的拟合摘要里有检验录制时，<code>channels</code> 会拒绝（按 SHA-256 比对，不看文件名），与训练集、检验集含同一份录制时一样：</p>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>prior<span class="w"> </span>./train-summaries<span class="w"> </span>--out<span class="w"> </span>./train-prior.json
+eeglayoutlab<span class="w"> </span>channels<span class="w"> </span>./train-summaries<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--test<span class="w"> </span>./test-summaries<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--prior<span class="w"> </span>./train-prior.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--counts<span class="w"> </span><span class="m">8</span>,16,24,32<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--draws<span class="w"> </span><span class="m">200</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--out<span class="w"> </span>./subset-report.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--figure<span class="w"> </span>./subset-curve.svg
+</code></pre></div>
+<h2 id="10-研究项目管理与可复现离线交付包projects-与-deliveries">10. 研究项目管理与可复现离线交付包（<code>/projects</code> 与 <code>/deliveries</code>）<a class="headerlink" href="#10-研究项目管理与可复现离线交付包projects-与-deliveries" title="Permanent link">&para;</a></h2>
+<p>做完一组实验后，用<strong>工作区 → 研究项目（<code>/projects</code>）</strong>把散落的结果收进一个“课题文件夹”：</p>
+<ol>
+<li><strong>新建项目</strong>：填项目标题和负责人（纯本地保存在 <code>&lt;工作区&gt;/projects/&lt;uuid&gt;/</code>，不用设密码或密钥）。</li>
+<li><strong>存进快照</strong>：在布局页、电极编辑页或信号仿真页点击保存到项目，写上实验笔记并锁定对比设置。项目会单独拷贝一份带校验的 JSON，日后清理任务队列也不受影响。</li>
+<li><strong>打包发给别人</strong>：点<strong>下载项目交付包</strong>，生成一个自包含的 <code>.json</code> 文件（<code>eeg-research-delivery/2</code>；0.3 及更早版本导出的 <code>/1</code> 交付包也能打开），里面装着全部快照、SHA-256 校验值、摘要报告和版本信息。</li>
+<li><strong>对方零安装就能看（<code>/deliveries</code>）</strong>：把该 <code>.json</code> 发给同学、导师或审稿人，对方直接打开 <code>eeglayout.org/deliveries</code>（或自己电脑上的 <code>/deliveries</code>）选这个文件，就能在浏览器里旋转三维头模、看得分和回放波形。</li>
+</ol>
+<p><em>（迁移旧版 Node 服务的数据？停服后运行 <code>eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run</code> 预览，确认无误后去掉 <code>--dry-run</code>。不在 checkout 中运行时，请用 <code>--queue-directory DIR</code> 指定 Node 服务的队列目录，除非旧版安装把它留在了环境里。）</em></p>
+<h2 id="11-命令行全功能速查与自动化脚本示例">11. 命令行全功能速查与自动化脚本示例<a class="headerlink" href="#11-命令行全功能速查与自动化脚本示例" title="Permanent link">&para;</a></h2>
+<p>源码目录下请在 <code>eeglayoutlab</code> 前加 <code>.venv/bin/</code>；详细参数用 <code>eeglayoutlab &lt;子命令&gt; --help</code> 查看。请求被拒绝时会写出 <code>&lt;名称&gt;.error.json</code> 并返回退出码 <code>1</code>。</p>
+<table>
+<thead>
+<tr>
+<th>子命令</th>
+<th>功能说明</th>
+<th>常用调用示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quickstart</code></td>
+<td>补齐缺失数据并打开浏览器工作区</td>
+<td><code>eeglayoutlab quickstart --base-only</code></td>
+</tr>
+<tr>
+<td><code>doctor</code></td>
+<td>检查环境、缓存与工作区健康度（支持 <code>--workspace</code>、<code>--json</code>、<code>--smoke</code>）</td>
+<td><code>eeglayoutlab doctor --smoke</code></td>
+</tr>
+<tr>
+<td><code>serve</code></td>
+<td>启动本地网页服务（<code>--no-browser</code>、<code>--cache-only</code>、<code>--no-plugins</code>）</td>
+<td><code>eeglayoutlab serve ~/my-workspace --no-browser</code></td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td>导入旧版 Node 服务的项目、稳健性研究和信号记录</td>
+<td><code>eeglayoutlab workspace import-legacy ~/my-workspace --dry-run</code></td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>管理模型数据包（<code>list</code>、<code>install</code>、<code>verify</code>、<code>compose</code>、<code>remove</code>、<code>build</code>）</td>
+<td><code>eeglayoutlab data install scalp-node-table</code></td>
+</tr>
+<tr>
+<td><code>design</code></td>
+<td>将 10-05、BIDS、<code>.elc</code>、<code>.sfp</code>、CSV 或搜索结果（8–63 导或 64 导均分）转为 <code>DESIGN.json</code>，或用格式插件读取文件（<code>--reader</code>）</td>
+<td><code>eeglayoutlab design cap64.elc --regions 4 --out cap64.json</code></td>
+</tr>
+<tr>
+<td><code>export</code></td>
+<td>将 <code>DESIGN.json</code> 或 <code>8–64</code> 导搜索结果导出为 <code>bids</code>、<code>mni</code>、<code>mne</code>、<code>eeglab</code> 或 <code>svg</code>，或用格式插件写出（<code>--writer</code>）</td>
+<td><code>eeglayoutlab export search.result.json --format svg --out-dir figs/</code></td>
+</tr>
+<tr>
+<td><code>search</code></td>
+<td>按请求 JSON 或命令行参数运行区域半径搜索</td>
+<td><code>eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/</code></td>
+</tr>
+<tr>
+<td><code>evaluate</code></td>
+<td>评估或扰动测试 <code>DESIGN.json</code> / 请求 JSON（插件：<code>--noise-plugin</code>、<code>--metric</code>）</td>
+<td><code>eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --out-dir runs/</code></td>
+</tr>
+<tr>
+<td><code>study</code></td>
+<td>批量运行 <code>noise_seeds</code>、<code>grid_displacements</code> 或 <code>heads</code> 研究</td>
+<td><code>eeglayoutlab study cross_head_study.json --out-dir study_out/</code></td>
+</tr>
+<tr>
+<td><code>pareto</code></td>
+<td>对多个 <code>.result.json</code> 计算多目标 Pareto 排名</td>
+<td><code>eeglayoutlab pareto runs/*.result.json --out pareto.json</code></td>
+</tr>
+<tr>
+<td><code>eeg-summary</code></td>
+<td>从原始脑电录音生成频带通道协方差摘要</td>
+<td><code>eeglayoutlab eeg-summary sub-*.vhdr --band 8,13 --out-dir cov/</code></td>
+</tr>
+<tr>
+<td><code>prior</code></td>
+<td>从协方差摘要拟合 7 脑区源增益与噪声先验</td>
+<td><code>eeglayoutlab prior cov/ --out alpha-prior.json</code></td>
+</tr>
+<tr>
+<td><code>channels</code></td>
+<td>对比贪心、10-20 与随机 <code>K</code> 导子集并画 SVG 曲线</td>
+<td><code>eeglayoutlab channels cov/ --counts 8,16,32 --out sub.json --figure sub.svg</code></td>
+</tr>
+<tr>
+<td><code>examples run</code></td>
+<td>复现四个示例并与 <code>examples/expected.json</code> 比对；<code>--skip-cross-head</code> 跑 1、2、4</td>
+<td><code>eeglayoutlab examples run --skip-cross-head</code></td>
+</tr>
+<tr>
+<td><code>plugins</code></td>
+<td>列出、启用、停用和检查计算解释器中的插件（<code>enable</code>、<code>disable</code>、<code>check</code>、<code>--refresh</code>）</td>
+<td><code>eeglayoutlab plugins enable eeglayoutlab-example-distance-noise</code></td>
+</tr>
+</tbody>
+</table>
+<p>运行示例 3（11 头模、种子 42、偏移 6 mm）请按<a href="../installation.zh-CN/#复现论文中的四个示例">完整复现步骤</a>装好数据后执行 <code>eeglayoutlab examples run</code>，并核对 <code>03-cross-head/study.json</code>。</p>
+<h3 id="端到端批处理示例从-10-05-导联表生成设计评估稳健性并导出-mne-与矢量图">端到端批处理示例：从 10-05 导联表生成设计、评估稳健性并导出 MNE 与矢量图<a class="headerlink" href="#端到端批处理示例从-10-05-导联表生成设计评估稳健性并导出-mne-与矢量图" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># 1. 从 64 导 10-05 导联名称表生成标准设计 JSON</span>
+eeglayoutlab<span class="w"> </span>design<span class="w"> </span>examples/01-standard64/standard64-labels.tsv<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--name<span class="w"> </span><span class="s2">"standard64"</span><span class="w"> </span>--out<span class="w"> </span>/tmp/standard64.json
+
+<span class="c1"># 2. 计算名义 Ernie 得分并附带跨会次稳健性（电极脱落、接触阻抗不均、重复戴帽偏移）</span>
+eeglayoutlab<span class="w"> </span>evaluate<span class="w"> </span>--design<span class="w"> </span>/tmp/standard64.json<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--radius<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span>--robustness<span class="w"> </span>standard/1<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/eval-out
+
+<span class="c1"># 3. 导出 MNE (.elc)、MNI BIDS 坐标对以及带电极标签的二维头皮布局 SVG</span>
+eeglayoutlab<span class="w"> </span><span class="nb">export</span><span class="w"> </span>/tmp/standard64.json<span class="w"> </span>--format<span class="w"> </span>mne<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/exports
+eeglayoutlab<span class="w"> </span><span class="nb">export</span><span class="w"> </span>/tmp/standard64.json<span class="w"> </span>--format<span class="w"> </span>mni<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/exports/mni
+eeglayoutlab<span class="w"> </span><span class="nb">export</span><span class="w"> </span>/tmp/standard64.json<span class="w"> </span>--format<span class="w"> </span>svg<span class="w"> </span>--labels<span class="w"> </span>yes<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/exports
+</code></pre></div>
+<h3 id="8-导命令行示例示例-4">8 导命令行示例（示例 4）<a class="headerlink" href="#8-导命令行示例示例-4" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># 1. 在双耳周区域（AL + AR）以 35 mm 半径搜索 8 导布局</span>
+eeglayoutlab<span class="w"> </span>search<span class="w"> </span>examples/04-eight-channel/search.json<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/k8
+
+<span class="c1"># 2. 由搜索结果生成设计 JSON，并导出 BIDS 坐标文件</span>
+eeglayoutlab<span class="w"> </span>design<span class="w"> </span>/tmp/k8/search.result.json<span class="w"> </span>--name<span class="w"> </span><span class="s2">"compact 8 electrodes 35 mm"</span><span class="w"> </span>--out<span class="w"> </span>/tmp/k8/design.json
+eeglayoutlab<span class="w"> </span><span class="nb">export</span><span class="w"> </span>/tmp/k8/design.json<span class="w"> </span>--format<span class="w"> </span>bids<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/k8/files
+
+<span class="c1"># 3. 计算名义得分并附带 8–63 导的跨会次稳健性（standard/2）</span>
+eeglayoutlab<span class="w"> </span>evaluate<span class="w"> </span>--design<span class="w"> </span>/tmp/k8/design.json<span class="w"> </span>--radius<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span>--robustness<span class="w"> </span>standard/2<span class="w"> </span>--out-dir<span class="w"> </span>/tmp/k8
+</code></pre></div>
+<p><code>standard/2</code> 随机移除 8 个电极中的 1 个和 2 个（参照 64 导相应移除 8 个和 16 个），并在 <code>/tmp/k8/request.result.json</code> 中列出逐个移除每个电极的结果。</p>
+<h3 id="在-python-中调用eeglayoutlabapi">在 Python 中调用（<code>eeglayoutlab.api</code>）<a class="headerlink" href="#在-python-中调用eeglayoutlabapi" title="Permanent link">&para;</a></h3>
+<p>同样的计算也能在自己的 Python 脚本或 Jupyter 笔记本里直接调用：<code>eeglayoutlab.api</code> 把坐标评价、布局搜索、坐标导入与导出、脑电协方差摘要、数据先验与 fMRI 先验、Pareto 排名和通道子集做成了普通函数。每次调用都在当前进程内同步计算，直接返回命令行结果文件里的那份字典；不写结果库，也不查已存的结果。需要 FEM 的请求（例如未安装 <code>scalp-node-table</code> 时的新坐标）会直接报错，并提示改用 <code>eeglayoutlab evaluate</code>；批量研究请自己循环调用 <code>api.evaluate_design</code>；信号仿真、电极编辑和个人头模构建仍在网页和命令行中进行。函数、参数与示例见 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/python-api.md">Python API</a>（英文）。</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">eeglayoutlab</span><span class="w"> </span><span class="kn">import</span> <span class="n">api</span>
+
+<span class="n">design</span> <span class="o">=</span> <span class="n">api</span><span class="o">.</span><span class="n">read_coordinates</span><span class="p">(</span><span class="s1">'examples/01-standard64/standard64-labels.tsv'</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s1">'standard64'</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">api</span><span class="o">.</span><span class="n">evaluate_design</span><span class="p">(</span><span class="n">design</span><span class="p">,</span> <span class="n">robustness</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="s1">'nominal'</span><span class="p">][</span><span class="s1">'field_relative'</span><span class="p">])</span>
+</code></pre></div>
+<h3 id="插件eeglayoutlab-plugins">插件（<code>eeglayoutlab plugins</code>）<a class="headerlink" href="#插件eeglayoutlab-plugins" title="Permanent link">&para;</a></h3>
+<p>插件可以增加噪声模型、布局指标或坐标格式。它是安装在计算解释器中、由你自己启用的 Python 发行包；安装了但没有启用的插件绝不会被加载。插件需要 macOS 或 Linux（不支持原生 Windows），其接口为 <code>API_VERSION</code> 1.0.0，整个 1.x 保持不变：为 0.5 编写的插件需改为声明 <code>&gt;=1.0.0,&lt;2.0.0</code> 才能再次使用，它已算出的记录仍可读取。详见<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/docs/plugins.md">插件</a>（英文）和采用 MIT 许可的<a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/examples/plugins/README.md">示例插件</a>。</p>
+<div class="highlight"><pre><span></span><code>eeglayoutlab<span class="w"> </span>plugins<span class="w">                      </span><span class="c1"># 列出计算解释器及其中的插件</span>
+<span class="s2">"</span><span class="nv">$PYTHON</span><span class="s2">"</span><span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--no-deps<span class="w"> </span>examples/plugins/distance-noise<span class="w">   </span><span class="c1"># $PYTHON：上一条命令列出的解释器</span>
+eeglayoutlab<span class="w"> </span>plugins<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>eeglayoutlab-example-distance-noise
+eeglayoutlab<span class="w"> </span>plugins<span class="w"> </span>check<span class="w"> </span>eeglayoutlab-example-distance-noise
+eeglayoutlab<span class="w"> </span>evaluate<span class="w"> </span>--design<span class="w"> </span>cap64.json<span class="w"> </span>--radius<span class="w"> </span><span class="m">6</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span>--noise-plugin<span class="w"> </span>example.distance_noise<span class="w"> </span>--out-dir<span class="w"> </span>runs/
+</code></pre></div>
+<p>插件以你的用户权限运行：独立进程能隔离插件的故障，但不是沙箱，请只启用你信任的插件。用插件算出的结果是 <code>design-evaluation/3</code>，EEGLayoutLab 0.4 无法读取。</p>
+<h2 id="12-常见问题解答faq">12. 常见问题解答（FAQ）<a class="headerlink" href="#12-常见问题解答faq" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>为什么 Mac 和 Linux 算出的分数几乎一样，但缓存键（<code>job.key</code>）不同？</strong>
+  缓存键记录了平台（<code>osx-arm64</code>、<code>linux-64</code>）以及各数值库（Python、NumPy、SciPy、<code>numba</code>、<code>cortech</code>、BLAS 等）的版本与构建号，防止不同运行环境的缓存混用。跨机对比直接看数值即可（macOS arm64 与 Linux x86_64 最大浮点差约 <code>4e-14</code>）。</li>
+<li><strong>为什么拖动参考线 <code>τ</code> 不会触发新计算？</strong>
+  <code>τ</code>（URL 中保留为 <code>?ar=...</code>）只是套在已有分数上的对照线，切换 <code>35%</code>、<code>60%</code>、<code>85%</code> 是即时的。</li>
+<li><strong>为什么空间相关噪声或数据先验下搜索出的布局没有「进入信号仿真」按钮？</strong>
+  信号仿真默认采用独立通道噪声，隐藏入口是为了避免把不同噪声假设下寻优的布局混进独立噪声仿真里。</li>
+<li><strong>代码和导出的图表/数据可以用于论文或商业研发吗？</strong>
+  原创源代码与文档采用 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/LICENSE">GPL-3.0-only</a>。<strong>Ernie 头部网格、MNI 映射及派生数据</strong>来自 <a href="https://github.com/simnibs/example-dataset/releases/tag/v4.1">SimNIBS 示例数据集 v4.1</a>，遵循 <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>（非商业使用并保留署名；引用见 <a href="https://github.com/Yiming-S/EEGLayoutLab/blob/v1.1.0/CITATION.cff"><code>CITATION.cff</code></a>）。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="页脚" >
+        
+          
+          <a href="../source-installation.zh-CN/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 源码安装说明">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                上一页
+              </span>
+              <div class="md-ellipsis">
+                源码安装说明
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../stability.zh-CN/" class="md-footer__link md-footer__link--next" aria-label="下一页: 稳定性与版本">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                下一页
+              </span>
+              <div class="md-ellipsis">
+                稳定性与版本
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      © 2026 Yiming Shen. Source code and documentation are licensed under GPL-3.0-only.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "navigation.footer", "navigation.sections", "navigation.top", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/manual-language.js"></script>
+      
+    
+  </body>
+</html>
