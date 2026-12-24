@@ -45,7 +45,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-Re-running `scripts/setup_local.py` skips finished stages; `--plan` previews them without changing files. The coordinate table that the [Linux route](#linux-x86_64) needs (`scalp-node-table`) and the Ernie head (`head-ernie_xh`) are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) and install by name. The [complete SoftwareX replay](reproduce-softwarex.md) also needs the ten IXI heads, which are not published yet and come from a maintainer-supplied model mirror.
+Re-running `scripts/setup_local.py` skips finished stages. Use `--plan` to preview the steps without changing files. The coordinate table that the [Linux route](#linux-x86_64) needs (`scalp-node-table`) and the Ernie head (`head-ernie_xh`) are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0) and install by name. The [SoftwareX walkthrough for Figure 2 and Table 1](reproduce-softwarex.md) uses only the Ernie base on Apple Silicon macOS. The [optional cross-head example](reproduce-softwarex.md#optional-cross-head-example) requires ten IXI head packages from a local mirror.
 
 ## Step-by-step manual setup (reference)
 
@@ -159,7 +159,7 @@ python3 scripts/setup_local.py --install-table --smoke
 .venv/bin/eeglayoutlab quickstart
 ```
 
-Setup installs and links the table before running the coordinate-evaluation smoke check. For all four examples and eleven heads, see [complete SoftwareX replay](reproduce-softwarex.md).
+Setup installs and links the table before running the coordinate-evaluation smoke check. For all four examples and eleven heads, see the [optional cross-head instructions](reproduce-softwarex.md#optional-cross-head-example).
 
 To install only the numerical runtime into `.runtime/compute-linux-64/` (without `.venv`, the frontend, or the table):
 

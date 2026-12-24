@@ -6135,12 +6135,12 @@
     "en": "The head geometry used for 3D electric-field simulation. The Ernie finite-element head is the default; a layout can also be geometrically fitted to an individual head from circumference, cephalic index or photo landmarks, scored on the nearest other head models, and checked for size tolerances across head shapes."
   },
   "scenario_personalize_036": {
-    "source": "按实验场景搜索最佳布局",
-    "en": "Optimize Layout for Scenario"
+    "source": "按实验场景搜索布局",
+    "en": "Search Layouts by Scenario"
   },
   "scenario_personalize_037": {
-    "source": "结合任务脑源先验（EEG/fMRI）、佩戴部位与8–64导通道预算，数字仿真寻优最佳电极排布。",
-    "en": "Combine task brain priors (EEG/fMRI), wearable zones, and an 8–64 channel budget to simulate and find optimal electrode placements."
+    "source": "设置任务脑源先验（EEG/fMRI）、佩戴部位和导数（8–64 导），按指定指标从本次仿真中选出布局。",
+    "en": "Set the task prior (EEG/fMRI), placement regions and channel count (8–64). The search uses your chosen metric to select a layout from this run."
   },
   "scenario_personalize_038": {
     "source": "个体头型适配与坐标评估",
@@ -6163,8 +6163,8 @@
     "en": "The three model-based metrics compare explained reconstruction energy for the same standard64 target-potential field, amplitude retention for the worst 10% of target sources, and relative localization utility (with errors in millimeters)."
   },
   "scenario_personalize_043": {
-    "source": "100%仅代表同条件全头64导的物理归一化刻度尺，并非所有应用都要追求全头64导；耳周、前额等轻便设备只需关注目标脑区效用与导联性价比。",
-    "en": "100% simply denotes the matched whole-head 64-channel physical ruler—not every application aims for 64 whole-head channels; ear and forehead wearables optimize target-ROI utility per channel."
+    "source": "三项保留率均以相同条件下的全头 64 导为 100%。任务解码准确率需要用带任务标签的实测脑电另行评估。",
+    "en": "All three retention scores use the 64-channel whole-head layout under the same conditions as 100%. Measure task decoding accuracy separately on labeled EEG recordings."
   },
   "scenario_personalize_044": {
     "source": "场景参考线 τ（可一键切换35% / 60% / 85%）仅用于辅助横向筛选，调整它不会重新运行有限元计算。",
@@ -7340,8 +7340,8 @@
     "en": "Ratio of candidate-{{0}} to standard-64 explained energy (standard-64 = 100% ruler). Inspect left-hand explained energy and NMSE for absolute quality; τ serves strictly as this scenario's relative comparison ruler."
   },
   "unified_terminology_049": {
-    "source": "按实验场景选择部位、8–64导与每区半径，搜索并保存最佳布局。",
-    "en": "Choose regions, 8–64 channels, and per-region radius for your experimental scenario to search and save an optimal layout."
+    "source": "设置部位、导数（8–64 导）和每区半径，保存本次搜索按指定指标选出的布局。",
+    "en": "Choose regions, 8–64 channels and a radius per region. Save the layout selected from this search using your chosen metric."
   },
   "unified_terminology_050": {
     "source": "对照三项相对指标与当前参考线 τ 的位置关系。",

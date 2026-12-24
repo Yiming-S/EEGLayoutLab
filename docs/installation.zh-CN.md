@@ -32,7 +32,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-脚本会下载公开的 `v0.2.0` 基础包、跑完自检并在浏览器里打开应用（支持区域布局搜索）。头皮节点表和 Ernie 头模包也已公开发布，可按名称安装（`.venv/bin/eeglayoutlab data install scalp-node-table`）；两个颅骨电导率节点表和 10 套 IXI 头模尚未公开发布，需要维护者提供的模型镜像（`--from`）。Linux x86_64 请看 [Linux 安装步骤](source-installation.zh-CN.md#linux-x86_64)，完整论文复现请看[复现论文中的四个示例](#复现论文中的四个示例)。
+脚本会下载公开的 `v0.2.0` 基础包、跑完自检并在浏览器里打开应用（支持区域布局搜索）。头皮节点表和 Ernie 头模包也已公开发布，可按名称安装（`.venv/bin/eeglayoutlab data install scalp-node-table`）；两个颅骨电导率节点表和 10 套 IXI 头模尚未公开发布，需要维护者提供的模型镜像（`--from`）。Linux x86_64 请看 [Linux 安装步骤](source-installation.zh-CN.md#linux-x86_64)，复跑图 2 和表 1 请看[论文示例](#复现论文中的四个示例)。
 
 ## 1. 选择适合你的使用与安装路线
 
@@ -191,17 +191,42 @@ eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除�
 
 ### 复现论文中的四个示例
 
-SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkout --detach bdabbff9539c46e352b65ac1282cc6c8a0e502d4`，按[源码安装说明](source-installation.zh-CN.md)配置环境，并准备约 15.1 GB 的模型镜像（含 `base`、`scalp-node-table`、`head-ernie_xh` 和 10 套 IXI 头模，清单与 `.tar` 放同一目录；IXI 头模尚未公开发布，镜像由维护者提供）。
-
-先在镜像目录核对校验文件：`shasum -a 256 -c SHA256SUMS.txt`（Linux 用 `sha256sum -c SHA256SUMS.txt`）。Linux 请先按[节点表安装步骤](source-installation.zh-CN.md#linux-x86_64)装好节点表，再运行：
+**图 2 和表 1。** 使用 Apple 芯片的 Mac 按[源码安装说明](source-installation.zh-CN.md)准备环境。另开一个空目录，运行以下命令。
 
 ```sh
-.venv/bin/eeglayoutlab data install --examples --from /path/to/model-mirror
-.venv/bin/eeglayoutlab data verify
-.venv/bin/eeglayoutlab examples run --out-dir examples/outputs
+git clone --branch v1.0.0 --single-branch https://github.com/Yiming-S/EEGLayoutLab.git
+cd EEGLayoutLab
+git rev-parse HEAD
+python3 scripts/setup_local.py --smoke
 ```
 
-全部 4 个示例的数值应与 `examples/expected.json` 误差不超过 `1e-6`，且 `examples/outputs/03-cross-head/study.json` 中 11 套头模全部完成。若只验证 Mac 基础安装，跑示例 1、2、4 即可。
+核对提交号 `628a9d8639ba593df9b3245a0e940f89c41fb677`。安装程序会下载公开的 Ernie 基础包，并核对示例 1、2、4 的 30 个数值。示例 1、2 对应表 1 的两套 64 导布局，示例 4 搜索图 2 的双耳周 8 导布局 A。
+
+将随稿压缩包解压到源码目录以外，把 `review_dir` 改成解压后的 `examples` 目录。继续在刚才的源码目录中运行以下命令。每次复跑都要指定新的输出目录。
+
+```sh
+review_dir=/absolute/path/to/EEGLayoutLab-reproduction-v1.0.0/examples
+.venv/bin/python "$review_dir/attachments/table1/check_table1.py" \
+  --out-dir "$PWD/table1-replay"
+.venv/bin/python "$review_dir/attachments/bilateral-ear-8-layouts/replay_figure2.py" \
+  --checkout "$PWD" --out-dir "$PWD/figure2-outputs"
+```
+
+第一条脚本命令核对表 1 的 10 个数值和布局 A 的坐标。第二条按随稿坐标复评 A、B 两套布局，并核对导出结果。真实脑电研究使用单独的脚本和固定版本，复跑入口见随稿压缩包里的 `README.md`。
+
+**示例 3（可选）。** 跨头模比较涉及 11 个头模。完整运行四个示例需要 13 个数据包，约 15.1 GB。其中 10 套 IXI 头模尚未公开。已有镜像的用户需确认清单与当前版本的 `data/packages.json` 匹配。补充材料 S9 记录的是 `0.3.0` 版本（`bdabbff`）的历史运行，复跑时应另建源码目录并使用对应版本的清单。
+
+在已安装的源码目录里执行以下命令。Linux 用户请先按[节点表安装步骤](source-installation.zh-CN.md#linux-x86_64)装好节点表，并把下方的 `shasum -a 256 -c` 换成 `sha256sum -c`。
+
+```sh
+eeglayoutlab_packages=/absolute/path/to/model-mirror
+(cd "$eeglayoutlab_packages" && shasum -a 256 -c SHA256SUMS.txt) &&
+.venv/bin/eeglayoutlab data install --examples --from "$eeglayoutlab_packages" &&
+.venv/bin/eeglayoutlab data verify &&
+.venv/bin/eeglayoutlab examples run --out-dir "$PWD/four-examples"
+```
+
+四个示例共 39 个数值，与 `examples/expected.json` 的绝对误差应不超过 `1e-6`。`four-examples/03-cross-head/study.json` 应显示全部 11 个头模已完成。
 
 ## 5. Conda 安装版与源码开发版功能对照表
 

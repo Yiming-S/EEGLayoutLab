@@ -336,8 +336,16 @@
     "en": "Results by electrode count"
   },
   "field_difference": {
-    "source": "较上一有分数档（百分点）",
-    "en": "Change from previous scored count (percentage points)"
+    "source": "保留率变化（百分点）",
+    "en": "Change in retention (percentage points)"
+  },
+  "run_limits": {
+    "source": "本次性能要求",
+    "en": "Requirements for this run"
+  },
+  "limit": {
+    "source": "要求",
+    "en": "Required"
   },
   "search_partial": {
     "source": "搜索未完成",
@@ -466,5 +474,69 @@
   "start_joint": {
     "source": "开始搜索共用布局",
     "en": "Start shared layout search"
+  },
+  "single_evaluated": {
+    "source": "已评价，未设性能门槛",
+    "en": "Scored with no performance thresholds"
+  },
+  "single_scope": {
+    "source": "保留率是当前头模和设置下的仿真结果。差值比较两套完整布局。",
+    "en": "Retention is simulated for this head and these settings. Each change compares two complete layouts."
+  },
+  "single_highest": {
+    "source": "全部候选的最高场重建保留率",
+    "en": "Highest field retention across all candidates"
+  },
+  "single_per_count": {
+    "source": "本档最高场重建保留率",
+    "en": "Highest field retention at this count"
+  },
+  "single_passing": {
+    "source": "达标布局的最高场重建保留率",
+    "en": "Highest field retention among qualifying layouts"
+  },
+  "single_reference": {
+    "source": "与 {{0}} 个电极相比",
+    "en": "Compared with {{0}} electrodes"
+  },
+  "single_small_gain": {
+    "source": "提高不足 0.01",
+    "en": "Gain below 0.01"
+  },
+  "single_small_loss": {
+    "source": "下降不足 0.01",
+    "en": "Loss below 0.01"
+  },
+  "single_partial": {
+    "source": "仅比较已完成档位。",
+    "en": "Only completed counts are compared."
+  },
+  "single_deadline": {
+    "source": "搜索未完成，已达到时间上限",
+    "en": "Search incomplete. Time limit reached."
+  },
+  "single_field_missing": {
+    "source": "场重建保留率缺失",
+    "en": "Field retention unavailable"
+  },
+  "single_partial_assessment": {
+    "source": "达标评价不完整",
+    "en": "Qualification incomplete"
+  },
+  "single_no_pass": {
+    "source": "无达标布局",
+    "en": "No qualifying layout"
+  },
+  "evaluation_record": {
+    "source": "复评记录",
+    "en": "Evaluation record"
+  },
+  "search_record": {
+    "source": "搜索记录",
+    "en": "Search record"
+  },
+  "invalid_criterion": {
+    "source": "请检查此项输入。",
+    "en": "Check this value."
   }
 }

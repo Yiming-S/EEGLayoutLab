@@ -150,6 +150,29 @@ def _seed_entry(item: str, seed: int, field: Any, group: Any = 'g', extra: dict[
     return {'item': item, 'values': values, 'group': group, 'seed': seed}
 
 
+def test_changing_only_the_held_out_recording_preserves_selection_and_training_errors():
+    train = _summary('train', _spd_covariance(101))
+    prior = {
+        'schema': 'eeg-data-prior/1', 'id': '0123456789abcdef', 'channels': NAMES_16, 'band_hz': [1, 40],
+        'inputs': [train['source']],
+        'channel_model': {'data_prior': _spd_covariance(201), 'area_prior': _spd_covariance(202)},
+    }
+
+    def report(held):
+        return channel_subsets(training=[train], test=[held], prior=prior, counts=[4, 8], draws=10, seed=7)
+
+    first = report(_summary('held-a', _spd_covariance(104)))
+    second = report(_summary('held-b', _spd_covariance(105)))
+    assert first['prior']['independent_of_test'] is second['prior']['independent_of_test'] is True
+    for name in ('data', 'data_prior', 'area_prior'):
+        a, b = first['methods'][name], second['methods'][name]
+        assert a['order'] == b['order']
+        for left, right in zip(a['counts'], b['counts'], strict=True):
+            assert left['channels'] == right['channels']
+            assert left['train_error'] == right['train_error']
+            assert left['test_error'] != right['test_error']
+
+
 @needs_node
 def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path: Path) -> None:
     train_a = _summary('s1', _spd_covariance(101))

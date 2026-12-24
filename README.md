@@ -98,7 +98,7 @@ See the [command-line reference](docs/command-line.md) and [`examples/`](example
 
 A local install downloads the public base data bundle automatically (`282.5 MiB`): [eeglayoutlab-data-v1.tar.gz](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz) ([SHA-256](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz.sha256)). The data packages `base`, `scalp-node-table` and `head-ernie_xh` are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0), and `eeglayoutlab data install` downloads them by name ([data packages](docs/data-packages.md)).
 
-To reproduce the full SoftwareX paper (13 packages / 15.1 GB, 4 examples, 11 cross-head cases at commit `bdabbff`), follow the [version-pinned reproduction guide](docs/reproduce-softwarex.md). Clean replays on Apple Silicon macOS and Ubuntu 24.04.5 x86_64 matched all 39 reference values in [`examples/expected.json`](examples/expected.json) within `1e-6` (max difference `0` on macOS, `2.69e-14` on Linux).
+For SoftwareX Figure 2 and Table 1, follow the [v1.0.0 reproduction guide](docs/reproduce-softwarex.md). On Apple Silicon macOS, the public Ernie base covers examples 1, 2 and 4. The article’s archive supplies both sets of ear-region coordinates and the scripts that check the results. The [optional cross-head example](docs/reproduce-softwarex.md#optional-cross-head-example) requires ten additional IXI head packages.
 
 ## Documentation
 
