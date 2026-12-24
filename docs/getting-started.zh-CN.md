@@ -11,7 +11,7 @@
 | 方式 | 当前状态 | 适合谁 |
 | --- | --- | --- |
 | 在线展示版 | 直接打开 | 想先逛逛界面、旋转 3D 头模、体验浏览器端功能（[eeglayout.org](https://eeglayout.org/)） |
-| 本机应用 | 一条命令，或用 Conda | 想在自己电脑或服务器上搜索新布局、评价坐标（见[安装手册](installation.zh-CN.md#3-安装应用)） |
+| 本机应用 | 一条命令，或用 Conda | 想在自己电脑或服务器上搜索新布局、评价坐标（见[安装手册](installation.zh-CN.md#3-安装应用)；日常使用 `8 GB` 内存就够，见[硬件配置](installation.zh-CN.md#硬件配置内存磁盘与处理器)） |
 | 本机源码版 | 需先装开发工具 | 开发，或在 Mac 上直接跑有限元求解、新的单偶极子仿真（见[源码安装说明](source-installation.zh-CN.md)） |
 | 服务器网页版 | 冻结 | 旧版 Node 服务，冻结在 `node-host-freeze` |
 

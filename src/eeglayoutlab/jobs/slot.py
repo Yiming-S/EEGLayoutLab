@@ -30,10 +30,11 @@ search, with the lock file above) and ``evaluate`` (the coordinate evaluation, t
 reception, with ``EVALUATE_LOCK_NAME``), so a search and an evaluation compute together, each lane one job at a time
 across the installation. The lanes never publish into the same records (each kind has its own ``*_jobs`` tree), and
 the files outside them that workers write (the sensor bank's memory map, the forward caches) are written to a
-temporary and renamed or linked into place. A lane's slot starts a job while the other lane computes only when
-``CONCURRENT_MEMORY_BYTES`` are available (``squeezed`` otherwise): a direct-FEM evaluation or a v2 signal
-simulation peaks at about 9.5 GiB, a search at 1 to 3 GiB, and memory is measured when the second job starts, so a
-first job still loading its inputs is counted at what it holds then.
+temporary and renamed or linked into place. A lane's slot starts a job while the other lane computes only when the
+available memory covers the job and what the other job has still to take (``required_memory_bytes``; ``squeezed``
+otherwise). Each job has a budget by its kind (``search_peak_bytes``, ``evaluate_peak_bytes``). Memory is read when
+the second job asks, so what the first job's worker holds by then is already out of the reading; the rest of its
+budget stays reserved until that job ends. A job that would run alone starts whatever the reading.
 """
 from __future__ import annotations
 
@@ -44,7 +45,6 @@ import fcntl
 import os
 import stat
 import sys
-import time
 from collections.abc import Iterator, Mapping
 import contextlib
 from typing import Any, Callable, Optional
@@ -53,10 +53,11 @@ from . import nodepath
 from .records import RecordError, realpath
 
 __all__ = ['LOCK_DIRECTORY', 'LOCK_NAME', 'EVALUATE_LOCK_NAME', 'SCALP_TABLE_POINTER', 'LANES', 'KIND_LANES',
-           'CONCURRENT_MEMORY_BYTES', 'FORMAT_CONCURRENT_MEMORY_BYTES', 'SEARCH_PEAK_BYTES', 'EVALUATE_PEAK_BYTES',
-           'EVALUATE_TABLE_PEAK_BYTES', 'FORMAT_PEAK_BYTES', 'LANE_PEAK_BYTES', 'RAMP_SECONDS', 'LockError',
-           'execution_lock_path', 'has_scalp_node_table', 'evaluate_peak_bytes', 'process_rss', 'InstallationLock',
-           'ExecutionSlot', 'lane_slots']
+           'CONCURRENT_MEMORY_BYTES', 'UNKNOWN_PARTNER_MEMORY_BYTES', 'FORMAT_CONCURRENT_MEMORY_BYTES',
+           'SEARCH_PEAK_BYTES', 'SEARCH_PRIOR_PEAK_BYTES', 'SHARED_SEARCH_BASE_BYTES', 'SHARED_SEARCH_HEAD_BYTES',
+           'EVALUATE_PEAK_BYTES', 'EVALUATE_TABLE_PEAK_BYTES', 'FORMAT_PEAK_BYTES', 'LANE_PEAK_BYTES', 'LockError',
+           'execution_lock_path', 'has_scalp_node_table', 'search_peak_bytes', 'evaluate_peak_bytes', 'process_rss',
+           'InstallationLock', 'ExecutionSlot', 'lane_slots']
 
 LOCK_DIRECTORY = 'results/v2'
 LOCK_NAME = '.eeglayoutlab-execution.lock'
@@ -68,21 +69,44 @@ SCALP_TABLE_POINTER = 'results/v2/current_scalp_node_table.json'
 LANES = ('search', 'evaluate')
 KIND_LANES = {'local-compute': 'search', 'design-evaluation': 'evaluate', 'electrode-editor': 'evaluate',
               'source-reception': 'evaluate'}
-# A lane starts a job while the other computes only when the machine has enough memory available: a direct-FEM
-# evaluation or a v2 signal simulation without a scalp-node table peaks at about 9.5 GiB, whereas table-backed,
-# cross-head, editor and bank-backed evaluations peak well within 2 GiB, and a search peaks at 1 to 3 GiB. During the
-# first ``RAMP_SECONDS`` of an in-process partner job, any unallocated portion of the partner's effective peak budget
-# (``max(0, partner.effective_peak_bytes() - held_bytes)``) is reserved on top of
-# ``max(CONCURRENT_MEMORY_BYTES, self.effective_peak_bytes())`` so two jobs submitted moments apart do not race
-# ``available_memory()`` before inputs and MUMPS factors are allocated.
-CONCURRENT_MEMORY_BYTES = 8 << 30
+# Memory. A lane starts a job while the other lane computes only when the available memory is at least
+# ``max(CONCURRENT_MEMORY_BYTES, the job's budget)`` plus the part of the other job's budget that its worker does not
+# hold yet (``max(0, budget - held)``), for as long as that job holds its permit: two jobs submitted moments apart
+# must not both count the same free memory, and a direct solve or a shared-layout search takes about a minute to
+# reach its peak, longer on a slower machine.
+#
+# The budgets are each worker's peak memory in use with a margin of about a quarter or more. The peaks, measured on
+# 2026-12-24 with version 1.1.0 on one Apple Silicon Mac (GiB): an Ernie search 0.72, 0.90 after 60 searches in the
+# warm worker, and 1.11 to 1.14 with a data prior, whose scoring engine is a second one in the process (1.63 after
+# 100 searches); a search on another head 0.88 to 1.11; a shared-layout search 0.8 and 0.32 for each design head
+# (1.43 with 2 heads, 4.31 with 11); table-, bank- and editor-backed work, with or without robustness checks, at
+# most 0.29; a direct finite-element solve 3.9 to 4.3, reached 85 to 95 s after its start (its resident size, 6.6 to
+# 9.1 GiB, also counts memory the solver has freed and the system has not taken back; the budget was that, 9.5 GiB).
+#
+# They are physical footprints, and on macOS a footprint leaves out a large block that the process has freed and
+# uses again (seen on macOS 27.2; ``MallocLargeCache=0`` in the process's environment makes it count them). A
+# shared-layout search reads every head through such a block, so its footprint shows about 0.7 GiB less than it
+# uses: its figures above, and the solve's upper one, are from runs with that cache off. Measure a new peak so.
+# For the same reason what a worker holds (``process_rss``) is a lower bound there, which reserves more, not less.
+#
+# ``CONCURRENT_MEMORY_BYTES`` is the least that must be available before a second job starts at all: the two workers
+# of table-backed work hold about 1 GiB together, and the rest is for what the reading cannot foresee (a browser tab
+# that starts drawing, the first copy of the sensor bank, the service's own share, a reading up to a second old).
+# When the other lane computes in another process (another workspace on this data directory) nothing is known of
+# its job: ``UNKNOWN_PARTNER_MEMORY_BYTES``, the largest budget of an ordinary job, is set aside for it, which for a
+# search or a table-backed evaluation comes to the 8 GiB every second job needed before. A format conversion has a
+# lower floor of its own, and beside another process's job asks that alone, as before.
+CONCURRENT_MEMORY_BYTES = 2 << 30
+UNKNOWN_PARTNER_MEMORY_BYTES = 6 << 30
 FORMAT_CONCURRENT_MEMORY_BYTES = 1536 << 20
-SEARCH_PEAK_BYTES = 3 << 30
-EVALUATE_PEAK_BYTES = 19 << 29
-EVALUATE_TABLE_PEAK_BYTES = 2 << 30
+SEARCH_PEAK_BYTES = 3 << 29  # 1.5 GiB: an Ernie search, or a search on another head
+SEARCH_PRIOR_PEAK_BYTES = 2 << 30  # an Ernie search with a data prior
+SHARED_SEARCH_BASE_BYTES = 1 << 30  # a shared-layout search: this, and
+SHARED_SEARCH_HEAD_BYTES = 410 << 20  # this for each design head (1.8 GiB for 2 heads, 5.4 GiB for 11)
+EVALUATE_PEAK_BYTES = 6 << 30  # a direct finite-element solve may run, or a plugin's code
+EVALUATE_TABLE_PEAK_BYTES = 1 << 30  # table-, bank- and editor-backed work
 FORMAT_PEAK_BYTES = 256 << 20
 LANE_PEAK_BYTES = {'search': SEARCH_PEAK_BYTES, 'evaluate': EVALUATE_PEAK_BYTES}
-RAMP_SECONDS = 45.0
 _FLAGS = os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, 'O_CLOEXEC', 0)
 # flock(2): on NFS an exclusive lock needs a file open for writing; read-only is the fallback for a lock file this
 # user may not write (another user's 0644 file) or a read-only file system.
@@ -115,9 +139,24 @@ class _RUsageInfoV2(ctypes.Structure):
     ]
 
 
+def _statm_held(text: str, page_size: int) -> Optional[int]:
+    """``/proc/<pid>/statm`` (pages: size, resident, shared, ...) as the bytes no file backs; ``None`` when the line
+    has no such fields or they leave nothing."""
+    parts = text.split()
+    if len(parts) < 3:
+        return None
+    held = (int(parts[1]) - int(parts[2])) * page_size
+    return held if held > 0 else None
+
+
 def process_rss(pid: Any) -> Optional[int]:
-    """Current physical memory footprint (macOS ``proc_pid_rusage``) or resident bytes (Linux ``/proc/<pid>/statm``)
-    already accounted against ``available_memory()`` for process ``pid``, or ``None`` when unavailable."""
+    """The bytes process ``pid`` holds that ``available_memory()`` has already left out: its physical footprint on
+    macOS (``proc_pid_rusage``), its resident pages that no file backs on Linux (``/proc/<pid>/statm``: resident less
+    shared), or ``None`` when it cannot be read. Pages of a memory-mapped file (a head's table rows, the sensor bank)
+    are in neither: the system can drop them, and both readings of available memory count them as available. On
+    macOS it is a lower bound (seen on macOS 27.2): the footprint leaves out a large block the process has freed and
+    uses again, while the reading of available memory still counts a freed block as taken until the system has it
+    back. Both errors make a second job wait longer, never start sooner."""
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return None
     try:
@@ -129,13 +168,9 @@ def process_rss(pid: Any) -> Optional[int]:
             footprint = int(info.ri_phys_footprint or info.ri_resident_size)
             return footprint if footprint > 0 else None
         with open(f'/proc/{pid}/statm', encoding='ascii') as handle:
-            parts = handle.read().split()
-        if len(parts) >= 2:
-            rss = int(parts[1]) * int(os.sysconf('SC_PAGE_SIZE'))
-            return rss if rss > 0 else None
+            return _statm_held(handle.read(), int(os.sysconf('SC_PAGE_SIZE')))
     except (OSError, AttributeError, ValueError):
         return None
-    return None
 
 
 class LockError(OSError):
@@ -253,8 +288,14 @@ def has_scalp_node_table(root: str) -> bool:
 
 
 def _design_request_peak(root: str, request: Any) -> int:
-    if isinstance(request, Mapping) and (request.get('action') == 'perturb' or bool(request.get('head_id'))):
-        return EVALUATE_TABLE_PEAK_BYTES
+    if isinstance(request, Mapping):
+        from .design_result import selects_plugin
+
+        if selects_plugin(request):
+            # A plugin's code runs in the evaluation's worker and nothing bounds its memory: the larger budget.
+            return EVALUATE_PEAK_BYTES
+        if request.get('action') == 'perturb' or bool(request.get('head_id')):
+            return EVALUATE_TABLE_PEAK_BYTES
     return EVALUATE_TABLE_PEAK_BYTES if has_scalp_node_table(root) else EVALUATE_PEAK_BYTES
 
 
@@ -280,8 +321,10 @@ def _reception_peak(root: str, request: Any, ctx: Any) -> int:
 
 def evaluate_peak_bytes(root: str, *, design: Any = None, editor: Any = None, reception: Any = None,
                         probing: Optional[tuple[str, Any]] = None) -> int:
-    """Dynamic peak reservation for the ``evaluate`` lane: 2 GiB for table-backed, cross-head, editor and bank-backed
-    runs, 9.5 GiB when direct native FEM volume-mesh factorization may execute."""
+    """The budget of the ``evaluate`` lane's job (the one active, being submitted or, else, probed by the queue):
+    ``EVALUATE_TABLE_PEAK_BYTES`` for table-backed, cross-head, editor and bank-backed runs, ``EVALUATE_PEAK_BYTES``
+    when a direct finite-element solve may run or the request selects a plugin; without a job, the budget of an
+    evaluation on Ernie (by whether the scalp-node table is installed)."""
     if editor is not None and (editor.active is not None or getattr(editor, '_submitting_request', None) is not None):
         return EVALUATE_TABLE_PEAK_BYTES
     if design is not None and (design.active is not None or getattr(design, '_submitting_request', None) is not None):
@@ -308,33 +351,57 @@ def evaluate_peak_bytes(root: str, *, design: Any = None, editor: Any = None, re
     return EVALUATE_TABLE_PEAK_BYTES if has_scalp_node_table(root) else EVALUATE_PEAK_BYTES
 
 
+def _search_request_peak(request: Any) -> int:
+    if isinstance(request, Mapping):
+        heads = request.get('design_head_ids')
+        if isinstance(heads, (list, tuple)) and heads:
+            # A shared layout: every design head keeps a scoring engine of its own for the whole search.
+            return max(SEARCH_PEAK_BYTES, SHARED_SEARCH_BASE_BYTES + SHARED_SEARCH_HEAD_BYTES * len(heads))
+        if request.get('data_prior'):
+            return SEARCH_PRIOR_PEAK_BYTES
+    return SEARCH_PEAK_BYTES
+
+
+def search_peak_bytes(*, radius: Any = None, probing: Optional[tuple[str, Any]] = None) -> int:
+    """The budget of the ``search`` lane's job (the one active, being submitted or, else, probed by the queue):
+    ``SEARCH_PEAK_BYTES`` for a search on Ernie or on another head, ``SEARCH_PRIOR_PEAK_BYTES`` with a data prior,
+    and for a shared layout ``SHARED_SEARCH_BASE_BYTES`` and ``SHARED_SEARCH_HEAD_BYTES`` for each design head (at
+    least ``SEARCH_PEAK_BYTES``); without a job, ``SEARCH_PEAK_BYTES``. ``radius`` is the search service."""
+    if radius is not None:
+        active = getattr(radius, 'active', None)
+        request = active.request if active is not None else getattr(radius, '_submitting_request', None)
+        if request is not None:
+            return _search_request_peak(request)
+    if probing is not None:
+        payload = probing[1]
+        return _search_request_peak(
+            payload.get('request') if isinstance(payload, Mapping) and 'request' in payload else payload)
+    return SEARCH_PEAK_BYTES
+
+
 class ExecutionSlot:
     """``new ExecutionSlot()``: one process permit; held through result verification and storage.
 
     A lane's slot (``lane_slots``) has a ``partner``, the other lane's slot, ``memory``, which gives the bytes of
-    available memory (``None`` when unknown), and an optional ``peak_bytes`` / ``peak_fn`` / ``held_bytes`` startup
-    reservation. While the partner computes (its permit is held in this process, or its installation lock by another
-    process), this slot is ``available`` and ``acquire`` succeeds only when ``memory()`` gives at least
-    ``required_memory_bytes()``; else ``squeezed`` is set and the job waits, as for a held permit."""
+    available memory (``None`` when unknown), and its job's budget: ``peak_fn()`` when given, else ``peak_bytes``,
+    of which ``held_bytes()`` gives what the job's worker holds already (``None`` when unknown: nothing). While the
+    partner computes (its permit is held in this process, or its installation lock by another process), this slot is
+    ``available`` and ``acquire`` succeeds only when ``memory()`` gives at least ``required_memory_bytes()``; else
+    ``squeezed`` is set and the job waits, as for a held permit."""
 
     def __init__(self, lock: Optional[InstallationLock] = None, *,
                  memory: Optional[Callable[[], Optional[int]]] = None,
                  peak_bytes: int = 0,
                  peak_fn: Optional[Callable[[], int]] = None,
-                 held_bytes: Optional[Callable[[], Optional[int]]] = None,
-                 ramp_seconds: float = RAMP_SECONDS,
-                 clock: Callable[[], float] = time.monotonic):
+                 held_bytes: Optional[Callable[[], Optional[int]]] = None):
         self._owner: Optional[list] = None
         self._paused = False
-        self._acquired_at: Optional[float] = None
-        self._clock = clock
         self.lock = lock
         self.partner: Optional['ExecutionSlot'] = None
         self.memory = memory
         self.peak_bytes = peak_bytes
         self.peak_fn = peak_fn
         self.held_bytes = held_bytes
-        self.ramp_seconds = ramp_seconds
         self.probing: Optional[tuple[str, Any]] = None
         self.contended = False
         """The last ``acquire`` was refused because another process holds the installation lock."""
@@ -397,12 +464,10 @@ class ExecutionSlot:
         self.contended = False
         token = [owner]
         self._owner = token
-        self._acquired_at = self._clock()
 
         def release() -> None:
             if self._owner is token:
                 self._owner = None
-                self._acquired_at = None
                 if self.lock is not None:
                     self.lock.release()
         return release
@@ -429,7 +494,7 @@ class ExecutionSlot:
         return isinstance(owner, tuple) and len(owner) >= 1 and owner[0] == 'coordinate-format'
 
     def effective_peak_bytes(self) -> int:
-        """Current peak budget of this lane: ``peak_fn()`` when wired, else ``peak_bytes``."""
+        """The budget of this lane's job: ``peak_fn()`` when wired, else ``peak_bytes``."""
         if self._is_format_conversion():
             return FORMAT_PEAK_BYTES
         if self.peak_fn is not None:
@@ -439,23 +504,29 @@ class ExecutionSlot:
         return self.peak_bytes
 
     def reserved_bytes(self) -> int:
-        """Unallocated portion of ``effective_peak_bytes()`` still reserved during the first ``ramp_seconds``."""
+        """The part of ``effective_peak_bytes()`` that the job holding this permit has not taken yet: the budget less
+        what ``held_bytes()`` gives, for as long as the permit is held here; 0 without a job."""
         peak = self.effective_peak_bytes()
-        if not self.busy or peak <= 0 or self._acquired_at is None:
-            return 0
-        elapsed = self._clock() - self._acquired_at
-        if elapsed >= self.ramp_seconds:
+        if not self.busy or peak <= 0:
             return 0
         held = self.held_bytes() if self.held_bytes is not None else None
         used = held if isinstance(held, int) and not isinstance(held, bool) and held > 0 else 0
         return max(0, peak - used)
 
     def required_memory_bytes(self) -> int:
-        """Available bytes required to run alongside a computing partner."""
-        floor = FORMAT_CONCURRENT_MEMORY_BYTES if self._is_format_conversion() else CONCURRENT_MEMORY_BYTES
-        base = max(floor, self.effective_peak_bytes())
-        reserved = self.partner.reserved_bytes() if self.partner is not None else 0
-        return base + reserved
+        """Available bytes required to run alongside a computing partner: the larger of the floor and this job's
+        budget, plus what the partner's job has still to take. A partner that does not hold its permit here computes,
+        if it does, in another process: nothing is known of its job, so ``UNKNOWN_PARTNER_MEMORY_BYTES`` are set
+        aside for it (a format conversion asks its own floor alone there, as it always did)."""
+        partner = self.partner
+        conversion = self._is_format_conversion()
+        base = max(FORMAT_CONCURRENT_MEMORY_BYTES if conversion else CONCURRENT_MEMORY_BYTES,
+                   self.effective_peak_bytes())
+        if partner is None:
+            return base
+        if partner.busy or conversion:
+            return base + partner.reserved_bytes()
+        return base + UNKNOWN_PARTNER_MEMORY_BYTES
 
     def memory_short(self) -> bool:
         """Less than ``required_memory_bytes()`` available, or unknown."""
@@ -470,25 +541,24 @@ class ExecutionSlot:
 
 def lane_slots(root: str, memory: Optional[Callable[[], Optional[int]]], *,
                held: Optional[Mapping[str, Callable[[], Optional[int]]]] = None,
-               evaluate_peak: Optional[Callable[[], int]] = None,
-               ramp_seconds: float = RAMP_SECONDS,
-               clock: Callable[[], float] = time.monotonic) -> dict[str, ExecutionSlot]:
+               evaluate_peak: Optional[Callable[[], int]] = None) -> dict[str, ExecutionSlot]:
     """The two lanes' slots of the installation at ``root``, partners of each other: ``search`` with the installation
-    lock ``LOCK_NAME`` and ``SEARCH_PEAK_BYTES``, ``evaluate`` with ``EVALUATE_LOCK_NAME`` and table-aware peak budget
-    (2 GiB when ``current_scalp_node_table.json`` exists, else ``EVALUATE_PEAK_BYTES``). ``memory`` gives the available
-    bytes."""
+    lock ``LOCK_NAME`` and the budget of the search the queue probes (``search_peak_bytes``), ``evaluate`` with
+    ``EVALUATE_LOCK_NAME`` and the budget of an evaluation on Ernie (``evaluate_peak_bytes``:
+    ``EVALUATE_TABLE_PEAK_BYTES`` when ``current_scalp_node_table.json`` exists, else ``EVALUATE_PEAK_BYTES``). The
+    service then gives each lane the budget of its own job (the slots' ``peak_fn``) and what its worker holds
+    (``held_bytes``; ``held`` here). ``memory`` gives the available bytes."""
     held_map = held or {}
     resolved = nodepath.resolve(root)
     search = ExecutionSlot(InstallationLock(resolved), memory=memory, peak_bytes=SEARCH_PEAK_BYTES,
-                           held_bytes=held_map.get('search'), ramp_seconds=ramp_seconds, clock=clock)
+                           held_bytes=held_map.get('search'))
+    search.peak_fn = lambda: search_peak_bytes(probing=search.probing)
     evaluate = ExecutionSlot(
         InstallationLock(resolved, execution_lock_path(resolved, EVALUATE_LOCK_NAME)),
         memory=memory,
         peak_bytes=EVALUATE_PEAK_BYTES,
         peak_fn=evaluate_peak if evaluate_peak is not None else (lambda: evaluate_peak_bytes(resolved)),
         held_bytes=held_map.get('evaluate'),
-        ramp_seconds=ramp_seconds,
-        clock=clock,
     )
     search.partner, evaluate.partner = evaluate, search
     return {'search': search, 'evaluate': evaluate}

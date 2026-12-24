@@ -465,8 +465,9 @@ def test_format_routes_run_alongside_search_under_lightweight_memory_budget(serv
     rel_search = search.acquire('active-search')
     assert rel_search is not None
     try:
-        # 5 GiB available during search's 3 GiB ramp is < 8 GiB + 3 GiB for evaluate,
-        # yet >= 1.5 GiB + 3 GiB (4.5 GiB) for coordinate format conversion.
+        # 5 GiB available beside a search that still reserves its 1.5 GiB is < 6 GiB + 1.5 GiB for an evaluation
+        # that may solve, yet >= 1.5 GiB + 1.5 GiB (3 GiB) for coordinate format conversion.
+        assert evaluate.required_memory_bytes() == EVALUATE_PEAK_BYTES + SEARCH_PEAK_BYTES
         assert not evaluate.available() and evaluate.squeezed
         data = fs.table_text(points).encode('utf-8')
         read_res = post(client, READ, {'reader': 's10.table',
@@ -477,8 +478,8 @@ def test_format_routes_run_alongside_search_under_lightweight_memory_budget(serv
         export_res = post(client, EXPORT, {'writer': 's10.split', 'options': {'unit': 'cm'}, 'design': design})
         assert export_res.status_code == 200, export_res.text
 
-        # Dropping below 4.5 GiB while search still reserves 3 GiB returns 409 (squeezed).
-        avail[0] = 4 << 30
+        # Dropping below 3 GiB while search still reserves 1.5 GiB returns 409 (squeezed).
+        avail[0] = (3 << 30) - 1
         squeezed_res = post(client, READ, {'reader': 's10.table',
                                            'files': [{'name': 'scalp.s10', 'bytes_base64': encoded(data)}]})
         assert squeezed_res.status_code == 409, squeezed_res.text

@@ -53,6 +53,40 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 | **Linux** | 64-bit x86 (`linux-64`) | `glibc >= 2.28` (Ubuntu 22.04 / 24.04, Debian 12, RHEL 8 / 9) | Works headless with `--no-browser` and SSH port forwarding |
 | **Windows** | WSL2 (`linux-64`), untested | Windows 11 + WSL2 Ubuntu 24.04 | Follow the Linux steps inside WSL2 |
 
+### Hardware: memory, disk and processors
+
+**Memory.** A computer with **8 GB** is enough for everyday use: layout search, scoring your own coordinates with `scalp-node-table`, the electrode editor, v1 signal simulation and browsing results.
+
+| Use | Memory | What this rests on |
+| --- | --- | --- |
+| **Everyday use** | **`8 GB`** | In the sessions measured, all of the application's processes together peaked at about `1.5 GiB`. By the table below, the most that everyday use has running at once is `2.6 GiB` (the service, a search with a data prior and an evaluation). The release checks run three of the four examples and, through the service, a search, an evaluation, an edit, eight robustness cases and a signal simulation on GitHub's hosted machines, which have `7 GB` (Apple Silicon, 3 cores) and `16 GB` (Linux x86_64, 4 cores) as of 2026-12. Nothing was run on a smaller computer than these. |
+| A smaller Linux computer | `4 GB` should do | An estimate from the figures below, not a test. Calculations then mostly run one after another. Under WSL2 or Docker, what counts is the memory given to the Linux environment. |
+| One layout shared by several heads | `8 GB` for a few heads; `16 GB` recommended for all 11 | The search takes `0.8 GiB` and about `0.33 GiB` for each head: measured `1.4 GiB` for 2 heads, `4.3 GiB` for all 11 packaged heads. With the service and an evaluation beside it, 11 heads come to about `5.3 GiB` before the browser and the system. The computer sizes are estimates from these figures; no small computer was used. |
+| Direct FEM solve (scoring coordinates on a [source installation](source-installation.md) on a Mac without `scalp-node-table`) | `16 GB` recommended | Measured peak `3.9–4.3 GiB`. A solve that runs alone should fit a Mac with `8 GB`; that was not run. |
+| Personal head from MRI (source installation on a Mac) | a Mac with `64 GB` or more | The build starts only when `48 GiB` of memory is available, which a Mac with `48 GB` never has; `charm` peaked at `34–38 GB`. |
+
+**Measured figures.** Calculations run in processes of their own, apart from the service, and a process gives its memory back when it exits (a search's process may stay for up to two minutes, see below). The figures in this section are peaks, measured on 2026-12-24 with version 1.1.0 on one Apple Silicon Mac with `96 GB` and macOS 27.2 (`charm`: 2026-11). They are what Activity Monitor shows for a process in its **Memory** column, with one exception: on that Mac the column showed less than a process was using once the process had released a large block of memory and taken it again. A search for a shared layout does this for each head it reads, and the column showed about `0.7 GiB` less than the search used; the figures given here for a shared layout are what it used, so Activity Monitor will show less. Linux was not measured again (2026-11: `0.7 GiB` for a search and `0.4 GiB` for an evaluation).
+
+| Process | Peak memory |
+| --- | --- |
+| The service (`eeglayoutlab serve`) | `0.1–0.2 GiB`; up to `0.7 GiB` during a long series of signal simulations |
+| Layout search, 8–64 electrodes in 1–6 regions | `0.7 GiB`; `0.9 GiB` after 60 searches in a row |
+| Layout search with a data prior | `1.1 GiB`; `1.6 GiB` after 100 searches in a row |
+| Layout search on another head | `0.9–1.1 GiB` |
+| One layout shared by several heads | `0.8 GiB` and about `0.33 GiB` for each head |
+| Coordinate evaluation with `scalp-node-table` (with or without robustness checks), electrode editor, v1 signal simulation | at most `0.3 GiB` |
+| `eeglayoutlab data install` | `0.1 GiB` |
+
+- A search took the same memory whatever the number of electrodes, the regions, the objective and the quota.
+- After a search on the default head its process stays loaded for up to two minutes (about `0.7 GiB`; `1.1 GiB` or more after a search with a data prior), so that the next search need not load the model again. When less than `2 GiB` of memory is available it stays 20 s more at most, and it goes at once when an evaluation, edit or signal simulation starts with less than about `3 GiB` available.
+- At most two calculations run together: one search, and one evaluation, edit or signal simulation. The second starts beside the first only when there is memory for both: about `3 GiB` available for a search beside a table-backed evaluation, more for a shared layout, a direct solve or an evaluation that uses a plugin (about `7–8 GiB`). Otherwise it waits in the queue until there is, or until the first has finished. A calculation that runs alone always starts. Available memory is counted as Activity Monitor counts it: total memory less app, wired and compressed memory (on Linux, the `available` column of `free`).
+- Your browser and the system come on top. In Chrome on that Mac, one tab of the application added `0.1–0.4 GiB`, and about `1 GiB` more (up to `1.3 GiB`) for moments while the 3D head was drawn or turned.
+- `eeglayoutlab eeg-summary` needs about `0.1 GiB` plus `0.22 GiB` for each hour of a 64-channel recording (four times that with 128 channels), at most about `4 GiB`; measured on synthetic recordings. An EEGLAB `.set` file that holds its samples is read whole, about `1.3 GiB` for each hour at 64 channels and 500 Hz: save it as `.set` with `.fdt`, or as EDF, BDF or BrainVision.
+
+**Disk.** A first installation needs `2 GB` free for the application (`install.sh` checks this where it installs) and `1.80 GB` for the default model data, `15.1 GB` with all 11 heads (table of section 1). Records and calculation caches grow with use (see **Where calculations are kept** below).
+
+**Processors.** Calculations use no graphics card; the 3D views need a browser with WebGL. A search uses two threads, an evaluation one and a v1 signal simulation two, so more than two cores do not make one calculation faster. A slower processor only takes longer: a search that reaches its time limit (135 s unless you set another, up to 900 s) is not saved, and can be run again with a longer limit.
+
 **Where calculations are kept:** Records and calculation caches are written to your data directory (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`), never into the Conda environment, so the environment may be read-only (a system prefix like `/opt` works). `eeglayoutlab serve` exits with code `2` when the data directory is not writable. The environment holds no model data: packages are read where they are installed, and `eeglayoutlab data compose`, which places package files in a source checkout, refuses an installed environment (exit `2`).
 
 ## 3. Install the application
@@ -201,7 +235,8 @@ Installed packages stay in the user data store and are read there; nothing is co
 | Recorded EEG covariance summaries (`eeg-summary`), priors (`prior`) & channel subsets (`channels`) | Supported | Supported |
 | Multi-source regional signal simulation (v1, `source-reception-v1/2`) & viewing saved `v2` / delivery files | Supported | Supported |
 | **Computing new single-dipole cortical simulations (v2, `source-reception-v2/2`)** | **Not available** (requires SimNIBS + MUMPS) | Supported |
-| Direct per-request FEM without a precomputed table, or building personal MRI heads (`charm`, requires Rosetta 2 & ≥ 48 GiB free RAM) | **Not available** | Supported on macOS arm64 ([source installation](source-installation.md)) |
+| Direct per-request FEM without a precomputed table (peak `3.9–4.3 GiB` of memory; a Mac with `16 GB` recommended) | **Not available** | Supported on macOS arm64 ([source installation](source-installation.md)) |
+| Building personal MRI heads (`charm`, requires Rosetta 2 and ≥ 48 GiB of available memory) | **Not available** | Supported on macOS arm64 ([source installation](source-installation.md)) |
 
 ## 6. Where files live, upgrading, and safe uninstallation
 

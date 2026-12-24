@@ -50,7 +50,7 @@ Start the app with `eeglayoutlab quickstart` (or `.venv/bin/eeglayoutlab quickst
 
 - **Scenario Reference Line (`τ`) slider**: A target ruler with three presets—**Light Wearable (`35%`)**, **Targeted ROI (`60%`)**, and **Whole-Brain Dense (`85%`)**. Dragging it only updates which scores sit above or below the line—it **never starts a new calculation**.
 - **Language (`English` / `简体中文`) & theme toggle**: Translates labels and exported Markdown reports without altering numerical scores or cache keys.
-- **Tasks / Queue badge**: To prevent memory overload, one calculation runs at a time per installation. Extra submissions queue automatically in `<workspace>/.eeglayoutlab/queue.json`, where you can track progress or cancel anytime.
+- **Tasks / Queue badge**: To prevent memory overload, at most two calculations run at a time per installation: one search, and one evaluation, edit or signal simulation, the second only when there is memory for both ([hardware](installation.md#hardware-memory-disk-and-processors)). A personal-head build (source installation) runs beside them. Extra submissions queue automatically in `<workspace>/.eeglayoutlab/queue.json`, where you can track progress or cancel anytime.
 
 ## 3. Scalp placement regions, scenario simulation profile, and reference line `τ`
 

@@ -9,6 +9,7 @@
 ## 准备条件
 
 - Apple Silicon（M 系列芯片）Mac，macOS **14 或更新版本**。
+- 内存：日常使用 `8 GB`；直接有限元求解（峰值 `3.9–4.3 GiB`）建议 `16 GB`；构建个人头模需要 `64 GB` 或更大内存的 Mac（见[硬件配置](installation.zh-CN.md#硬件配置内存磁盘与处理器)）。
 - Node.js **22.18.0 或更新版本**（含 npm），用于构建前端界面。1.0.0 之后的正式版本，只要源码未改动（`git clone --branch vX.Y.Z`）就不需要：安装脚本会下载该版本已构建好的界面并核对 SHA-256。
 - 任意系统自带的 **Python 3.9+**（`python3`），用来运行 `scripts/setup_local.py`。**不用另装 Python 3.11 或 `gh`**：初始化脚本会自动配置锁定版本的 **Python 3.11** 计算环境（[运行环境清单](../configs/runtime/manifest.json)），并用它创建 `.venv`。
 - 原生 Apple Silicon 版 Miniforge 或 Conda（无需提前激活）。
@@ -135,7 +136,7 @@ Linux 使用不含 SimNIBS 的精简环境：Python 3.11.14，与 Mac 相同的 
 
 `base` 包支持区域半径搜索（`search`）和一代信号仿真；评价外部坐标（`evaluate`）需要 `scalp-node-table`（约 1.40 GB）；跨头模研究需要各 `head-<id>` 包。`scalp-node-table` 和 `head-ernie_xh` 可从 GitHub 发布页 `data-1.0.0` 按名称安装；颅骨电导率节点表和 IXI 头模尚未公开发布，需从维护者提供的模型镜像安装（`--from`）。也可以从已构建的 Mac 复制。
 
-前置要求：x86_64 Linux（`glibc >= 2.28`：Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9）、Node.js `>= 22.18.0`（仅构建 `webapp/` 与对拍测试需要，`eeglayoutlab` CLI 为纯 Python）、Python `>= 3.9`，以及 Miniforge 或 micromamba。
+前置要求：x86_64 Linux（`glibc >= 2.28`：Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9）、Node.js `>= 22.18.0`（仅构建 `webapp/` 与对拍测试需要，`eeglayoutlab` CLI 为纯 Python）、Python `>= 3.9`，以及 Miniforge 或 micromamba。内存 `8 GB`；`4 GB` 估计可用（见[硬件配置](installation.zh-CN.md#硬件配置内存磁盘与处理器)）。
 
 在仓库根目录运行（`--install-table` 从 GitHub 发布页 `data-1.0.0` 下载 `scalp-node-table`；改从离线镜像安装时加 `--from /path/to/model-mirror`）：
 

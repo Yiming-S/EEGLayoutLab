@@ -26,6 +26,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any, Optional
 
 import pytest
@@ -53,6 +54,7 @@ class FakeServeChild:
         self.writes: list[bytes] = []
         self.inputs: list[bytes] = []
         self.input_closed = False
+        self.input_closed_at: Optional[float] = None  # time.monotonic()
         self.resumed = 0
 
     def kill(self, name: str) -> None:
@@ -63,6 +65,7 @@ class FakeServeChild:
 
     def close_input(self) -> None:
         self.input_closed = True
+        self.input_closed_at = time.monotonic()
 
     def end_input(self, data: bytes) -> None:
         self.inputs.append(data)
@@ -240,10 +243,13 @@ def test_an_idle_process_is_retired_after_its_idle_time(tmp_path):
         await jobs.submit(REQUEST)
         child = spawner.children[0]
         child.ready(0)
+        answered = time.monotonic()
         child.answer(REQUEST, 1)
-        await until(lambda: jobs.active is None)
-        assert not child.input_closed
-        await until(lambda: child.input_closed, 2)
+        # The idle time runs from the job's end, which comes before the job's records are written. So the moment
+        # the process is given up is measured: a look at it once the job is no longer the active one came too late
+        # on a busy machine (ten runs of this file at once: 2 of 80 runs failed that way).
+        await until(lambda: jobs.active is None and child.input_closed, 2)
+        assert child.input_closed_at - answered >= 0.1 - 0.01
         child.close(0)
         await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
         jobs.dispose()
@@ -494,7 +500,8 @@ def test_an_idle_warm_worker_gives_way_to_another_kind_of_job(tmp_path, monkeypa
 
 def test_with_lanes_an_idle_warm_worker_gives_way_to_an_evaluation_only_when_memory_is_short(tmp_path, monkeypatch):
     """With the two lanes the other kinds take the evaluation lane's permit: the idle warm worker stays while memory
-    allows both (``CONCURRENT_MEMORY_BYTES``) and is retired at the next look once it is short."""
+    allows both (here ``CONCURRENT_MEMORY_BYTES``: slots without a budget) and is retired at the next look once it
+    is short."""
     from eeglayoutlab.jobs.slot import CONCURRENT_MEMORY_BYTES, ExecutionSlot
 
     monkeypatch.setattr(radius_module, 'SERVE_WATCH_SECONDS', 0.01)
@@ -603,7 +610,7 @@ def test_cancelling_a_served_search_ends_its_process_and_the_next_search_still_r
 
 
 def test_a_search_with_another_data_prior_gets_a_fresh_process(tmp_path):
-    """Each data prior's engine stays in the process (about 0.6 GiB): a warm worker that has computed with one prior
+    """Each data prior's engine stays in the process (about 0.4 GiB): a warm worker that has computed with one prior
     takes searches with that prior or none, and one with another prior retires it."""
     first_prior = {'region_gain': [0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804], 'rho': 0.25, 'length_mm': 20}
     second_prior = {**first_prior, 'rho': 0.2, 'length_mm': 15}
@@ -632,21 +639,77 @@ def test_a_search_with_another_data_prior_gets_a_fresh_process(tmp_path):
     run(scenario())
 
 
+def test_the_lane_reads_the_budget_of_the_search_being_submitted_and_of_the_one_running(tmp_path):
+    """The search lane's budget is that of its search (``slot.search_peak_bytes``): the service shows the request
+    from the moment it asks for the permit until the job is the active one (the records are written in between,
+    with the permit held), then the job while it runs, and nothing afterwards."""
+    from eeglayoutlab.jobs.slot import (ExecutionSlot, SEARCH_PEAK_BYTES, SEARCH_PRIOR_PEAK_BYTES,
+                                        search_peak_bytes)
+
+    prior = {'region_gain': [0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804], 'rho': 0.25, 'length_mm': 20}
+    seen: list = []
+
+    class Slot(ExecutionSlot):
+        def acquire(self, owner: Any):
+            seen.append((owner._submitting_request, self.effective_peak_bytes()))
+            return super().acquire(owner)
+
+    async def scenario():
+        code_tree(tmp_path)  # the atlas, which a data prior adds to the identity's inputs
+        spawner = Spawner()
+        slot = Slot()
+        jobs = make_jobs(tmp_path, spawner, execution_slot=slot)
+        slot.peak_fn = lambda: search_peak_bytes(radius=jobs, probing=slot.probing)
+        assert jobs._submitting_request is None and slot.effective_peak_bytes() == SEARCH_PEAK_BYTES
+        between: list = []
+        create_batch = jobs.store.create_batch
+
+        def creating(*arguments: Any):
+            # The permit is held and no job is active yet: the other lane must already see this search's budget.
+            between.append((jobs.active, slot.busy, slot.effective_peak_bytes(), slot.reserved_bytes()))
+            return create_batch(*arguments)
+
+        jobs.store.create_batch = creating
+        request = submitted_request({**REQUEST, 'data_prior': prior})
+        job = jobs.jobs[(await jobs.submit(request))['job']['id']]
+        assert seen == [(request, SEARCH_PRIOR_PEAK_BYTES)] and jobs._submitting_request is None
+        assert between == [(None, True, SEARCH_PRIOR_PEAK_BYTES, SEARCH_PRIOR_PEAK_BYTES)]
+        assert jobs.active is job and slot.effective_peak_bytes() == SEARCH_PRIOR_PEAK_BYTES
+        child = spawner.children[0]
+        child.ready(0)
+        child.answer(request, 1)
+        await until(lambda: jobs.active is None)
+        assert job.status == 'completed' and slot.effective_peak_bytes() == SEARCH_PEAK_BYTES
+        # A refused permit leaves no request behind either.
+        slot.pause()
+        assert await jobs.submit(OTHER) == {'busy': True, 'maintenance': True}
+        assert len(seen) == 2 and seen[1][1] == SEARCH_PEAK_BYTES and jobs._submitting_request is None
+        jobs.dispose()
+    run(scenario())
+
+
 def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_low_memory_pressure(tmp_path,
                                                                                                   monkeypatch):
-    """Tier A2: a warm worker's post-job idle timer is capped at ``high_water_idle_seconds`` only when free RAM is
-    below 6 GiB at the job's end, whatever the worker's size; a worker holding a data-prior engine or high RSS
-    (>= 850 MiB) keeps the full timer while memory is ample, and retires proactively in ``_watch`` once free RAM drops
-    below 6 GiB (unless a sweep holds ``serve_keys`` or ``memory()`` returns the 0 sentinel)."""
-    from eeglayoutlab.jobs.radius import SERVE_HIGH_RSS_BYTES, SERVE_PRESSURE_MEMORY_BYTES
-    from eeglayoutlab.jobs.slot import ExecutionSlot
+    """Tier A2: a warm worker's post-job idle timer is capped at ``high_water_idle_seconds`` when the available
+    memory is below ``SERVE_PRESSURE_MEMORY_BYTES`` (2 GiB, the lanes' floor) at the job's end, whatever the worker's
+    size, and one that already waits when memory runs short waits that long more at most; a worker that holds a
+    data prior's engine is heavy: it keeps the full timer while memory is ample, and retires proactively in
+    ``_watch`` once the available memory drops below that (unless a sweep holds ``serve_keys`` or ``memory()``
+    returns the 0 sentinel). The resident memory a worker reports does not make it heavy (until 1.1.0, 850 MiB did:
+    just what a plain worker reports on macOS)."""
+    from eeglayoutlab.jobs.radius import SERVE_PRESSURE_MEMORY_BYTES
+    from eeglayoutlab.jobs.slot import CONCURRENT_MEMORY_BYTES, ExecutionSlot
 
+    assert SERVE_PRESSURE_MEMORY_BYTES == CONCURRENT_MEMORY_BYTES == 2 << 30
+    assert not hasattr(radius_module, 'SERVE_HIGH_RSS_BYTES')
     monkeypatch.setattr(radius_module, 'SERVE_WATCH_SECONDS', 0.01)
     FULL_IDLE = 300.0
+    CAP = 0.08
     prior = {'region_gain': [0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804], 'rho': 0.25, 'length_mm': 20}
 
     async def scenario():
         code_tree(tmp_path)
+        loop = asyncio.get_running_loop()
         spawner = Spawner()
         memory = [12 << 30]
         slot = ExecutionSlot(memory=lambda: memory[0])
@@ -658,64 +721,158 @@ def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_l
             # (a CI runner, 2026-12-12) let a five-second idle expire and failed step 3.
             search_idle_seconds=FULL_IDLE,
             serve_idle_seconds=FULL_IDLE,
-            high_water_idle_seconds=0.08,
+            high_water_idle_seconds=CAP,
         )
 
-        # 1. A light worker (< 850 MiB) whose job ends while free RAM is tight (5 GiB < 6 GiB) caps idle to
-        #    high_water_idle_seconds (0.08 s) instead of the full idle; _watch leaves light workers alone, so the timer
-        #    retires it.
+        def wait_left() -> float:
+            return jobs._serve_idle.when() - loop.time()
+
+        # 1. A worker without a data prior whose job ends while memory is tight (1 GiB < 2 GiB) caps idle to
+        #    high_water_idle_seconds (0.08 s) instead of the full idle; _watch does not retire such a worker, so the
+        #    timer does. It reports 1.1 GiB of resident memory, as a plain worker on macOS does: that does not count.
         await jobs.submit(REQUEST)
         first = spawner.children[0]
         first.ready(0)
         memory[0] = SERVE_PRESSURE_MEMORY_BYTES - (1 << 30)
-        first.answer(REQUEST, 1, rss=400 << 20)
-        await until(lambda: jobs.active is None)
-        assert not first.input_closed
+        first.answer(REQUEST, 1, rss=1100 << 20)
+        await until(lambda: jobs._serve_idle is not None)  # set as the job finishes, before its records are written
+        assert not first.input_closed and wait_left() <= CAP
         await until(lambda: first.input_closed, 1.0)
         first.close(0)
-        await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
+        await until(lambda: jobs.active is None and jobs._serve is None and not jobs._serve_workers, 2)
         memory[0] = 12 << 30
 
-        # 2. Light worker (< 850 MiB, no data_prior) with ample free RAM (12 GiB) keeps the full search_idle_seconds
-        #    and is NOT evicted even when free RAM drops to 5 GiB (< 6 GiB).
+        # 2. A worker without a data prior whose job ends with ample memory (12 GiB) has the full idle time. When the
+        #    available memory then drops to 1 GiB (< 2 GiB) it is NOT retired at once, whatever it reports (1.1 GiB
+        #    of resident memory here, above the 850 MiB that made a worker heavy until 1.1.0): from that look on it
+        #    waits high_water_idle_seconds more at most.
         await jobs.submit(OTHER)
         second = spawner.children[1]
         second.ready(0)
-        second.answer(OTHER, 1, rss=400 << 20)
-        await until(lambda: jobs.active is None)
-        memory[0] = SERVE_PRESSURE_MEMORY_BYTES - (1 << 30)  # 5 GiB free
-        await asyncio.sleep(0.15)
-        assert not second.input_closed and jobs._serve is not None
+        second.answer(OTHER, 1, rss=1100 << 20)
+        await until(lambda: jobs._serve_idle is not None)
+        assert wait_left() > FULL_IDLE - 60
+        memory[0] = 0  # the sentinel: unknown, not short
+        jobs._serve_watch.cancel()
+        jobs._watch(jobs._serve)
+        assert jobs._serve is not None and wait_left() > FULL_IDLE - 60
+        memory[0] = SERVE_PRESSURE_MEMORY_BYTES - (1 << 30)  # 1 GiB available
+        jobs._serve_watch.cancel()
+        jobs._watch(jobs._serve)  # the look that finds memory short
+        assert jobs._serve is not None and not second.input_closed and 0 < wait_left() <= CAP
+        await until(lambda: second.input_closed, 1.0)
+        second.close(0)
+        await until(lambda: jobs.active is None and jobs._serve is None and not jobs._serve_workers, 2)
 
-        # 3. A data_prior job reuses the light worker, turning it into a heavy worker (data-prior engine, RSS above
-        #    SERVE_HIGH_RSS_BYTES); with 7 GiB free (>= 6 GiB) it keeps the full idle, not 0.08 s.
+        # 3. A worker that has computed with a data prior is heavy (a second scoring engine), whatever it reports;
+        #    with 3 GiB available (>= 2 GiB) it keeps the full idle, not 0.08 s.
         memory[0] = SERVE_PRESSURE_MEMORY_BYTES + (1 << 30)
         prior_req = submitted_request({**THIRD, 'data_prior': prior})
         third_job = jobs.jobs[(await jobs.submit(prior_req))['job']['id']]
-        assert third_job.message == REUSED
-        second.answer(prior_req, 2, rss=SERVE_HIGH_RSS_BYTES + (110 << 20))
+        assert third_job.message == LOADING
+        third = spawner.children[2]
+        third.ready(0)
+        third.answer(prior_req, 1, rss=400 << 20)
         await until(lambda: jobs.active is None)
         assert jobs._serve is not None and jobs._serve.data_prior is not None
         await asyncio.sleep(0.15)
-        assert not second.input_closed
+        assert not third.input_closed and wait_left() > FULL_IDLE - 60
 
-        # Sentinel 0 (compute_support default) and active serve_keys must NOT trigger proactive eviction.
+        # Sentinel 0 (compute_support default) and active serve_keys must NOT trigger proactive eviction. (The cap
+        # that a look under pressure sets is moved out of the way: a sweep's worker gets it too.)
+        jobs.high_water_idle_seconds = FULL_IDLE
         memory[0] = 0
         await asyncio.sleep(0.05)
-        assert not second.input_closed
+        assert not third.input_closed
         serve(jobs, REQUEST)
         memory[0] = SERVE_PRESSURE_MEMORY_BYTES - 1
         await asyncio.sleep(0.05)
-        assert not second.input_closed
+        assert not third.input_closed
 
-        # Once no sweep holds serve_keys and 0 < available < 6 GiB, _watch retires the heavy worker immediately.
+        # Once no sweep holds serve_keys and 0 < available < 2 GiB, _watch retires the heavy worker immediately.
         jobs.serve_keys.clear()
-        await until(lambda: second.input_closed, 1.0)
+        await until(lambda: third.input_closed, 1.0)
         assert jobs._serve is None
-        second.close(0)
+        third.close(0)
         await until(lambda: not jobs._serve_workers, 2)
         jobs.dispose()
 
+    run(scenario())
+
+
+def test_a_warm_worker_s_wait_is_shortened_only_below_the_lanes_floor(tmp_path):
+    """``SERVE_PRESSURE_MEMORY_BYTES`` is the lanes' floor, 2 GiB (it was 6 GiB): with 2 GiB or more available, as
+    with a reading of zero or none, a warm worker waits its whole idle time; below, ``high_water_idle_seconds`` at
+    most."""
+    from eeglayoutlab.jobs.radius import SERVE_PRESSURE_MEMORY_BYTES
+    from eeglayoutlab.jobs.slot import CONCURRENT_MEMORY_BYTES, ExecutionSlot
+
+    assert SERVE_PRESSURE_MEMORY_BYTES == CONCURRENT_MEMORY_BYTES == 2 << 30
+
+    async def scenario():
+        memory: list[Optional[int]] = [None]
+        jobs = make_jobs(tmp_path, Spawner(), execution_slot=ExecutionSlot(memory=lambda: memory[0]),
+                         high_water_idle_seconds=20.0)
+        for available, wait in ((None, 120.0), (0, 120.0), (1, 20.0), ((2 << 30) - 1, 20.0), (2 << 30, 120.0),
+                                (5 << 30, 120.0), (6 << 30, 120.0)):  # 5 GiB was short of the 6 GiB of before
+            memory[0] = available
+            assert jobs._effective_idle(120.0) == wait, available
+        memory[0] = 1 << 30
+        assert jobs._effective_idle(5.0) == 5.0  # a shorter idle time is never lengthened
+        jobs.dispose()
+    run(scenario())
+
+
+def test_with_budgets_an_idle_warm_worker_stays_beside_an_evaluation_the_memory_covers(tmp_path):
+    """With the lanes' budgets the look asks ``ExecutionSlot.memory_short``: beside a table-backed evaluation of this
+    service the idle worker stays on 3 GiB (the floor and the evaluation's 1 GiB; before 1.1.0, 8 GiB and the
+    evaluation's 2) and goes one byte below; beside another workspace's evaluation, of which nothing is known, the
+    same 3 GiB are short of the 8 GiB (the floor and what is set aside for an unknown job) and it goes."""
+    from eeglayoutlab.jobs.slot import (
+        EVALUATE_LOCK_NAME, EVALUATE_TABLE_PEAK_BYTES, InstallationLock, execution_lock_path, lane_slots,
+    )
+
+    memory = [3 << 30]
+    slots = lane_slots(str(tmp_path), lambda: memory[0], evaluate_peak=lambda: EVALUATE_TABLE_PEAK_BYTES)
+    search, evaluate = slots['search'], slots['evaluate']
+
+    async def idle_worker(jobs: RadiusJobs, spawner: Spawner, request: dict) -> tuple:
+        await jobs.submit(request)
+        child = spawner.children[-1]
+        child.ready(0)
+        child.answer(request, 1)
+        await until(lambda: jobs.active is None)
+        assert jobs._serve is not None and not search.busy
+        return jobs._serve, child
+
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner, execution_slot=search)
+        worker, child = await idle_worker(jobs, spawner, REQUEST)
+        release = evaluate.acquire(object())  # a table-backed evaluation whose worker holds nothing yet
+        assert release is not None and search.required_memory_bytes() == 3 << 30
+        jobs._watch(worker)
+        assert jobs._serve is worker and not child.input_closed
+        memory[0] = (3 << 30) - 1
+        jobs._watch(worker)
+        assert jobs._serve is None and child.input_closed
+        child.close(0)
+        await until(lambda: not jobs._serve_workers, 2)
+        release()
+        # Another workspace's evaluation holds the lane's lock: 2 GiB and the 6 GiB set aside for its unknown job.
+        memory[0] = 3 << 30
+        worker, child = await idle_worker(jobs, spawner, OTHER)
+        elsewhere = InstallationLock(str(tmp_path), execution_lock_path(str(tmp_path), EVALUATE_LOCK_NAME))
+        assert elsewhere.try_acquire()
+        try:
+            assert search.required_memory_bytes() == 8 << 30
+            jobs._watch(worker)
+            assert jobs._serve is None and child.input_closed
+        finally:
+            elsewhere.release()
+        child.close(0)
+        await until(lambda: not jobs._serve_workers, 2)
+        jobs.dispose()
     run(scenario())
 
 

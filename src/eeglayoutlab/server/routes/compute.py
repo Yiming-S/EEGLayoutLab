@@ -73,8 +73,9 @@ too), all on the radius search's record store, as Node's ``DesignEvaluationServi
 from Node's ``R/results/v2/design_evaluation_jobs/electrode_annotations``); and the two lanes' execution slots
 (``jobs.slot.lane_slots``), each with its installation lock in ``<data dir>/results``: the radius search computes in one,
 the coordinate evaluation, the editor and signal reception in the other, one worker per lane at a time, and a lane
-starts while the other computes only with ``CONCURRENT_MEMORY_BYTES`` of memory available (Node had one slot, so one
-worker of any kind at a time). The application's
+starts while the other computes only when the available memory covers its job and what the other job has still to
+take (``ExecutionSlot.required_memory_bytes``; Node had one slot, so one worker of any kind at a time). The
+application's
 lifespan starts it (the queue's restart rules, ``recover()`` and its dispatcher) and closes it (Node's ``dispose``:
 no new dispatch, the running worker stopped with ``server_restart`` or ``restart`` and awaited, the queue written
 once more, the runtime inspectors and catalog runs stopped). Every kind of an application whose lifespan never ran
@@ -258,7 +259,7 @@ class ComputeHost:
         from ...jobs.radius import RadiusJobs
         from ...jobs.reception import ReceptionJobs
         from ...jobs.runtime import runtime_config
-        from ...jobs.slot import evaluate_peak_bytes, lane_slots, process_rss
+        from ...jobs.slot import evaluate_peak_bytes, lane_slots, process_rss, search_peak_bytes
 
         runtime = self.runtime() if self.runtime is not None else runtime_config(self.config.root)
         slots = lane_slots(runtime.repository_root, self.memory if self.memory is not None else available_memory)
@@ -287,7 +288,10 @@ class ComputeHost:
         reception = ReceptionJobs(runtime.repository_root, runtime.native_python, _Library(library),
                                   compute_python=runtime.python, execution_slot=evaluate, store=radius.store,
                                   **self.reception_options)
+        # Each lane's budget is that of its own job (the one active, being submitted or probed by the queue), and
+        # what the job's worker holds already is taken off the part of it still reserved.
         search.held_bytes = lambda: process_rss(radius.active_pid())
+        search.peak_fn = lambda: search_peak_bytes(radius=radius, probing=search.probing)
         evaluate.held_bytes = lambda: process_rss(design.active_pid() or editor.active_pid() or reception.active_pid())
         evaluate.peak_fn = lambda: evaluate_peak_bytes(
             runtime.repository_root, design=design, editor=editor, reception=reception, probing=evaluate.probing)

@@ -87,13 +87,13 @@ from .radius_capacity import CapacityTable
 from .records import RecordStore, node_message, read_file
 from .runtime import installed_environment
 from .serve_worker import SERVE_ARGUMENT, ServeWorker, start_serve
-from .slot import ExecutionSlot, InstallationLock
+from .slot import CONCURRENT_MEMORY_BYTES, ExecutionSlot, InstallationLock
 from .worker import KILL_AFTER_SECONDS, WorkerError, start_worker
 
 __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusResultError', 'validate_worker_result',
            'code_identity', 'radius_identity', 'check_provenance', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
-           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_HIGH_RSS_BYTES',
+           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT',
            'SERVE_PRESSURE_MEMORY_BYTES', 'HIGH_WATER_IDLE_SECONDS', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
            'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT', 'DEADLINE_MESSAGE', 'deadline_flagged',
            'worker_input', 'job_timeout']
@@ -377,10 +377,13 @@ LOADING = '正在加载本地头模与前向矩阵'
 REUSED = '复用已加载的本地前向矩阵'
 SERVE_IDLE_SECONDS = 60.0
 SERVE_RSS_LIMIT = 3 * 1024 ** 3  # bytes of peak resident memory past which the worker is not reused
-SERVE_HIGH_RSS_BYTES = 850 * 1024 * 1024  # heavy warm worker footprint (e.g. second data-prior engine ~0.97 GiB)
-# Free memory below which a warm worker waits at most HIGH_WATER_IDLE_SECONDS, and an idle heavy one of no sweep
-# is retired at once.
-SERVE_PRESSURE_MEMORY_BYTES = 6 * 1024 ** 3
+# Available memory below which a warm worker waits at most HIGH_WATER_IDLE_SECONDS (from its job's end, or from the
+# look that finds memory short), and an idle one of no sweep that holds a data prior's engine (1.1 to 1.6 GiB
+# against 0.7 to 0.9) is retired at once: the lanes' floor, below which a second job would not start either. The
+# mark of a heavy worker was 850 MiB of reported peak resident memory until 1.1.0, which a plain worker on macOS
+# just passed (855 to 1166 MiB) and one on Linux probably did not (about 700 MiB in the record of 2026-11; not run
+# again).
+SERVE_PRESSURE_MEMORY_BYTES = CONCURRENT_MEMORY_BYTES
 HIGH_WATER_IDLE_SECONDS = 20.0
 SERVE_REQUEST_LIMIT = 100  # requests one process serves at most
 SERVE_INFO_LIMIT = 200
@@ -551,7 +554,7 @@ class RadiusJobs(RadiusCache):
     sweep's job, ``search_idle_seconds`` after any other. It is retired (its input closed, then SIGTERM and SIGKILL to
     its group) when a job fails, times out or is cancelled, when it reports a peak resident memory above
     ``SERVE_RSS_LIMIT`` or has served ``SERVE_REQUEST_LIMIT`` jobs, when a search with a data prior other than the one
-    it has computed with comes (each prior's engine stays in the process, about 0.6 GiB), after its idle time, when a
+    it has computed with comes (each prior's engine stays in the process, about 0.4 GiB), after its idle time, when a
     job of its own worker starts (a search on another head), when another kind of job holds the permit (with lane
     slots: when the evaluation lane computes and memory is short, ``ExecutionSlot.memory_short``), the slot is
     paused or work outside the permit wants the memory (``memory_wanted``: the host's personal head build; checked
@@ -587,6 +590,9 @@ class RadiusJobs(RadiusCache):
         self.jobs: dict[str, RadiusJob] = {}
         self.active: Optional[RadiusJob] = None
         self.submitting = False
+        # The request whose permit is being taken or was just taken, until its job is ``active``: the lane's budget
+        # (``slot.search_peak_bytes``).
+        self._submitting_request: Any = None
         self.disposed = False
         self.token = token if token is not None else secrets.token_hex(32)
         self.local_only: Optional[bool] = None
@@ -708,6 +714,9 @@ class RadiusJobs(RadiusCache):
                 if _same(self.active.key, key):
                     return {'job': self.view(self.active)}
                 return {'busy': True, 'active_job': self.view(self.active)}
+            # The lane's budget is this request's from the moment the permit is asked for until the job is the
+            # active one (or the permit is given back): the records are written in between.
+            self._submitting_request = request
             release = self.execution_slot.acquire(self)
             if release is None:
                 return {'busy': True, 'maintenance': self.execution_slot.paused}
@@ -733,6 +742,7 @@ class RadiusJobs(RadiusCache):
             self.active = job
             release = None
         finally:
+            self._submitting_request = None
             if release is not None:
                 release()
             self.submitting = False
@@ -1132,23 +1142,30 @@ class RadiusJobs(RadiusCache):
         runs); else it looks again later. The permit this service holds itself (``submitting``, ``active``) does not
         count. With lane slots (``slot.lane_slots``) the other kinds compute in the other lane, and the worker gives
         the machine up while that lane computes (here or in another workspace) and memory is short
-        (``ExecutionSlot.memory_short``). Tier A2: an idle heavy non-sweep worker also retires proactively when known
-        positive free memory drops below ``SERVE_PRESSURE_MEMORY_BYTES``."""
+        (``ExecutionSlot.memory_short``). Tier A2: an idle non-sweep worker that holds a data prior's engine also
+        retires proactively when known positive free memory drops below ``SERVE_PRESSURE_MEMORY_BYTES``; any other
+        then waits ``high_water_idle_seconds`` more at most, as one whose job ends with that little memory does
+        (``_effective_idle``)."""
         self._serve_watch = None
         if worker is not self._serve or worker.busy:
             return
         slot = self.execution_slot
         partner = slot.partner
         available = self._available_memory()
-        heavy_pressure = (not self.serve_keys and _heavy_serve_worker(worker)
-                          and available is not None and 0 < available < SERVE_PRESSURE_MEMORY_BYTES)
+        pressure = available is not None and 0 < available < SERVE_PRESSURE_MEMORY_BYTES
         if (slot.paused or (slot.busy and self.active is None and not self.submitting)
                 or (partner is not None and partner.computing() and slot.memory_short())
                 or (self.memory_wanted is not None and self.memory_wanted())
-                or heavy_pressure):
+                or (pressure and not self.serve_keys and _heavy_serve_worker(worker))):
             self._retire_serve()
             return
-        self._serve_watch = asyncio.get_running_loop().call_later(SERVE_WATCH_SECONDS, self._watch, worker)
+        loop = asyncio.get_running_loop()
+        if (pressure and self._serve_idle is not None
+                and self._serve_idle.when() - loop.time() > self.high_water_idle_seconds):
+            # Memory ran short while it waits: from now it waits what a job ending now would leave it.
+            self._serve_idle.cancel()
+            self._serve_idle = loop.call_later(self.high_water_idle_seconds, self._idle_expired, worker)
+        self._serve_watch = loop.call_later(SERVE_WATCH_SECONDS, self._watch, worker)
 
     def _cancel_idle(self) -> None:
         for timer in (self._serve_idle, self._serve_watch):
@@ -1175,8 +1192,8 @@ def _same_status(status: Any) -> bool:
 
 
 def _heavy_serve_worker(worker: ServeWorker) -> bool:
-    """Whether ``worker`` retains a second ``data_prior`` engine or high resident memory (>= ``SERVE_HIGH_RSS_BYTES``)."""
-    return worker.data_prior is not None or ((worker.rss_peak_bytes or 0) >= SERVE_HIGH_RSS_BYTES)
+    """Whether ``worker`` retains a second scoring engine: it has computed with a data prior."""
+    return worker.data_prior is not None
 
 
 def _prior_text(request: Any) -> Optional[str]:

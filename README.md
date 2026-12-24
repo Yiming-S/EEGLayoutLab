@@ -53,7 +53,7 @@ conda activate eeglayoutlab
 eeglayoutlab quickstart
 ```
 
-Both install the same packages. The first start downloads the model data (`1.80 GB`, or `0.41 GB` for layout search only) and opens the app in your browser (supports English and 简体中文). Fixed versions, remote servers, updating and removal: [Installation manual](docs/installation.md#3-install-the-application) · [中文安装手册](docs/installation.zh-CN.md#3-安装应用).
+Both install the same packages. The first start downloads the model data (`1.80 GB`, or `0.41 GB` for layout search only) and opens the app in your browser (supports English and 简体中文). A computer with `8 GB` of memory is enough for everyday use ([hardware](docs/installation.md#hardware-memory-disk-and-processors) · [中文](docs/installation.zh-CN.md#硬件配置内存磁盘与处理器)). Fixed versions, remote servers, updating and removal: [Installation manual](docs/installation.md#3-install-the-application) · [中文安装手册](docs/installation.zh-CN.md#3-安装应用).
 
 ### Option 3: Run from source
 

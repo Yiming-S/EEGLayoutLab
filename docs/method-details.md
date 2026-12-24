@@ -147,7 +147,7 @@ Because localization varies across noise streams about as much as across neighbo
 
 Sweeps (`/api/radius-sweeps`, Python service only) run up to 500 combinations of `electrode_count` × radius × region set × data prior × `seed_index` (shared noise model, quota, objective, spacing), skipping invalid/over-capacity items and submitting one combination at a time.
 
-Ernie searches share one warm worker (`run_local_radius_compute.py --serve`) that loads the head and forward bank once and produces identical results (apart from load time). The warm worker recycles on identity/prior changes, errors/timeouts/cancels, > 3 GiB RSS, 100 requests, 60 s idle after a sweep (120 s otherwise), or before personal-head builds. Head searches and CLI `eeglayoutlab search` spawn one-shot workers.
+Ernie searches share one warm worker (`run_local_radius_compute.py --serve`) that loads the head and forward bank once and produces identical results (apart from load time). The warm worker recycles on identity/prior changes, errors/timeouts/cancels, > 3 GiB RSS, 100 requests, 60 s idle after a sweep (120 s otherwise), or before personal-head builds; with less than 2 GiB of memory available it waits 20 s more at most, and outside a sweep a worker that has computed with a data prior goes at once; it also goes when the evaluation lane computes and memory is short for both. Head searches and CLI `eeglayoutlab search` spawn one-shot workers.
 
 ## Electrode editing
 
@@ -167,7 +167,7 @@ Adds dropout, unequal noise (`s = 0.5, 1.0`), and cap re-placement (`5, 10 mm` R
 
 ### Compute limits
 
-Searches and v1 reception use ≤ 2 threads; v2 reception and coordinate evaluation use 1 thread (10-minute timeout for new-coordinate jobs). Searches run in one execution lane; evaluation, editing and reception in the other. The lanes overlap only when at least 8 GiB of memory is available, so a search and an evaluation can compute at the same time.
+Searches and v1 reception use ≤ 2 threads; v2 reception and coordinate evaluation use 1 thread (10-minute timeout for new-coordinate jobs). Searches run in one execution lane; evaluation, editing and reception in the other. The lanes overlap only when there is memory for both jobs: at least 2 GiB available, plus what the running job has not taken of its budget, about 3 GiB for a search beside a table-backed evaluation ([hardware](installation.md#hardware-memory-disk-and-processors)); otherwise the second job waits until there is, or until the first has ended.
 
 ## Reception simulation
 
