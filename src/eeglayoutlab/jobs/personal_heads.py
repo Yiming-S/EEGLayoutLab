@@ -68,6 +68,7 @@ NOT_READY = '该个人头模不在此工作区或尚未构建完成'
 R1 = '个人头模只能在 macOS 上构建（本机系统：{0}）'
 R2 = '构建需要 Rosetta 2 来运行 SimNIBS 自带的 x86_64 程序；请运行 softwareupdate --install-rosetta --agree-to-license 后重试'
 R3 = '缺少 SimNIBS 4.6.0 运行环境（charm）；请先运行 python3 scripts/setup_local.py'
+R3B = '此安装不含 SimNIBS 4.6.0 运行环境（charm）；构建个人头模需要源码安装（见“源码安装说明”）'
 R4 = ('缺少完整的 Ernie m2m 文件夹及其 MNI 变换（data/external/simnibs4_examples/m2m_ernie/toMNI）；'
       '请放入 SimNIBS 示例数据集 v4.1 的 m2m_ernie 文件夹')
 R4B = 'Ernie 的 m2m 文件夹不是冻结的 Ernie 头模'
@@ -484,7 +485,8 @@ def _disk_free(path: str) -> int:
 class Probes:
     """What the requirements measure, replaceable for tests: ``platform()`` (``sys.platform``), ``machine()``,
     ``rosetta()``, ``memory()`` (available bytes or ``None``), ``disk_free(path)``, ``runtime(root, python)`` (the
-    SimNIBS runtime and its charm) and ``clock()`` (seconds, for the Rosetta memo)."""
+    SimNIBS runtime and its charm), ``installed(root)`` (whether this is the installed application, which has no
+    setup script to name) and ``clock()`` (seconds, for the Rosetta memo)."""
 
     def __init__(self, **replace: Callable):
         self.platform: Callable[[], str] = lambda: sys.platform
@@ -493,6 +495,7 @@ class Probes:
         self.memory: Callable[[], Optional[int]] = available_memory
         self.disk_free: Callable[[str], int] = _disk_free
         self.runtime: Callable[[str, str], bool] = _runtime
+        self.installed: Callable[[str], bool] = _installed
         self.clock: Callable[[], float] = time.monotonic
         for name, value in replace.items():
             if not hasattr(self, name):
@@ -507,6 +510,12 @@ def _runtime(root: str, python: str) -> bool:
     return has_direct_fem(root, python) and os.path.isfile(charm) and os.access(charm, os.X_OK)
 
 
+def _installed(root: str) -> bool:
+    from .runtime import installed_form  # the form ``doctor`` and the data status report
+
+    return installed_form(root)
+
+
 ROSETTA_PASS_SECONDS = 600.0
 ROSETTA_FAIL_SECONDS = 30.0
 
@@ -517,7 +526,9 @@ class Requirements:
     Ernie m2m folder with its MNI transforms, paths without whitespace (SimNIBS splits CAT commands on spaces),
     available memory (Activity Monitor's count, at least 48 GiB) and the workspace disk (at least 6 GiB free). Each
     row is ``{id, ok, value?, message?}``; a cache-only service adds ``{id: 'service', ok: false, message: R7}``.
-    A Rosetta pass is remembered 10 minutes and a failure 30 s; the Ernie mesh digest by the file's stat stamp."""
+    A Rosetta pass is remembered 10 minutes and a failure 30 s; the Ernie mesh digest by the file's stat stamp.
+    A missing runtime is refused with ``R3`` in a checkout and with ``R3B`` in the installed application, which has
+    no setup script to run."""
 
     def __init__(self, root: str, python: str, workspace: str, probes: Optional[Probes] = None):
         self.root = root
@@ -586,7 +597,9 @@ class Requirements:
         else:
             rows.append({'id': 'rosetta', 'ok': True})
         ok = bool(probes.runtime(self.root, self.python))
-        rows.append({'id': 'runtime', 'ok': ok, **({} if ok else {'message': R3})})
+        # A checkout gets the runtime from its setup script; the installed application has neither.
+        rows.append({'id': 'runtime', 'ok': ok,
+                     **({} if ok else {'message': R3B if probes.installed(self.root) else R3})})
         message = self._ernie()
         rows.append({'id': 'ernie', 'ok': message is None, **({} if message is None else {'message': message})})
         ok = self._paths()

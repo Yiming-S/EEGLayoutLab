@@ -646,7 +646,7 @@ A plugin may narrow these bounds in its `capabilities`, never widen them. A sele
 | `application.yml` | Application install | weekly, dispatch, pushes that touch the installer or the channel | `install.sh` on five Linux distributions and macOS, `conda env create` and `conda create`, from a channel of the published releases; weekly also from eeglayout.org |
 | `release.yml` | Release | `v*` tags, dispatch (dry run) | Conda packages and the static client |
 | `docs.yml` | Docs | every push and pull request | mkdocs strict build |
-| `pages.yml` | Website | after Fast checks pass on `main` (`workflow_run`), dispatch | Builds and deploys the site, with the Conda channel, `install.sh` and `environment.yml` (`scripts/conda_channel.py`) |
+| `pages.yml` | Website | after Fast checks pass on `main` (`workflow_run`), dispatch | Builds and deploys the site, with the Conda channel, `install.sh` and `environment.yml` (`scripts/conda_channel.py`), and with pages that forward `/docs/<page>/` to the documentation's versions (`scripts/docs_links.py`) |
 
 The Native tier (SimNIBS, direct FEM) is manual on Apple Silicon macOS (`CONTRIBUTING.md`, "Verification tiers"). Bit-identical numbers are a macOS arm64 rule; Linux is checked within recorded tolerances (plan 0007 Q10).
 

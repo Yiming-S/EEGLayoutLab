@@ -5,6 +5,10 @@ name: Website
 # under /conda/ with the packages of every published release, /install.sh and /environment.yml
 # (scripts/conda_channel.py). Runs once Fast checks pass on main, and by hand: after a release is published, run it
 # so that the channel gets the new version (docs/release-checklist.md).
+# The documentation has versions once a release has put them on the branch docs-versions (release.yml):
+# /docs/latest/ is the newest release and /docs/dev/ is main. scripts/docs_links.py then makes /docs/<page>/, which
+# the showcase and older links name, forward to them, and stops the build when a link of the showcase to /docs/
+# leads nowhere.
 # Needs Pages enabled with "GitHub Actions" as the source and the custom domain (eeglayout.org) set in
 # the Pages settings and as the repository variable SHOWCASE_CNAME: the showcase must be served at a
 # domain root.
@@ -86,6 +90,8 @@ jobs:
           else
             mkdocs build --strict --site-dir webapp/showcase-dist/docs
           fi
+      - name: Forward the documentation addresses without a version and check the links to them
+        run: python3 scripts/docs_links.py --site webapp/showcase-dist
       - name: Set up the channel tools
         uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         with:

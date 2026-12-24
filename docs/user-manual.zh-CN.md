@@ -302,7 +302,7 @@ EEGLayoutLab 用三维有限元头模（默认是 SimNIBS 标准头模 **Ernie**
 如果你有自己的结构像 MRI（T1，可选配 T2），可以在 Mac 上直接建出专属头模，用来单独评分或加入 `heads` 研究。
 
 **先核对 5 项条件**（卡片自动打勾，点**重新检查**刷新）：
-- **macOS**（Apple 芯片须装 **Rosetta 2**：`softwareupdate --install-rosetta --agree-to-license`）+ 含 `charm` 的 **SimNIBS 4.6.0 运行环境**（`python3 scripts/setup_local.py`）。
+- **macOS**（Apple 芯片须装 **Rosetta 2**：`softwareupdate --install-rosetta --agree-to-license`）+ 含 `charm` 的 **SimNIBS 4.6.0 运行环境**（在[源码安装](source-installation.zh-CN.md)里运行 `python3 scripts/setup_local.py`；用一条命令或 Conda 安装的应用不含它）。
 - **Ernie 的 MNI 变换**：把 SimNIBS 示例数据集 v4.1 完整的 `m2m_ernie`（约 1.1 GB）放到 `data/external/simnibs4_examples/m2m_ernie`（含 `toMNI/Conform2MNI_nonl.nii.gz`）。
 - **可用内存 ≥ 48 GiB**（按“活动监视器”口径，`charm` 峰值约 34–38 GB）且工作区磁盘**剩余 ≥ 6 GiB**（建成约占 2 GiB）。
 - 工作区与运行环境路径**不含空格**，且未以 `--cache-only` 启动。

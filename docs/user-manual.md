@@ -294,7 +294,7 @@ This page gives you two tools:
 Build a head model locally from a subject's T1-weighted MRI (optional T2) for single evaluations or **`heads`** studies.
 
 **Requirements** (checked on the card; click **Check again** to refresh):
-- **macOS** + **Rosetta 2** on Apple silicon (`softwareupdate --install-rosetta --agree-to-license`) + **SimNIBS 4.6.0 runtime** (`python3 scripts/setup_local.py`).
+- **macOS** + **Rosetta 2** on Apple silicon (`softwareupdate --install-rosetta --agree-to-license`) + **SimNIBS 4.6.0 runtime** (`python3 scripts/setup_local.py` in a [source installation](source-installation.md); the application installed with one command or Conda has none).
 - **Ernie's MNI transforms**: full `m2m_ernie` from SimNIBS example dataset v4.1 (~1.1 GB) at `data/external/simnibs4_examples/m2m_ernie` (`toMNI/Conform2MNI_nonl.nii.gz`).
 - **≥ 48 GiB available memory** (Activity Monitor definition; `charm` peaks at 34–38 GB) and **≥ 6 GiB free disk** (~2 GiB final size).
 - **No spaces** in workspace or runtime paths, and not in `--cache-only` mode.

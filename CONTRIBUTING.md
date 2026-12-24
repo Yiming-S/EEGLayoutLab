@@ -134,7 +134,7 @@ mkdocs build                 # builds both locales and checks links/anchors
 mkdocs serve --no-strict     # live preview at http://127.0.0.1:8000
 ```
 
-Outputs go to `site/` (gitignored). `docs.yml` runs strict builds on every push; `pages.yml` deploys `main` to <https://eeglayout.org/docs/>, once Fast checks pass on that commit, alongside the [showcase](docs/showcase.md). Release tags deploy versioned docs (`X.Y` → `latest`) to `docs-versions` via [mike](https://github.com/jimporter/mike) (`NO_MKDOCS_2_WARNING=1` silences Material's EOL banner).
+Outputs go to `site/` (gitignored). `docs.yml` runs strict builds on every push; `pages.yml` deploys the docs under <https://eeglayout.org/docs/>, once Fast checks pass on that commit, alongside the [showcase](docs/showcase.md). Release tags deploy versioned docs (`X.Y` → `latest`) to `docs-versions` via [mike](https://github.com/jimporter/mike) (`NO_MKDOCS_2_WARNING=1` silences Material's EOL banner). Since the first release the site serves the newest release at `/docs/latest/` and `main` at `/docs/dev/`; `scripts/docs_links.py` makes `/docs/<page>/` forward to them and checks the showcase's links to `/docs/`.
 
 ## Licensing
 

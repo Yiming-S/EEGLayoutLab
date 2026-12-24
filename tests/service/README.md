@@ -944,6 +944,9 @@ only; a personal-head evaluation is a K2 departure in the key-parity helper.
   for a personal head and re-resolves the head when the task starts; a personal job's worker error, progress message
   and stderr reach its view and R's `job.json` with the workspace path written `workspace:`, while an R head's job
   keeps them verbatim.
+- `test_personal_head_requirements.py`: a missing SimNIBS runtime is refused with the setup script's command in a
+  checkout and with the source installation in the installed application (`jobs.runtime.installed_form`), which has
+  no such script; both refusals read in English.
 
 The science side is `tests/test_personal_head.py` (the wrapper's binding and errors, and a native check that the k8
 design scores on a clone of IXI002 in a private folder as the K=64 baseline's `evaluate-k8-head-ixi002`, bit for bit)

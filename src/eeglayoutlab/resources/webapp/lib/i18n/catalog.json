@@ -8151,6 +8151,10 @@
     "source": "缺少 SimNIBS 4.6.0 运行环境（charm）；请先运行 python3 scripts/setup_local.py",
     "en": "The SimNIBS 4.6.0 runtime (charm) is missing; run python3 scripts/setup_local.py first"
   },
+  "server.a42a34f0653a": {
+    "source": "此安装不含 SimNIBS 4.6.0 运行环境（charm）；构建个人头模需要源码安装（见“源码安装说明”）",
+    "en": "This installation has no SimNIBS 4.6.0 runtime (charm); building a personal head needs the source installation (see the Source Installation Guide)"
+  },
   "server.fed103bd29fd": {
     "source": "缺少完整的 Ernie m2m 文件夹及其 MNI 变换（data/external/simnibs4_examples/m2m_ernie/toMNI）；请放入 SimNIBS 示例数据集 v4.1 的 m2m_ernie 文件夹",
     "en": "The full Ernie m2m folder with its MNI transforms (data/external/simnibs4_examples/m2m_ernie/toMNI) is missing; put the m2m_ernie folder of the SimNIBS example dataset v4.1 there"

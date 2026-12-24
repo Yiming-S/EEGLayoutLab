@@ -1,6 +1,6 @@
 # Repository scripts (`scripts/`)
 
-This directory holds **17 setup, build and release scripts** in five roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
+This directory holds **18 setup, build and release scripts** in five roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
 
 The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the code tree (the checkout's `src`, or the installed package) first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
 
@@ -73,11 +73,12 @@ The legacy Node host left the repository in phase 4, and the tools that load it 
 | --- | --- |
 | [`backup_service.py`](backup_service.py) | Previews, creates, and restores offline snapshots of a legacy Node host's queue and records |
 
-## 5. Installing the application from the website (2 files)
+## 5. What the website serves besides the showcase (3 files)
 
-What [`pages.yml`](../.github/workflows/pages.yml) adds to the website, checked by [`application.yml`](../.github/workflows/application.yml) ([installation manual](../docs/installation.md#3-install-the-application)):
+What [`pages.yml`](../.github/workflows/pages.yml) adds to the built site: what installs the application, checked by [`application.yml`](../.github/workflows/application.yml) ([installation manual](../docs/installation.md#3-install-the-application)), and the addresses of the documentation:
 
 | Script | Role |
 | --- | --- |
 | [`install.sh`](install.sh) | The one-line installer (`curl -fsSL https://eeglayout.org/install.sh \| sh`): micromamba by pinned SHA-256 and the application in a folder of its own; run again to update, `--uninstall` to remove |
 | [`conda_channel.py`](conda_channel.py) | Adds the Conda channel of the published releases, `install.sh` and the `environment*.yml` files to a built site; needs `rattler-index` and `zstd` |
+| [`docs_links.py`](docs_links.py) | Stdlib-only: once the documentation has a copy for each release, makes `/docs/<page>/` forward to the newest release (to `main` for a page no release has yet), then fails when a link of the showcase to `/docs/` leads nowhere |

@@ -64,7 +64,7 @@ mkdocs build --strict --site-dir webapp/showcase-dist/docs
 node webapp/scripts/serve-showcase.mjs # http://127.0.0.1:3332
 ```
 
-English docs serve at `/docs/` and Simplified Chinese at `/docs/zh-CN/`. `npm run test:fast` runs `scripts/check-showcase.mjs` and `scripts/check-layout-exports.mjs` to verify curation, redaction, checksums, and bilingual export labels.
+English docs serve at `/docs/` and Simplified Chinese at `/docs/zh-CN/`. On the public site, which keeps a copy of the documentation for each release, these addresses forward to the newest release (`/docs/latest/`), and the Website workflow stops when a link of the showcase to `/docs/` leads nowhere (`scripts/docs_links.py`). `npm run test:fast` runs `scripts/check-showcase.mjs` and `scripts/check-layout-exports.mjs` to verify curation, redaction, checksums, and bilingual export labels.
 
 ## Hosting
 

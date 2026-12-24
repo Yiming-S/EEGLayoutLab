@@ -3,6 +3,7 @@ import atexit
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 
 import pytest
@@ -171,6 +172,22 @@ def _no_installed_data_packages(tmp_path_factory, monkeypatch):
     of the machine the tests run on is none of their business. A test that needs installed packages sets
     ``EEGLAYOUTLAB_DATA_DIR`` or passes a store itself."""
     monkeypatch.setenv("EEGLAYOUTLAB_DATA_DIR", str(tmp_path_factory.mktemp("data-dir")))
+
+
+@pytest.fixture(autouse=True)
+def _python_handles_its_signals():
+    """A test that loads SimNIBS leaves PETSc's handlers on SIGPIPE, SIGTERM and four more signals for the rest of
+    the run, and a later test that writes to a closed pipe then ends the run with status 15 and no summary
+    (``tests/signal_support.py``). Once SimNIBS is loaded, Python's own handling is put back before and after every
+    test: before, for a module that loads SimNIBS when it is imported; after, so that the fixtures of the next test
+    start with it."""
+    import signal_support
+
+    if 'simnibs' in sys.modules:
+        signal_support.restore()
+    yield
+    if 'simnibs' in sys.modules:
+        signal_support.restore()
 
 
 @pytest.fixture(scope="session", autouse=True)
