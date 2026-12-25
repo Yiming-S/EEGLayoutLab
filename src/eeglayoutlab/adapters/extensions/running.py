@@ -73,7 +73,8 @@ else, one call at a time in the process:
   not read through the verifying loader. The modules imported while the plugin's own code runs are recorded and
   checked as the probe checks them: a module of ``eeglayoutlab`` from outside the code tree (a package's places read
   as the import system wrote them), or one that ``resolver.audited`` finds outside the identity (a runtime
-  distribution's, such as numpy, aside), is ``origin``.
+  distribution's, such as numpy, aside, and what a distribution the plugin may run imported itself, by who asked for
+  each module in the block, ``loader.Verifier.asked``), is ``origin``.
 
 What stays outside these checks: a resource the plugin reads, and an extension module, are hashed before the load
 and after the last call, but not read through the verifying loader, so an edit made between those two hashings and
@@ -937,13 +938,15 @@ class _Loaded:
     """A loaded plugin class with what it was read from: its ``resolution``, the import path's distributions
     (``environment``), and the modules its own code imported (``modules``, each once) under the bytecode prefixes
     ``ignored`` (those of the blocks that imported them, ``_record``): both grow with what its code imports, not with
-    its calls. ``quiet``: its standard output goes to standard error (the worker)."""
+    its calls; ``asked`` holds who asked for each of them (``loader.Verifier.asked``). ``quiet``: its standard output
+    goes to standard error (the worker)."""
 
     def __init__(self, key: str, plugin: Any, resolution: Any, environment: Any, quiet: bool = False):
         self.key, self.plugin, self.resolution, self.environment = key, plugin, resolution, environment
         self.quiet = quiet
         self.modules: list[tuple[str, Optional[str]]] = []
         self.ignored: list[str] = []
+        self.asked: dict[str, tuple[str, ...]] = {}
 
     def _expected(self) -> dict[str, tuple[str, str, str]]:
         """The source modules of the entry, ``{name: (real path, sha256, path)}``, for ``loader.verified_sources``
@@ -1005,6 +1008,7 @@ class _Loaded:
             finally:
                 verifier.changed += [name for name in self.unverified(verifier.loaded) if name not in verifier.changed]
                 verifier.found = loader.loaded_since(before)
+                self.asked.update((name, verifier.asked[name]) for name, _ in verifier.found if name in verifier.asked)
                 self._record(prefix, verifier.found)
 
     def _record(self, prefix: str, found: Sequence[tuple[str, Optional[str]]]) -> None:
@@ -1120,7 +1124,8 @@ class _Loaded:
         counted = [(module, file) for module, file in self.modules
                    if file is None or not ({owner.name for owner in self.environment.owners(file)} & resolver.RUNTIME)]
         seen = [finding for finding in resolver.audited(self.resolution, counted, (), self.environment,
-                                                        ignored=self.ignored) if finding.code == 'import']
+                                                        ignored=self.ignored, asked=self.asked)
+                if finding.code == 'import']
         if outside or seen:
             messages = [f'{module}, a module of eeglayoutlab from outside the code tree' for module in outside]
             messages += [finding.message for finding in seen]

@@ -501,19 +501,34 @@ def _read_cache(root, entry, identity, bundle, xyz):
         "evaluated_candidate_xyz_mm": evaluated.tolist(), "native_origin_record": manifest["origin_record"]}
 
 
-def _run_native(root, xyz, progress):
+def _design_spacing_mm(root, record_provenance):
+    """The minimum spacing the record's design was evaluated with: ``min_spacing_mm`` of its saved request, 4 mm
+    when the request names none. The projection of the signal simulation checks the points with it, as the
+    evaluation did, so a design evaluated below 4 mm is not refused here."""
+    from . import layout_fields
+    proof = record_provenance["design_result"]
+    data = _design_record_file(root, proof, record_provenance["record_id"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != proof["sha256"]:
+        raise ValueError("Completed design result changed while its spacing was read")
+    spacing = json.loads(data)["result"]["request"].get("min_spacing_mm", layout_fields.DEFAULT_SPACING_MM)
+    if type(spacing) not in (int, float) or not 0 < spacing <= 12:
+        raise ValueError("Completed design has an invalid min_spacing_mm")
+    return spacing
+
+
+def _run_native(root, xyz, progress, spacing_mm):
     """Lazy native import: normal catalog/bank reads do not load SimNIBS."""
     from . import bank, layout_fields
     data, pointer, report = bank.load_bank(root, candidate_fields=False)
     with threadpool_limits(limits=1):
-        return layout_fields.native_field(root, xyz, data, pointer, report, progress)
+        return layout_fields.native_field(root, xyz, data, pointer, report, progress, spacing_mm=spacing_mm)
 
 
-def _run_table(root, xyz, progress):
+def _run_table(root, xyz, progress, spacing_mm):
     """Same projection path as the design's table evaluation; no native import."""
     from . import bank, layout_fields
     data, pointer, report = bank.load_bank(root, candidate_fields=False)
-    return layout_fields.table_field(root, xyz, data, pointer, report, progress)
+    return layout_fields.table_field(root, xyz, data, pointer, report, progress, spacing_mm=spacing_mm)
 
 
 def _table_forward(root, bundle, xyz, record_provenance, base, progress):
@@ -523,7 +538,8 @@ def _table_forward(root, bundle, xyz, record_provenance, base, progress):
     design evaluation rather than silently pairing two different field sources.
     """
     progress(.08, "读取预计算头皮节点FEM前向场，按原投影路径叠加")
-    candidate_h, evaluated, projection_max, qa = _run_table(root, xyz, progress)
+    candidate_h, evaluated, projection_max, qa = _run_table(root, xyz, progress,
+                                                            _design_spacing_mm(root, record_provenance))
     evaluated = _matrix(evaluated, len(xyz), "table evaluated coordinates")
     movement = float(np.linalg.norm(evaluated - xyz, axis=1).max())
     if not np.isfinite(projection_max) or projection_max > PROJECTION_TOLERANCE_MM or movement > PROJECTION_TOLERANCE_MM:
@@ -707,6 +723,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
         if shared is not None:
             inputs, cache_provenance = shared
             return inputs, {**base, **cache_provenance}
+        spacing_mm = _design_spacing_mm(root, record_provenance)
         attempt = entry / "attempts" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "_" + uuid.uuid4().hex[:8])
         attempt.mkdir(parents=True, exist_ok=False)
         started = time.perf_counter()
@@ -715,7 +732,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
         try:
             progress(.08, "为已冻结的新坐标执行单线程原位置FEM，完成后永久复用")
             with threadpool_limits(limits=1):
-                candidate_h, evaluated, projection_max, qa = _run_native(root, xyz, progress)
+                candidate_h, evaluated, projection_max, qa = _run_native(root, xyz, progress, spacing_mm)
                 runtime = {"python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
                     "threadpools": threadpool_info(), "thread_limit": 1, "elapsed_seconds": time.perf_counter() - started}
             evaluated = _matrix(evaluated, len(xyz), "native evaluated coordinates")

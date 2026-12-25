@@ -1390,21 +1390,38 @@ def _bytecode_source(path: str) -> Optional[str]:
 
 def audited(resolution: Resolution, modules: Iterable[tuple[str, Optional[str]]],
             events: Iterable[tuple[str, Any]], environment: Optional[Environment] = None,
-            ignored: Iterable[str] = ()) -> list[Finding]:
+            ignored: Iterable[str] = (), asked: Optional[Mapping[str, Sequence[str]]] = None) -> list[Finding]:
     """What the kit's audit hook saw while a plugin ran, outside what ``resolution`` found (design 0006, section 5;
     a diagnostic, not enforcement): ``modules`` are ``(name, file or None)`` of the modules loaded then, ``events``
     ``(kind, detail)`` with ``kind`` of ``AUDIT_KINDS`` (an ``open``'s detail an absolute path). A module is outside
     when it is a module of eeglayoutlab other than ``eeglayoutlab.plugins``, a module of the plugin that its code
-    does not import (so not in ``code``), or a module of a distribution not in ``allowed``; a file opened is outside
+    does not import (so not in ``code``), or a module of a distribution not in ``allowed``, unless a distribution the
+    plugin may run imported it itself; a file opened is outside
     unless it is a file of ``files``, a bytecode cache of a module, below a directory of ``ignored`` (the bytecode
     the interpreter writes under the audit's own ``sys.pycache_prefix``, its temporary ``*.pyc.<n>`` files among
     them), the standard library's or a file of an allowed distribution other than the plugin's. Every process,
-    socket, native library and change of the environment is outside."""
+    socket, native library and change of the environment is outside.
+
+    **A dependency's own import.** ``asked`` (``loader.Verifier.asked``) names, for a module loaded then, the files
+    of the code that asked for it, nearest first. The first of them outside the standard library (through which a
+    call such as ``importlib.import_module`` passes) is its asker. A module of a distribution not in ``allowed`` is
+    not outside when its asker is a file of a distribution of ``allowed`` other than the plugin's, or of the
+    runtime's, or the file of another module loaded then that is itself not outside by this rule: what such a
+    distribution imports of its own accord and no requirement names (numpy's ``charset_normalizer``, tried where it
+    is installed) is its code's, as the runtime's own imports are in every identity, and no metadata of the plugin
+    could name it in every environment. What the plugin's own code asks for, in a module of its own or in code
+    without a file, counts as before, and so do a module of the plugin's, a module of ``eeglayoutlab`` whoever asked,
+    and a module nothing is recorded for (the kit's audit, which records no askers)."""
     environment = Environment() if environment is None else environment
     allowed = set(resolution.allowed) - {resolution.distribution}
     known = {os.path.realpath(path) for path in resolution.files}
     skipped = [os.path.realpath(directory) for directory in ignored]
     found: list[Finding] = []
+    modules = list(modules)
+    asked = asked or {}
+    hosts = environment.host(str(_HOST_DIRECTORY)) if asked else frozenset()
+    loaded = {os.path.realpath(file): name for name, file in modules
+              if file is not None and name.split('.')[0] != HOST}
 
     def outside(kind: str, message: str) -> None:
         finding = Finding(kind, message)
@@ -1414,6 +1431,19 @@ def audited(resolution: Resolution, modules: Iterable[tuple[str, Optional[str]]]
     def owner(path: str) -> Optional[str]:
         owners = environment.owners(path)
         return owners[0].name if len(owners) == 1 else None
+
+    def its_own(name: str, through: tuple[str, ...] = ()) -> bool:
+        """Whether a distribution the plugin may run asked for the module ``name`` itself (above)."""
+        asker = next((file for file in asked.get(name, ()) if not _in_stdlib(file)), None)
+        if asker is None or os.path.realpath(asker) in known:
+            return False
+        holder = owner(asker)
+        if holder == resolution.distribution or holder in hosts:
+            return False
+        if holder in allowed or holder in RUNTIME:
+            return True
+        via = loaded.get(os.path.realpath(asker))
+        return via is not None and via not in through and its_own(via, (*through, name))
 
     for name, file in modules:
         if name.split('.')[0] == HOST:
@@ -1427,7 +1457,7 @@ def audited(resolution: Resolution, modules: Iterable[tuple[str, Optional[str]]]
         holder = owner(file)
         if holder == resolution.distribution:
             outside('import', f'{name}, a module of the plugin that its code does not import')
-        elif holder not in allowed:
+        elif holder not in allowed and not its_own(name):
             outside('import', f'{name}, a module of {holder or "no distribution"}, which its identity does not name')
     for kind, detail in events:
         if kind != 'open':

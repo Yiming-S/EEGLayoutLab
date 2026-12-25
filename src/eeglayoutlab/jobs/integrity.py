@@ -36,7 +36,7 @@ _SHA256 = re.compile('[a-f0-9]{64}')
 # here. Python only: the frozen Node host keeps its ``strict-radius-local/3`` rule.
 MASK_CHECKED_VERSIONS = ('strict-radius-local/8-work-budget', 'strict-radius-local/9-exact-construction-fallback',
                          'strict-radius-local/10-final-deadline-check', 'strict-radius-local/11-field-objective',
-                         'strict-radius-local/12-shared-spacing')
+                         'strict-radius-local/12-shared-spacing', 'strict-radius-local/13-own-stage-merit')
 
 
 def _stamp(info: os.stat_result) -> tuple[int, int, int, int, int]:

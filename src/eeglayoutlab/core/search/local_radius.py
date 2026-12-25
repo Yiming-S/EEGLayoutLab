@@ -4,7 +4,7 @@ Region disks follow ROI-restricted edge paths; their union must have exactly R c
 adjacency, including edges crossing ROI labels (``eeglayoutlab.core.geometry.radius_domain``). The search is exploratory
 on one model: no independent-head test and no optimality proof.
 
-Search version 6 builds on convergent Fedorov + center shift + adaptive quota:
+Search version 13 builds on convergent Fedorov + center shift + adaptive quota:
 1. Successive-halving multi-start screening across diverse region-center tuples.
 2. Full-pool exact CVaR-pruned Fedorov coordinate ascent until 1-opt convergence.
 3. Joint region-center shifting with out-of-disk Schur/tail auto-repair and polish.
@@ -48,7 +48,7 @@ from ..types import BankLayout, SearchOutcome, SearchStop
 
 __all__ = ["ALGORITHM_VERSION", "SEARCH_BUDGET", "select_radius_center_combinations", "bounded_radius_search"]
 
-ALGORITHM_VERSION = "strict-radius-local/12-shared-spacing"
+ALGORITHM_VERSION = "strict-radius-local/13-own-stage-merit"
 SEARCH_BUDGET = {
     "center_combinations": 16,
     "initial_center_combinations": 24,
@@ -662,8 +662,10 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         s_val = float(sensitivity) if sensitivity_available else None
         i_val = float(state.information_relative)
         obj_val = f_val if field_only else combine_search_objective(f_val, s_val, i_val, objective_mode=objective_mode)
+        # The margin and the stage merit are those of one set of electrodes: a snapshot made from another layout
+        # (an exchange passes ``{**current, ...}``) does not carry them, and ``eval_stage_merit`` computes its own.
         return {
-            **snapshot,
+            **{key: value for key, value in snapshot.items() if key not in ("margin20", "stage_merit")},
             "geometry": geometry,
             "field20": f_val,
             "info20": i_val,

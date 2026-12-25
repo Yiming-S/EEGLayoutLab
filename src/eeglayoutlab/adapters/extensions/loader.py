@@ -28,7 +28,10 @@ which a plugin's own import brings in when it subclasses a protocol.
   directories derived from the witnessed files below it) is found there too, by the same finder, at those
   directories alone: a directory that is missing is ``changed`` as a missing file is, so a module below it that
   cannot be imported is seen even though its own import is never asked for. A regular package is a source module of
-  ``expected``. A resource the plugin reads, and an extension module, are not read through it.
+  ``expected``. A resource the plugin reads, and an extension module, are not read through it. ``asked`` names, for
+  every module the block's imports looked for, the files of the code that asked for it, nearest first (``_askers``):
+  what ``resolver.audited`` tells a dependency's own import from the plugin's by. The probe, which verifies no
+  source, opens the block with nothing expected for that alone.
 - ``declaration_document(plugin, group)``: the declaration document of a class, member by member as
   ``options.declaration_document`` reads it (each member's class attribute, a property being no value; a noise
   model's and a metric's methods; a format's ``read`` and ``write``), as JSON values that a worker can write and the
@@ -114,6 +117,20 @@ def loaded_since(before: Iterable[str]) -> list[tuple[str, Optional[str]]]:
     return found
 
 
+def _askers() -> tuple[str, ...]:
+    """The files of the code that asked for the import a finder is answering, nearest first: the code file of each
+    frame above the finder's, the interpreter's frozen modules (the import system's own frames) left out, a file once
+    where frames follow each other in it."""
+    files: list[str] = []
+    frame = sys._getframe(2)
+    while frame is not None:
+        file = frame.f_code.co_filename
+        if not file.startswith('<frozen ') and files[-1:] != [file]:
+            files.append(file)
+        frame = frame.f_back
+    return tuple(files)
+
+
 class VerifiedSource(importlib.machinery.SourceFileLoader):
     """The loader of a plugin's module whose source was hashed: its bytes are read once, checked against
     ``digest`` and compiled as read; no bytecode is read or written. Resources are read as ``SourceFileLoader``
@@ -138,14 +155,16 @@ class Verifier(importlib.abc.MetaPathFinder):
     """The finder of ``verified_sources``, first on ``sys.meta_path``: a module of ``expected`` is found here alone,
     at its witnessed file, with a ``VerifiedSource``, and a namespace package of ``namespaces`` at its directories
     (no other finder is asked); ``changed`` names each module or namespace package whose file or directory was
-    missing, unreadable or not the bytes hashed, ``loaded`` the loader of each module verified. The block that runs
-    the plugin's code (``running._Loaded.running``) also sets ``held`` and ``found``."""
+    missing, unreadable or not the bytes hashed, ``loaded`` the loader of each module verified, ``asked`` who asked
+    for each module looked for (``_askers``). The block that runs the plugin's code (``running._Loaded.running``) also
+    sets ``held`` and ``found``."""
 
     def __init__(self, expected: Mapping[str, tuple], namespaces: Optional[Mapping[str, Sequence[str]]] = None):
         self.expected = dict(expected)
         self.namespaces = {name: tuple(places) for name, places in (namespaces or {}).items()}
         self.changed: list[str] = []
         self.loaded: dict[str, VerifiedSource] = {}
+        self.asked: dict[str, tuple[str, ...]] = {}
 
     def refuse(self, fullname: str, why: str) -> ImportError:
         """Names ``fullname`` in ``changed`` (whatever the plugin then does with the error) and gives the error."""
@@ -154,6 +173,7 @@ class Verifier(importlib.abc.MetaPathFinder):
         return ImportError(f'{fullname} {why}', name=fullname)
 
     def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        self.asked[fullname] = _askers()
         wanted = self.expected.get(fullname)
         if wanted is None:
             places = self.namespaces.get(fullname)

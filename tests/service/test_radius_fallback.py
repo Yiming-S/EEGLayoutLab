@@ -50,7 +50,8 @@ V8 = 'strict-radius-local/8-work-budget'
 V9 = 'strict-radius-local/9-exact-construction-fallback'
 V10 = 'strict-radius-local/10-final-deadline-check'
 V11 = 'strict-radius-local/11-field-objective'
-CURRENT_VERSION = 'strict-radius-local/12-shared-spacing'
+V12 = 'strict-radius-local/12-shared-spacing'
+CURRENT_VERSION = 'strict-radius-local/13-own-stage-merit'
 FINISHED = '2026-11-30T12:00:00Z'
 MASK = 'data/external/admission.npz'  # library_support.forward_inputs' surface mask
 
@@ -189,7 +190,7 @@ def test_a_mask_rewritten_behind_its_pointer_refuses_the_records_that_were_hits(
 
 @pytest.mark.parametrize('version, checked', [
     ('strict-radius-local/3', True), ('strict-radius-local/3-external-exposure', True), (V8, True), (V9, True),
-    (CURRENT_VERSION, True), ('strict-radius-local/7-variable-count', False)])
+    (V12, True), (CURRENT_VERSION, True), ('strict-radius-local/7-variable-count', False)])
 def test_the_input_check_reads_the_surface_mask_of_3_and_of_every_version_since_8(tmp_path, version, checked):
     provenance = {**code_root(tmp_path), 'algorithm_version': version}
     inputs = InputIntegrity(str(tmp_path))

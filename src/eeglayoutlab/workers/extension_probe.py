@@ -53,7 +53,9 @@ service reports ``probe_failed``.
   a metaclass), so what was imported is taken after it. What the import and the reading loaded is checked against
   what the resolver read (``origin``): every module of ``eeglayoutlab`` must come from the code tree this probe runs
   from, and ``resolver.audited`` must find no module outside the identity (a module of a distribution of the runtime,
-  such as numpy, which ``eeglayoutlab.plugins`` imports, is the identity's ``runtime`` and is not counted). The
+  such as numpy, which ``eeglayoutlab.plugins`` imports, is the identity's ``runtime`` and is not counted; nor is a
+  module that a distribution the plugin may run imported itself, told by who asked for it, which the block's finder
+  records, ``loader.Verifier.asked``). The
   resolver then reads the entry again, and a different entry is ``changed_during_probe``. The entry is what the
   resolver read and the digest of the declaration document (``identity.declaration_sha256``; a document that cannot
   be written is ``declaration``). A loaded entry is ``ready``, with its ``entry``, ``code_sha256``,
@@ -444,7 +446,7 @@ def loading(distribution: str, group: str, name: str, version: str, location: st
     # What the import runs is resolved: said before it runs, so that a probe that hangs or dies in it is known by what
     # it resolved (``preliminary``, above).
     _send({PRELIMINARY: True, **answer()})
-    with loader.fresh_bytecode() as prefix:
+    with loader.fresh_bytecode() as prefix, loader.verified_sources({}) as finder:  # the finder records who asks
         before = set(sys.modules)
         try:
             plugin = loader.load(group, name, resolution.entry_point)
@@ -468,7 +470,8 @@ def loading(distribution: str, group: str, name: str, version: str, location: st
     # ``runtime`` member; every other module must be one the resolution names.
     counted = [(module, file) for module, file in loaded
                if file is None or not ({owner.name for owner in reading.owners(file)} & resolver.RUNTIME)]
-    seen = [finding for finding in resolver.audited(resolution, counted, (), reading, ignored=[prefix])
+    seen = [finding for finding in resolver.audited(resolution, counted, (), reading, ignored=[prefix],
+                                                    asked=finder.asked)
             if finding.code == 'import']
     if outside or seen:
         messages = [f'{module}, a module of eeglayoutlab from outside the code tree' for module in outside]

@@ -13,7 +13,8 @@ covariance of clean epochs in one frequency band. Processing, in order:
 2. filtering: 4th-order Butterworth band-pass and 50/60 Hz notches (Q 30), causal, continuous over
    each segment, initial state at the first sample; the first epoch of a segment is discarded;
 3. epochs of ``epoch_seconds``; channels whose median epoch variance is flat (below 1e-6 of the
-   channel median) or a robust outlier (|z| > 5 on log variance) are excluded;
+   channel median) or a robust outlier (|z| > 5 on log variance) are excluded; both are judged against
+   the median channel, so a recording in which more than half of the channels never change is refused;
 4. average reference over the kept channels; epochs whose log total power has robust z above 3 or
    below -4 are rejected; the summary covariance is the mean over the remaining epochs.
 """
@@ -374,6 +375,7 @@ def summarize(path, root, *, band=DEFAULT_BAND_HZ, epoch_seconds=DEFAULT_EPOCH_S
         raise ValueError('去除每段首个分段后，可用分段少于10个')
     stride = max(1, -(-usable * c * c * 8 // MEMORY_LIMIT_BYTES))
     covariances, epoch_index = [], 0
+    lowest, highest = np.full(c, np.inf), np.full(c, -np.inf)
     chunk = max(1, int(CHUNK_SECONDS * rate) // step) * step
     for a, b in segments:
         if (b - a) // step < 2:
@@ -382,6 +384,7 @@ def summarize(path, root, *, band=DEFAULT_BAND_HZ, epoch_seconds=DEFAULT_EPOCH_S
         end = a + ((b - a) // step) * step
         for start in range(a, end, chunk):
             x = recording.read(channels, start, min(start + chunk, end))
+            lowest, highest = np.minimum(lowest, x.min(axis=1)), np.maximum(highest, x.max(axis=1))
             if state is None:
                 state = sosfilt_zi(sos)[:, None, :] * x[None, :, :1]
             y, state = sosfilt(sos, x, axis=1, zi=state)
@@ -394,6 +397,10 @@ def summarize(path, root, *, band=DEFAULT_BAND_HZ, epoch_seconds=DEFAULT_EPOCH_S
                     covariances.append(e @ e.T / step)
                 epoch_index += 1
         progress(b / n_samples)
+    # The channel rule below measures every channel against the median one, which must therefore carry a signal.
+    constant = int((lowest == highest).sum())
+    if 2 * constant > c:
+        raise ValueError(f'{c}个10-05通道中有{constant}个的信号恒定不变（未连接或无数据），无法判断通道质量；请只保留有信号的通道后重新导出')
     stack = np.asarray(covariances)
     variance = np.median(np.einsum('eii->ei', stack), axis=0)
     flat = variance < FLAT_RATIO * np.median(variance)

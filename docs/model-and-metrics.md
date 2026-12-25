@@ -262,7 +262,7 @@ By default, every cortical source gets power proportional to its area. A data pr
 **Covariance summaries.** `eeg-summary` ([`eeg_recording.py`](../src/eeglayoutlab/adapters/formats/eeg_recording.py)) reads EDF/EDF+C, BDF, BrainVision (`.vhdr`), and EEGLAB `.set` (rejecting discontinuous EDF+D/BDF+D and MATLAB v7.3). Channels map to the Ernie 10-05 cap (`T3/T4/T5/T6 → T7/T8/P7/P8`; unknown/bipolar channels skipped with reasons), units convert to µV, and recordings are processed as:
 
 - causal 4th-order Butterworth band-pass (default 1–40 Hz) + 50/60 Hz notches (Q 30), dropping the first 2 s epoch of each segment;
-- flat or outlier channels dropped (variance < `10⁻⁶` median, or robust log-variance `|z| > 5` with > 4× or < 0.25× median);
+- flat or outlier channels dropped (variance < `10⁻⁶` median, or robust log-variance `|z| > 5` with > 4× or < 0.25× median); a recording in which more than half of the mapped channels never change is refused, since both rules measure against the median channel;
 - average-referenced 2 s epochs with log total-power robust `z > 3` or `< −4` rejected;
 - output is the mean average-referenced covariance (µV²) plus input file hashes (no raw samples). Readers match MNE-Python within `2 × 10⁻¹⁶` on EDF/BDF.
 

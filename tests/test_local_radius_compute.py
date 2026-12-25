@@ -466,6 +466,71 @@ def test_stage1_stage3_nonlocal_margin_proxy_screening_and_reranking():
     assert domain.validate(win, adaptive_allocation=True, total_electrodes=24)["union_connected_component_count"] == 2
 
 
+def _margin_fixture():
+    """The grid fixture with a source dictionary, so a composite search uses the margin proxy; the engine records
+    the electrode sets whose margin the search asked for."""
+    from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+    domain, base_engine, idx_grid = _grid_patch_fixture()
+    rng = np.random.default_rng(31415)
+    src_xyz = rng.uniform(-60.0, 60.0, size=(120, 3))
+    bank_raw = base_engine._bank.copy()
+    engine = LayoutSearchMetrics(
+        bank_raw, bank_raw[np.linspace(0, len(bank_raw) - 1, 64, dtype=int)],
+        rng.uniform(0.3, 1.4, 120), dictionary_xyz_mm=src_xyz, dictionary_anchor_count=32,
+    )
+    asked, margin = [], engine.nonlocal_confusion_margin
+
+    def recorded(indices, **options):
+        asked.append(tuple(sorted(int(i) for i in indices)))
+        return margin(indices, **options)
+
+    engine.nonlocal_confusion_margin = recorded
+    combos = (
+        (int(idx_grid[3, 4]), int(idx_grid[22, 4])),
+        (int(idx_grid[5, 4]), int(idx_grid[20, 4])),
+        (int(idx_grid[7, 4]), int(idx_grid[18, 4])),
+    )
+    return domain, engine, combos, asked, margin
+
+
+@pytest.mark.parametrize(("count", "adaptive", "seed"), [
+    (8, False, 2), (8, True, 1), (16, False, 1), (16, True, 202620), (24, False, 202620), (24, True, 202620)])
+def test_a_composite_search_reports_the_margin_and_the_stage_merit_of_the_layout_it_returns(count, adaptive, seed):
+    # A snapshot made by an exchange once kept the margin and the merit of the layout before it, so the finalists
+    # were ranked, and the winner reported, by the values of an earlier layout.
+    from eeglayoutlab.core.metrics.layout_search_metrics import STAGE_MARGIN_WEIGHT
+    domain, engine, combos, asked, margin = _margin_fixture()
+    win, diag = searched(domain, engine, combos, seed=seed, adaptive_allocation=adaptive,
+                         objective_mode="composite", total_electrodes=count)
+    assert diag["dictionary_margin_proxy"]["enabled"] is True
+    assert any(move["kind"] in ("coordinate_exchange", "cross_region_quota_exchange") for move in diag["trace"])
+    assert tuple(sorted(win["candidate_bank_indices"])) in asked
+    own = float(margin(win["candidate_bank_indices"], snr_db=20, count=count))
+    assert win["margin20"] == own
+    assert win["stage_merit"] == float((1.0 - STAGE_MARGIN_WEIGHT) * win["objective"] + STAGE_MARGIN_WEIGHT * own)
+    assert diag["dictionary_margin_proxy"]["winner_margin20"] == win["margin20"]
+    assert diag["dictionary_margin_proxy"]["winner_stage_merit"] == win["stage_merit"]
+    assert len(asked) == (diag["dictionary_margin_proxy"]["stage1_evaluations"]
+                          + diag["dictionary_margin_proxy"]["stage3_evaluations"])
+
+
+@pytest.mark.parametrize("options", [
+    {"objective_mode": "min"}, {"objective_mode": "field"},
+    {"objective_mode": "composite", "enable_localization_proxy": False},
+])
+def test_a_search_without_the_margin_proxy_never_asks_for_a_margin_and_keeps_its_snapshot(options):
+    # The min and field objectives, and a composite search without the proxy, hold no margin: their snapshots
+    # have the members they always had, in the same order.
+    domain, engine, combos, asked, _ = _margin_fixture()
+    win, diag = searched(domain, engine, combos, seed=202620, adaptive_allocation=True, total_electrodes=16, **options)
+    assert asked == []
+    assert list(win) == ["candidate_bank_indices", "region_indices", "centers", "geometry", "field20", "info20",
+                         "sensitivity_tail", "min_field_sensitivity", "objective"]
+    assert diag["dictionary_margin_proxy"] == {"enabled": False, "stage1_evaluations": 0, "stage3_evaluations": 0,
+                                               "elapsed_seconds": 0.0, "winner_margin20": None,
+                                               "winner_stage_merit": None}
+
+
 @pytest.mark.skipif(os.environ.get("LOCAL_RADIUS_REAL_BANK") != "1", reason="opt-in frozen Ernie geometry regression")
 def test_real_bank_posterior25_has_same_constraint_32_plus32_solution():
     from eeglayoutlab.core.search.area_budget_study import _initial_layout

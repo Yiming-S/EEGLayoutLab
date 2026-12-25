@@ -471,6 +471,11 @@ def imported_regions(
         }
     if not region_count:
         raise ValueError('文件没有region列，请选择区域数（1、2、3、4或6），由软件按空间位置均衡分区。')
+    # A number such as 1e400 reads as infinity, and the balanced assignment never ends on one; the squared distances of
+    # a finite one from about 1e155 overflow. Refused as a coordinate out of range is by ``validate_design``, which
+    # comes after the regions. Python only: the TypeScript original does not answer such points.
+    if any(not abs(value) <= 1e150 for point in xyz for value in point):
+        raise ValueError('坐标超出Ernie毫米坐标输入范围，请检查单位和配准。')
     return {
         'region_indices': assign_balanced_regions(xyz, region_count),
         'region_assignment': {'method': REGION_ASSIGNMENT_METHOD, 'region_count': region_count},

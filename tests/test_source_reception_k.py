@@ -1065,7 +1065,7 @@ def test_a_k_evaluation_solves_its_points_once_and_reads_its_native_cache(frozen
     record = k_design(frozen, 16)
     calls = []
 
-    def native(root, xyz, progress):
+    def native(root, xyz, progress, spacing_mm):
         calls.append(np.asarray(xyz).copy())
         return frozen['hc'][:16].copy(), xyz.copy(), 0., {
             'head_hashes': frozen['head'], 'reference_relative_difference': 2e-13,
@@ -1089,7 +1089,7 @@ def test_a_k_evaluation_solves_its_points_once_and_reads_its_native_cache(frozen
 def test_a_k_evaluation_from_the_scalp_node_table_reuses_that_table(frozen, monkeypatch):
     record = k_design(frozen, 8, 'scalp_node_table', 'table-1')
 
-    def table(root, xyz, progress):
+    def table(root, xyz, progress, spacing_mm):
         return frozen['hc'][:8].copy(), xyz.copy(), 0., {
             'head_hashes': frozen['head'], 'reference_relative_difference': 1e-13,
             'scalp_node_table': {'table_id': 'table-1'}}
@@ -1102,7 +1102,7 @@ def test_a_k_evaluation_from_the_scalp_node_table_reuses_that_table(frozen, monk
     assert message(lambda: provider.load_reception_forward(frozen['root'], record)) == \
         'Candidate forward field must be finite 8x4352'
 
-    def moved(root, xyz, progress):  # 64 evaluated coordinates for 8 points
+    def moved(root, xyz, progress, spacing_mm):  # 64 evaluated coordinates for 8 points
         return frozen['hc'][:8].copy(), frozen['xyz'].copy(), 0., {
             'head_hashes': frozen['head'], 'reference_relative_difference': 1e-13,
             'scalp_node_table': {'table_id': 'table-1'}}
@@ -1122,7 +1122,7 @@ def test_k_records_are_refused_with_their_count(frozen, monkeypatch):
             'record coordinates must be a finite 64x3 array'
     record = k_design(frozen, 16)
 
-    def native(root, xyz, progress):  # a solve of the wrong row count
+    def native(root, xyz, progress, spacing_mm):  # a solve of the wrong row count
         return frozen['hc'][:64].copy(), xyz.copy(), 0., {
             'head_hashes': frozen['head'], 'reference_relative_difference': 2e-13}
     monkeypatch.setattr(provider, '_run_native', native)

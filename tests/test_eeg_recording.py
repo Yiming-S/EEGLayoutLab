@@ -217,6 +217,30 @@ def test_variance_outliers_need_a_large_ratio_as_well_as_a_robust_z(tmp_path):
     assert 'Fp1' in summary['channels'] and summary['bad_channels'][0]['variance_ratio_to_median'] > 30
 
 
+@pytest.mark.parametrize('levels', ['zero', 'one constant', 'different constants'])
+def test_a_recording_with_most_channels_constant_is_refused(tmp_path, levels):
+    # The flat and outlier rules compare with the median channel: with 8 of 15 constant it is a dead one, and the
+    # constant channels were kept (equal levels) or the live ones dropped as outliers (different levels).
+    data = signals(seconds=80, seed=2)
+    data[:8] = {'zero': 0., 'one constant': 5., 'different constants': np.arange(1., 9.)[:, None] * 37.5}[levels]
+    write_edf(tmp_path / 'dead.edf', LABELS, data)
+    with pytest.raises(ValueError, match='15个10-05通道中有8个的信号恒定不变'):
+        er.summarize(tmp_path / 'dead.edf', ROOT)
+
+
+def test_a_minority_of_constant_channels_is_excluded_as_flat(tmp_path):
+    data = signals(seconds=80, seed=2)
+    data[:7] = np.arange(7.)[:, None] * 37.5
+    write_edf(tmp_path / 'minority.edf', LABELS, data)
+    read = er.open_recording(tmp_path / 'minority.edf').read(range(len(LABELS)), 0, 80 * RATE)
+    summary = er.check_summary(er.summarize(tmp_path / 'minority.edf', ROOT), ROOT)
+    assert summary['channels'] == LABELS[7:] and summary['epochs']['rejected'] == 0
+    assert [(b['label'], b['reason']) for b in summary['bad_channels']] == [(label, 'flat') for label in LABELS[:7]]
+    assert all(b['variance_ratio_to_median'] < 1e-20 for b in summary['bad_channels'])
+    direct = reference_summary(read[7:])
+    assert np.abs(np.asarray(summary['covariance']) - direct).max() < 1e-8 * np.abs(direct).max()
+
+
 def write_mixed_edf(path, labels, data, extra_rate, extra_count=12):
     """EDF with the EEG channels at RATE and ``extra_count`` auxiliary channels at ``extra_rate`` (1 s records, +-1000 uV)."""
     rates = [RATE] * len(labels) + [extra_rate] * extra_count

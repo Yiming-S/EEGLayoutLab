@@ -165,7 +165,7 @@ A dict: the worker's result plus `total_elapsed_seconds`.
 | `layout` | `id`, `xyzMm`, `regionIndices`, `referenceXyzMm`, `regionPatchVertexIndices`, `regionAreasCm2`, `candidateBankIndices`, `electrodeVertexIndices`, `centerVertexIndices`, `centerXyzMm`; `None` for `no_layout` |
 | `metrics` | `field_relative`, `field_absolute`, `reference_field_absolute`, `sensitivity_tail`, `localization_relative`, `conditional_global`, `median_mm`, `p90_mm`, `p95_mm`, reference values, `localization_utility`, `reference_localization_utility`, `effective_rank` |
 | `geometry` | from `RadiusDomain.validate`: `actual_region_counts`, `requested_radius_mm`, `common_graph_radius_mm`, `maximum_electrode_graph_distances_mm`, `union_area_cm2`, `region_areas_cm2`, `minimum_chord_distance_mm`, ... |
-| `provenance` | `algorithm_version` (`ALGORITHM_VERSION = "strict-radius-local/12-shared-spacing"`), `code_sha256` (`{module: sha256}`), `search_budget`, `physical_electrode_count`, `minimum_chord_spacing_mm`, data digests, limitations; plus `head_model` and `head_search` or `shared_search` in those modes |
+| `provenance` | `algorithm_version` (`ALGORITHM_VERSION = "strict-radius-local/13-own-stage-merit"`), `code_sha256` (`{module: sha256}`), `search_budget`, `physical_electrode_count`, `minimum_chord_spacing_mm`, data digests, limitations; plus `head_model` and `head_search` or `shared_search` in those modes |
 | `diagnostics` | search trace; `search_stop` = `{work_units, work_budget_units, budget_reached, deadline_reached}` plus `time_limit_seconds` when a limit was given (`SearchStop.json`) |
 | `elapsed_seconds` | the worker's own timing |
 | `message` | for `no_layout` |
@@ -436,13 +436,13 @@ At dispatch (`_launch`) the kind's `prepare` runs again. A key that changed whil
 
 - `jobs/radius.py::check_provenance` compares every `provenance.code_sha256` and `provenance.input_sha256` entry with the key's identity. A mismatch gives `任务排队后科学代码已变化`.
 - `LocalRadiusComputer` and the joint search raise `Scientific source code changed during computation` if their code digests change mid-run.
-- `jobs/integrity.py::InputIntegrity` checks a radius hit's forward inputs. It checks the surface admissibility mask only for versions listed in `MASK_CHECKED_VERSIONS` (versions 8 to 12) and for any version starting with `strict-radius-local/3`.
+- `jobs/integrity.py::InputIntegrity` checks a radius hit's forward inputs. It checks the surface admissibility mask only for versions listed in `MASK_CHECKED_VERSIONS` (versions 8 to 13) and for any version starting with `strict-radius-local/3`.
 
 ### 7.3 Model and algorithm versions
 
 | Version string | Where | Enters the key? |
 | --- | --- | --- |
-| `ALGORITHM_VERSION = "strict-radius-local/12-shared-spacing"` | `core/search/local_radius.py`, written to `provenance.algorithm_version` | Not as a value; but the file's bytes are in the closure, so any edit moves radius keys |
+| `ALGORITHM_VERSION = "strict-radius-local/13-own-stage-merit"` | `core/search/local_radius.py`, written to `provenance.algorithm_version` | Not as a value; but the file's bytes are in the closure, so any edit moves radius keys |
 | `SEED_NAMESPACE = "strict-radius-local/3-external-exposure"` | `workflows/local_radius_compute.py` | Changes every seed, so changes results |
 | `design-evaluation/2`, `/3` (results); `/1` still read (`jobs/design_result.py::RESULT_SCHEMAS`) | result `schema` | `/3` goes with identity `/3` |
 | `head-radius-search/1`, `shared-radius-search/1` | `workflows/head_search.py::SCHEMA`, `workflows/shared_radius_search.py::SCHEMA` | Yes, in `head` / `shared_heads` |
@@ -586,7 +586,7 @@ A plugin may narrow these bounds in its `capabilities`, never widen them. A sele
    - `PYTHONPATH=src python -m eeglayoutlab.adapters.resources --write` after editing a resource source (`configs/`, `webapp/public/`, `data/manifest.json`, `data/packages.json`, `examples/`).
    - `python -m eeglayoutlab.server.openapi contracts/generated/openapi.json` and `npm run generate:api-types` (in `webapp/`) after a schema or route change.
    - `python scripts/public_surface.py --write` after a public-surface change, with a CHANGELOG entry.
-6. **Change the version string when behaviour changes.** Update `ALGORITHM_VERSION` in `core/search/local_radius.py` so records say which search made them, and add the new string to `jobs/integrity.py::MASK_CHECKED_VERSIONS`; otherwise hits of the new version skip the surface-admissibility check. No test catches a missing entry. Do not change `SEED_NAMESPACE` unless you intend to change every seed.
+6. **Change the version string when behaviour changes.** Update `ALGORITHM_VERSION` in `core/search/local_radius.py` so records say which search made them, and add the new string to `jobs/integrity.py::MASK_CHECKED_VERSIONS`; otherwise hits of the new version skip the surface-admissibility check. `tests/service/test_radius_fallback.py` fails on a missing entry. Do not change `SEED_NAMESPACE` unless you intend to change every seed.
 7. **Never publish partial results.** Keep the rule that a deadline-limited result does not write `cache.json` (`jobs/radius.py::RadiusCache`, `jobs/kinds.py::deadline_flagged`). Respect the fixed work budget, so a result does not depend on machine speed.
 8. **Keep provenance honest.** A result's `provenance.code_sha256` must name exactly the closure the key holds (`check_provenance`). Use `adapters.code_identity.digests(root, worker)`; do not hand-list files.
 9. **Old records stay readable.** Readers of stored results (`jobs/radius.py::validate_worker_result`, `jobs/design_result.py::validate_design_result`) keep accepting every released schema. Add new result members as optional, or bump the result schema and keep reading the old one (as `RESULT_SCHEMAS` does for `design-evaluation/1`).
@@ -675,4 +675,4 @@ Statements found stale while this guide was checked were corrected with it (`con
 
 | Location | Says | Code says |
 | --- | --- | --- |
-| `src/eeglayoutlab/core/search/local_radius.py:7` (module docstring, in the radius closures) | "Search version 6 builds on…" | `ALGORITHM_VERSION` is version 12 (`strict-radius-local/12-shared-spacing`). Correct it with the next change that moves the radius keys anyway. |
+| `src/eeglayoutlab/core/search/local_radius.py:7` (module docstring, in the radius closures) | "Search version 6 builds on…" | `ALGORITHM_VERSION` is version 13 (`strict-radius-local/13-own-stage-merit`). Corrected to "Search version 13" with that version. |

@@ -324,7 +324,7 @@ def _header(path: str) -> Optional[dict[str, list[str]]]:
     last: Optional[str] = None
     for raw in data.split(b'\n'):
         line = raw.rstrip(b'\r').decode('utf-8', 'surrogateescape')
-        if not line.strip():
+        if not line:
             break
         if line[:1] in (' ', '\t') and last is not None:
             fields[last][-1] += '\n' + line.strip()
@@ -333,7 +333,8 @@ def _header(path: str) -> Optional[dict[str, list[str]]]:
         if separator and key and not key[0].isspace():
             last = key.strip().lower()
             fields.setdefault(last, []).append(value.strip())
-    return fields
+    # A value does not end with the lines of white space that continued it: a name or a version stays one line.
+    return {key: [value.rstrip('\n') for value in values] for key, values in fields.items()}
 
 
 def _head(path: str) -> bytes:
@@ -344,7 +345,7 @@ def _head(path: str) -> bytes:
             data = stream.read(HEADER_LIMIT)
     except OSError as error:
         raise Vanished(f'{path} cannot be read: {error}') from None
-    end = re.search(rb'\r?\n[ \t]*\r?\n', data)
+    end = re.search(rb'\r?\n\r?\n', data)
     if end is None:
         raise TooLarge(f'the header of {path} is longer than {HEADER_LIMIT} bytes')
     return data[:end.start() + 1]

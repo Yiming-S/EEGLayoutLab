@@ -133,7 +133,7 @@ def completed_design(frozen, schema="design-evaluation/1"):
 
 def fake_native(frozen, *, shift=0.):
     calls = []
-    def native(root, xyz, progress):
+    def native(root, xyz, progress, spacing_mm=4):
         calls.append(np.asarray(xyz).copy())
         evaluated = xyz.copy()
         evaluated[0, 2] += shift
@@ -156,7 +156,7 @@ def table_design(frozen, table_id):
 
 
 def fake_table(frozen, table_id, *, head=None):
-    def run(root, xyz, progress):
+    def run(root, xyz, progress, spacing_mm):
         return frozen["hc"][:64].copy(), xyz.copy(), 0., {
             "head_hashes": head or frozen["head"], "reference_relative_difference": 1e-13,
             "scalp_node_table": {"table_id": table_id}}
@@ -708,6 +708,130 @@ def test_table_design_rejects_a_replaced_table_or_head(frozen, monkeypatch, chan
     monkeypatch.setattr(provider, "_run_table", run)
     with pytest.raises(ValueError, match="已更换" if change == "table" else "head identity"):
         provider.load_reception_forward(frozen["root"], record)
+
+
+# --- The spacing a design was evaluated with (``min_spacing_mm``) ------------------------------------------------------
+
+def spaced_design(frozen, mode, spacing=None, gap=3.5, step=1):
+    """A completed evaluation whose first two points are ``gap`` mm apart and the others ``5 * step`` mm (64 points,
+    or 40 with ``step`` 2), evaluated with ``min_spacing_mm`` ``spacing`` (``None``: the request names none, which
+    is 4 mm)."""
+    xyz = frozen["xyz"][:64 * step:step].copy()
+    xyz[0, 0] = xyz[1, 0] - gap
+    labels = [0] * (len(xyz) // 2) + [1] * (len(xyz) - len(xyz) // 2)
+    request = {"design": {"coordinate_system": "ernie_native_mm", "unit": "mm", "xyz_mm": xyz.tolist(),
+                          "region_indices": labels}}
+    if spacing is not None:
+        request["min_spacing_mm"] = spacing
+    result = {"schema": "design-evaluation/2", "status": "completed", "forward_mode": mode,
+        "evaluated_xyz_mm": xyz.tolist(), "request": request, "provenance": {"bank_sha256": frozen["bank_sha"]}}
+    if mode == "scalp_node_table":
+        result["native_qa"] = {"scalp_node_table": {"table_id": "t" * 64}}
+    path = frozen["root"] / "results/v2/design_evaluation_jobs" / ("c" * 64) / "cache.json"
+    write_json(path, {"key": "c" * 64, "result": result})
+    return {"id": "c" * 64, "status": "completed", "dataset_id": "design_evaluation",
+        "layout": {"xyzMm": xyz.tolist(), "referenceXyzMm": frozen["ref"].tolist(), "regionIndices": labels},
+        "provenance": {"design_result": {"path": str(path.relative_to(frozen["root"])), "sha256": provider.sha256_file(path)}}}
+
+
+@pytest.fixture
+def projection(frozen, monkeypatch):
+    """The provider's own ``_run_table`` and ``_run_native`` over the real ``layout_fields``: ``table_field`` and the
+    spacing check of ``candidate_projector`` run as they are. Stand-ins replace only the files (the bank, the scalp, the
+    table) and the native solve, which checks its points with the real projector. Returns the spacings the projector
+    was given."""
+    from types import SimpleNamespace
+    from eeglayoutlab.forward import bank, head_model, layout_fields, scalp_node_table
+    faces = np.array([[0, 1, 2]])
+    data = {"reference_xyz_mm": frozen["ref"], "reference_leadfield_v_per_am": frozen["hb"],
+        "_surface_faces": faces, "_surface_vertices_mm": frozen["xyz"], "_eligible_surface": np.ones(80, dtype=bool)}
+    pointer, report = json.loads(frozen["pointer_path"].read_text()), json.loads(frozen["report_path"].read_text())
+    monkeypatch.setattr(bank, "load_bank", lambda root, candidate_fields=True: (data, pointer, report))
+    monkeypatch.setitem(sys.modules, "cortech", SimpleNamespace(Surface=lambda vertices, faces: SimpleNamespace(
+        project_points=lambda points, pttris: (np.zeros(len(points), int), None, np.asarray(points, float), None))))
+    monkeypatch.setattr(head_model, "load_scalp", lambda root: (frozen["xyz"], faces, None, frozen["head"]))
+    monkeypatch.setattr(scalp_node_table, "project", lambda vertices, faces, points: {
+        "distances_mm": np.zeros(len(points)), "projected_mm": np.asarray(points, float),
+        "vertex_rows": np.zeros((len(points), 3), int), "barycentric_weights": np.full((len(points), 3), 1 / 3)})
+    monkeypatch.setattr(scalp_node_table, "load", lambda root: SimpleNamespace(
+        superpose=lambda rows, weights: np.vstack([frozen["hb"], frozen["hc"][:len(rows) - 64]]),
+        provenance=lambda: {"table_id": "t" * 64}))
+    spacings, projector = [], layout_fields.candidate_projector
+
+    def recorded(vertices, faces, data, spacing_mm=layout_fields.DEFAULT_SPACING_MM):
+        spacings.append(spacing_mm)
+        return projector(vertices, faces, data, spacing_mm)
+    monkeypatch.setattr(layout_fields, "candidate_projector", recorded)
+
+    def native_field(root, points, data, pointer, report, progress, *, reception_publisher=None,
+                     spacing_mm=layout_fields.DEFAULT_SPACING_MM):
+        projected = layout_fields.candidate_projector(frozen["xyz"], faces, data, spacing_mm)(points)
+        return frozen["hc"][:len(points)].copy(), projected, 0., {
+            "head_hashes": frozen["head"], "reference_relative_difference": 2e-13,
+            "source_qa": {"test_stub": True}, "fem_qa": {"test_stub": True}}
+    monkeypatch.setattr(layout_fields, "native_field", native_field)
+    return spacings
+
+
+@pytest.mark.parametrize("mode", ["scalp_node_table", "direct_fem"])
+def test_a_design_evaluated_below_4_mm_is_projected_with_its_own_spacing(frozen, projection, mode):
+    """Two points 3.5 mm apart, evaluated with ``min_spacing_mm`` 3: signal simulation projects them with 3 mm, as the
+    evaluation did, and does not refuse them with the 4 mm default."""
+    record = spaced_design(frozen, mode, spacing=3)
+    data, p = provider.load_reception_forward(frozen["root"], record, allow_native=True)
+    assert projection == [3]
+    assert p["forward_mode"] == ("scalp_node_table" if mode == "scalp_node_table" else "native_fem_new")
+    assert data["candidate_h"].shape == (64, 4352)
+    np.testing.assert_array_equal(data["candidate_h"], frozen["hc"][:64])
+    np.testing.assert_array_equal(data["candidate_xyz_mm"], record["layout"]["xyzMm"])
+
+
+@pytest.mark.parametrize("mode", ["scalp_node_table", "direct_fem"])
+def test_the_spacing_of_a_design_is_still_checked(frozen, projection, mode):
+    """The check itself stays: 4 mm for a design whose request names no spacing, the design's own otherwise."""
+    with pytest.raises(ValueError) as caught:
+        provider.load_reception_forward(frozen["root"], spaced_design(frozen, mode), allow_native=True)
+    assert str(caught.value) == "表面投影后的电极点距小于4 mm。" and projection == [4]
+    with pytest.raises(ValueError) as caught:
+        provider.load_reception_forward(frozen["root"], spaced_design(frozen, mode, spacing=3.6), allow_native=True)
+    assert str(caught.value) == "表面投影后的电极点距小于3.6 mm。" and projection == [4, 3.6]
+    with pytest.raises(ValueError) as caught:  # 5.5 mm apart, evaluated at 6 mm: a record no evaluation writes
+        provider.load_reception_forward(frozen["root"], spaced_design(frozen, mode, spacing=6, gap=5.5),
+                                        allow_native=True)
+    assert str(caught.value) == "表面投影后的电极点距小于6 mm。" and projection == [4, 3.6, 6]
+
+
+@pytest.mark.parametrize("mode", ["scalp_node_table", "direct_fem"])
+@pytest.mark.parametrize("spacing", [None, 6])
+def test_a_design_of_4_mm_or_more_gives_the_fields_and_the_provenance_of_before(frozen, projection, mode, spacing):
+    """A design at the 4 mm default is projected with 4, the value the provider's calls left to the default before,
+    and one evaluated with more with its own, which its points keep. Neither gains a member in its provenance."""
+    record = spaced_design(frozen, mode, spacing=spacing, gap=7., step=2)  # 40 points, 7 mm and 10 mm apart
+    data, p = provider.load_reception_forward(frozen["root"], record, allow_native=True)
+    assert projection == [4 if spacing is None else 6]
+    np.testing.assert_array_equal(data["candidate_h"], frozen["hc"][:40])
+    np.testing.assert_array_equal(data["baseline_h"], frozen["hb"])
+    table = {"scalp_node_table_id"} if mode == "scalp_node_table" else set()
+    assert set(p["design_result"]) == {"path", "sha256", "forward_mode", "frozen_coordinate_identity"} | table
+    assert "spacing_mm" not in p and "min_spacing_mm" not in p
+    if mode == "scalp_node_table":
+        assert set(p["native_qa"]) == {"head_hashes", "reference_relative_difference", "scalp_node_table",
+                                       "electrode_count", "projection_distance_mm", "superposition", "timings_seconds"}
+
+
+@pytest.mark.parametrize("mode", ["scalp_node_table", "direct_fem"])
+@pytest.mark.parametrize("spacing", [0, -3, 12.5, True, "3", None, float("nan")])
+def test_a_saved_spacing_that_no_evaluation_writes_is_refused(frozen, projection, mode, spacing):
+    record = spaced_design(frozen, mode, spacing=3)
+    path = frozen["root"] / record["provenance"]["design_result"]["path"]
+    payload = json.loads(path.read_text())
+    payload["result"]["request"]["min_spacing_mm"] = spacing
+    path.unlink()
+    path.write_text(json.dumps(payload))  # with NaN, which the provider's own writer refuses
+    record["provenance"]["design_result"]["sha256"] = provider.sha256_file(path)
+    with pytest.raises(ValueError, match="invalid min_spacing_mm"):
+        provider.load_reception_forward(frozen["root"], record, allow_native=True)
+    assert projection == [] and not list((frozen["root"] / provider.CACHE_RELATIVE_ROOT).glob("*/attempts/*"))
 
 
 def test_the_shared_fields_are_kept_in_the_caches_directory_and_named_from_it(tmp_path):
