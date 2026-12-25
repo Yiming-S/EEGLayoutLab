@@ -1101,9 +1101,25 @@ def test_cancel_kills_the_process_group(tmp_path):
         await start(service, id)
         await settle(service, id, ('running',), condition=lambda h: (bench.stub.parent / 'grandchild.pid').exists())
         grandchild = bench.grandchild()
+        # A cancelled build ends by itself once its process group is gone (about 50 ms after SIGTERM here), and a head
+        # that is no longer being built may be deleted. So the build is held until the requests that must find it
+        # still cancelling are answered: the real termination runs in full and then waits for ``answered``. Without
+        # the hold, slow record writes let the build end first (once in 398 CI jobs; about one run in three with 16
+        # started together). The wait is bounded, so a service that made a request wait for the build would fail the
+        # test, not hang it.
+        answered, terminate, lasted = asyncio.Event(), service._terminate, []
+
+        async def held(pid):
+            began = time.monotonic()
+            await terminate(pid)
+            lasted.append(time.monotonic() - began)
+            await asyncio.wait_for(answered.wait(), SETTLE)
+        service._terminate = held
         status, body = await start(service, id, 'cancel')
-        assert status == 200 and body['head']['status'] in ('cancelling', 'cancelled')
-        assert (await call(service, 'DELETE', f'{PREFIX}/{id}'))[1]['error'] in (service_module.S9, )
+        assert status == 200 and body['head']['status'] == 'cancelling'
+        assert await call(service, 'DELETE', f'{PREFIX}/{id}') == (
+            409, {'error': service_module.S9, 'code': 'compute_busy'})
+        answered.set()
         cancelled = (await settle(service, id, ('cancelled',)))['head']
         assert cancelled['error'] is None
         await gone(grandchild)
@@ -1115,11 +1131,12 @@ def test_cancel_kills_the_process_group(tmp_path):
         await start(service, other)
         await settle(service, other, ('running',),
                      condition=lambda h: (bench.stub.parent / 'grandchild.pid').exists())
-        began = time.monotonic()
+        answered, lasted = asyncio.Event(), []  # held again, until the second cancel has found the build
         await start(service, other, 'cancel')
         assert (await start(service, other, 'cancel'))[1]['head']['status'] == 'cancelling'
+        answered.set()
         await settle(service, other, ('cancelled',))
-        assert time.monotonic() - began >= 0.5
+        assert lasted[0] >= 0.5  # the termination itself: SIGTERM, the grace period, SIGKILL
         await gone(bench.grandchild())
         await service.aclose()
 
