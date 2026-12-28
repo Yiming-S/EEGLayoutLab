@@ -5145,8 +5145,8 @@
    "Development-server configuration: forwards /api and /open to the local Python service"
   ],
   "scripts/architecture_map.py": [
-   "由源码、软件自带的数据文件和书面内容生成结构图页面（--write、--check）",
-   "Builds the architecture map page from the code, the software's own data files and the written content (--write, --check)"
+   "由源码、软件自带的数据文件和书面内容生成结构图页面和核心算法的代码页（--write、--check、--stamp）",
+   "Builds the architecture map and the code pages of the core modules from the code, the software's own data files and the written content (--write, --check, --stamp)"
   ]
  },
  "flows": [

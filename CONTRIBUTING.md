@@ -120,6 +120,16 @@ Key scripts:
 
 Run `npm run dev` in `webapp/` with `EEG_WORKSPACE=/absolute/path/to/workspace` (reads `.eeglayoutlab/runtime.json` on each request) or `EEG_API_TARGET=http://127.0.0.1:<port>`, then open `/open?token=<token>` once on the Vite port to set the cookie. The legacy Node API (`EEG_NODE_API=1`) left with the Node host in phase 4; the tag `node-host-freeze` keeps the Node host, whose `npm run dev` mounts the Node API.
 
+## Notes and suggestions beside the code
+
+The [architecture map](https://eeglayout.org/docs/architecture-map/) shows, beside each function, class and method of `core`, `forward` and `workflows`, a note on what it computes and how (`docs/architecture-map/source/notes.json`) and suggestions for improving it (`docs/architecture-map/source/suggestions.json`). Both are open to pull requests.
+
+- To add or correct one, edit only these two files. Do not commit `docs/architecture-map/index.html` or `docs/architecture-map/code/`: the maintainers regenerate them at a release.
+- A note is `"<path>": {"<function, class or Class.method>": ["<Chinese>", "<English>"]}`; the key `""` is the note on the whole file. Leave the digest (a third member) out: it is recorded when the note is accepted, with `python scripts/architecture_map.py --stamp <path>::<name>`, for that note only and after it has been read against the code.
+- A suggestion is `{"path", "symbol" ("" for the whole file), "kind": "accuracy" | "robustness" | "simplicity" | "documentation", "title": ["<Chinese>", "<English>"], "text": ["<Chinese>", "<English>"], "keys": true}`, with `keys` true when the file is in a worker closure of `src/eeglayoutlab/workers/closures.json`, so that the change would alter the keys of saved results. Remove a suggestion in the commit that carries it out.
+- Write both languages, say what the code does now and what you checked, and name no path of your own machine.
+- `python scripts/architecture_map.py --check` reports an entry that names a file, function or class that is not there.
+
 ## Review and release
 
 See [project formats](contracts/project-formats.md) when modifying projects or deliveries, and verify optimistic revisions and snapshot checksums. Keep `webapp/styles/vendor/shadcn/` CSS + MIT license intact and preserve the scoped `satori@0.33.5` → `fflate@0.7.5` lockfile override unless re-verified. In PRs, note which verification tiers ran and which were skipped.

@@ -18,7 +18,19 @@ single file. Nothing of it is drawn by hand from memory of the code. It is put t
   English, the flows through the files, the HTTP requests of the interface with the file that answers each, and the
   groups by function of the larger modules. The page itself is ``page.html``, ``page.css`` and ``page.js`` beside it.
 
-``--write`` writes the page; ``--check`` exits 1 when the page differs from what this checkout gives. The page holds
+For the modules that hold the algorithms (``CODE`` below: ``core``, ``forward``, ``workflows``) the map also lets a
+reader read the code. Each of their files gets a small file under ``docs/architecture-map/code/``, loaded when the
+reader opens it: the source as it is in the checkout, its functions and classes with their lines, where each name it
+imports is defined, and which files import each of its names. Beside the code the page shows two kinds of written
+content, both by function or class and both open to contributions: ``source/notes.json``, what a function is for and
+how it works, and ``source/suggestions.json``, what could be improved. A note records the digest of the code it was
+written for (the function or class and the module-level constants it reads); when the code has changed since, the
+page says so and the run names the note. ``--stamp PATH::NAME`` records the present digest for the notes named, once
+they have been read again against the code; with no name it does so only for notes that have none yet.
+
+``--write`` writes the page and the code files; ``--check`` exits 1 when one differs from what this checkout gives or
+a note or suggestion names a file, function or class that is not there, and with ``--strict`` also when a function or
+class has no note or a note is out of date. The page holds
 the line count, the public names and the first sentence of every mapped file, so most edits change it: the check
 belongs to a release (``docs/release-checklist.md``), not to every push. The files are those git tracks or would
 track (untracked and not ignored), read as they are in the working tree. Both name on stderr the mapped files that have no written
@@ -32,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import subprocess
@@ -45,6 +58,8 @@ MAP = ROOT / 'docs' / 'architecture-map'
 SOURCE = MAP / 'source'
 PACKAGE = 'src/eeglayoutlab/'
 RESOURCES = PACKAGE + 'resources/'
+# The modules whose code the map lets a reader read, with notes and suggestions by function.
+CODE = (PACKAGE + 'core/', PACKAGE + 'forward/', PACKAGE + 'workflows/')
 
 # Files mapped beside the source files of the package, the interface and ``scripts``.
 EXTRA = frozenset({
@@ -165,13 +180,21 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
 
     for name in files:
         source = text(name)
-        entry = {'lines': source.count('\n'), 'doc': '', 'names': [], 'route': ''}
+        entry = {'lines': source.count('\n'), 'doc': '', 'names': [], 'route': '', 'imports': {}, 'defined': {}, 'uses': []}
         if name.endswith('.py'):
             tree = ast.parse(source, name)
             entry['doc'] = first_sentence(ast.get_docstring(tree))
             entry['names'] = [node.name for node in tree.body
                               if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef))
                               and not node.name.startswith('_')]
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)):
+                    entry['defined'][node.name] = node.lineno
+                elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                    for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
+                        for leaf in (target.elts if isinstance(target, (ast.Tuple, ast.List)) else [target]):
+                            if isinstance(leaf, ast.Name):
+                                entry['defined'].setdefault(leaf.id, node.lineno)
             package = name[len('src/'):-3].split('/')[:-1] if name.startswith('src/') else []
             beside = {} if package else {PurePosixPath(other).stem: other for other in files
                                          if other.startswith('scripts/') and other != name}
@@ -194,9 +217,16 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
                         base = []
                     if base:
                         targets = [module_file(base + [alias.name]) or module_file(base) for alias in node.names]
+                        for alias, target in zip(node.names, targets):
+                            if target:
+                                whole = module_file(base + [alias.name]) == target
+                                entry['imports'][alias.asname or alias.name] = [target, '' if whole else alias.name]
                 elif isinstance(node, ast.Import):
                     targets = [module_file(alias.name.split('.')) if alias.name.split('.')[0] == 'eeglayoutlab'
                                else beside.get(alias.name) for alias in node.names]
+                    for alias, target in zip(node.names, targets):
+                        if target and alias.asname:
+                            entry['imports'][alias.asname] = [target, '']
                 elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in known
                       and node.value in resources
                       and not name.endswith(('adapters/resources.py', 'scripts/architecture_map.py'))):
@@ -205,6 +235,11 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
                 for target in targets:
                     if target:
                         link(name, target, 'import', strength)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                    bound = entry['imports'].get(node.value.id)
+                    if bound and not bound[1]:
+                        entry['uses'].append([bound[0], node.attr])
         elif name.endswith(('.ts', '.tsx', '.mjs')) and not name.endswith('.d.ts'):
             comment = re.match(r'\s*(?:/\*\*?([\s\S]*?)\*/|((?://[^\n]*\n)+))', source)
             if comment:
@@ -273,6 +308,213 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
     return info, sorted([start, end, kind, strength] for (start, end, kind), strength in edges.items())
 
 
+def digest(lines: list[str]) -> str:
+    return hashlib.sha256('\n'.join(lines).encode('utf-8')).hexdigest()[:12]
+
+
+def symbols(source: str, name: str) -> list[dict]:
+    """The functions and classes of a file, and the methods of its classes, with their lines and digests.
+
+    A digest covers the lines of the function or class, decorators included, and the module-level assignments whose
+    names it reads: a note that quotes a constant turns stale when the constant changes."""
+    lines = source.split('\n')
+    tree = ast.parse(source, name)
+    constants: dict[str, tuple[int, int]] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
+                for leaf in (target.elts if isinstance(target, (ast.Tuple, ast.List)) else [target]):
+                    if isinstance(leaf, ast.Name):
+                        constants.setdefault(leaf.id, (node.lineno, node.end_lineno or node.lineno))
+    found: list[dict] = []
+
+    def add(node: ast.AST, owner: str = '') -> None:
+        kind = 'class' if isinstance(node, ast.ClassDef) else 'method' if owner else 'function'
+        start = min([decorator.lineno for decorator in node.decorator_list] + [node.lineno])
+        read = sorted({constants[leaf.id] for leaf in ast.walk(node)
+                       if isinstance(leaf, ast.Name) and isinstance(leaf.ctx, ast.Load) and leaf.id in constants})
+        covered = lines[start - 1:node.end_lineno] + [line for first, last in read for line in lines[first - 1:last]]
+        found.append({'name': f'{owner}.{node.name}' if owner else node.name, 'kind': kind, 'line': start,
+                      'end': node.end_lineno, 'doc': first_sentence(ast.get_docstring(node)), 'digest': digest(covered)})
+        if isinstance(node, ast.ClassDef):
+            for child in node.body:
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    add(child, node.name)
+
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            add(node)
+    return found
+
+
+def occurrences(source: str, name: str, imported: dict[str, list]) -> dict[str, list[list[int]]]:
+    """Where a file reads each name it imports from the project: line and column, counted as the browser counts.
+
+    A name a function takes as a parameter or assigns is that function's own, and an import made inside a function
+    holds inside it only; such a word elsewhere in the file is not the imported name."""
+    lines = source.split('\n')
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+    seen: dict[str, list[list[int]]] = {}
+
+    def own(function: ast.AST) -> tuple[set[str], set[str]]:
+        arguments = function.args
+        bound = {argument.arg for argument in arguments.posonlyargs + arguments.args + arguments.kwonlyargs}
+        bound |= {extra.arg for extra in (arguments.vararg, arguments.kwarg) if extra}
+        brought: set[str] = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                bound.add(node.id)
+            elif isinstance(node, ast.ExceptHandler) and node.name:
+                bound.add(node.name)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                brought |= {alias.asname or alias.name.split('.')[0] for alias in node.names}
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node is not function:
+                bound.add(node.name)
+        return bound - brought, brought
+
+    def visit(node: ast.AST, scopes: list[tuple[set[str], set[str]]], top: set[str]) -> None:
+        if isinstance(node, functions):
+            scopes = scopes + [own(node)]
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in imported:
+            holds = node.id in top
+            for bound, brought in scopes:
+                if node.id in brought:
+                    holds = True
+                elif node.id in bound:
+                    holds = False
+            if holds:
+                before = lines[node.lineno - 1].encode('utf-8')[:node.col_offset].decode('utf-8', errors='replace')
+                seen.setdefault(node.id, []).append([node.lineno, len(before.encode('utf-16-le')) // 2])
+        for child in ast.iter_child_nodes(node):
+            visit(child, scopes, top)
+
+    tree = ast.parse(source, name)
+    top: set[str] = set()
+
+    def outside(node: ast.AST) -> None:
+        if isinstance(node, functions):
+            return
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            top.update(alias.asname or alias.name.split('.')[0] for alias in node.names)
+        for child in ast.iter_child_nodes(node):
+            outside(child)
+
+    outside(tree)
+    visit(tree, [], top)
+    return seen
+
+
+def code_slug(path: str) -> str:
+    return path[len(PACKAGE):-3].replace('/', '-')
+
+
+KINDS = ('accuracy', 'robustness', 'simplicity', 'documentation')
+
+
+def written_content() -> tuple[dict, list]:
+    """``notes.json`` and ``suggestions.json``, refused with the entry named when one is not of the form."""
+    notes_path, suggestions_path = SOURCE / 'notes.json', SOURCE / 'suggestions.json'
+    notes = json.loads(notes_path.read_text(encoding='utf-8')) if notes_path.is_file() else {}
+    suggestions = json.loads(suggestions_path.read_text(encoding='utf-8')) if suggestions_path.is_file() else []
+
+    def pair(value: object) -> bool:
+        return isinstance(value, list) and len(value) == 2 and all(isinstance(part, str) and part for part in value)
+
+    if not isinstance(notes, dict) or not isinstance(suggestions, list):
+        raise SystemExit('architecture_map: notes.json must be an object and suggestions.json a list')
+    for path, by_name in notes.items():
+        if not isinstance(by_name, dict):
+            raise SystemExit(f'architecture_map: notes.json, {path}: an object of notes by function or class is expected')
+        for name, note in by_name.items():
+            if not (isinstance(note, list) and pair(note[:2]) and len(note) <= 3
+                    and all(isinstance(part, str) for part in note)):
+                raise SystemExit(f'architecture_map: notes.json, {path}::{name}: ["Chinese", "English"] is expected')
+    for number, item in enumerate(suggestions, 1):
+        where = f'architecture_map: suggestions.json, entry {number}'
+        if not isinstance(item, dict) or not isinstance(item.get('path'), str) or not isinstance(item.get('symbol'), str):
+            raise SystemExit(f'{where}: "path" and "symbol" are expected')
+        if item.get('kind') not in KINDS or not pair(item.get('title')) or not pair(item.get('text')):
+            raise SystemExit(f'{where} ({item["path"]}::{item["symbol"]}): "kind" is one of {", ".join(KINDS)}; '
+                             '"title" and "text" are ["Chinese", "English"]')
+    private = PRIVATE.search(json.dumps([notes, suggestions], ensure_ascii=False))
+    if private:
+        raise SystemExit(f'architecture_map: a note or suggestion names a private path or address: {private.group(0)!r}')
+    return notes, suggestions
+
+
+def code_files(info: dict[str, dict], index: dict[str, int],
+               stamp: list[str] | None = None) -> tuple[dict[str, str], dict, list[str], dict[str, int]]:
+    """The code file of each file under ``CODE`` by name, what the page needs of them, remarks, and the counts."""
+    notes, suggestions = written_content()
+    pages: dict[str, str] = {}
+    listed: dict[str, list] = {}
+    readable = [path for path in index if path.startswith(CODE) and path.endswith('.py')]
+
+    def defined_at(target: str, name: str, steps: int = 0) -> tuple[str, int]:
+        entry = info[target]
+        if name in entry['defined']:
+            return target, entry['defined'][name]
+        if steps < 4 and name in entry['imports']:
+            further, original = entry['imports'][name]
+            return defined_at(further, original, steps + 1) if original else (further, 1)
+        return target, 1
+
+    users: dict[tuple[str, str], set[int]] = {}
+    for path, entry in info.items():
+        named = [[target, original] for target, original in entry['imports'].values() if original] + entry['uses']
+        for target, original in named:
+            users.setdefault((defined_at(target, original)[0], original), set()).add(index[path])
+    unexplained, stale, lost, stamped = [], [], [], []
+    for path in readable:
+        source = text(path)
+        written = notes.get(path, {})
+        outline = []
+        present = set()
+        for symbol in symbols(source, path):
+            present.add(symbol['name'])
+            note = written.get(symbol['name'])
+            label = f'{path}::{symbol["name"]}'
+            if note and stamp is not None and (label in stamp or path in stamp or (not stamp and len(note) < 3)):
+                note[2:] = [symbol['digest']]
+                stamped.append(label)
+            if not note:
+                unexplained.append(label)
+            elif len(note) < 3 or note[2] != symbol['digest']:
+                stale.append(label)
+            outline.append([symbol['name'], symbol['kind'], symbol['line'], symbol['end'],
+                            note[0] if note else '', note[1] if note else symbol['doc'],
+                            int(bool(note) and (len(note) < 3 or note[2] != symbol['digest'])),
+                            sorted(users.get((path, symbol['name']), set()) - {index[path]})])
+        lost += [f'{path}::{name} (note)' for name in written if name and name not in present]
+        mine = [item for item in suggestions if item['path'] == path]
+        lost += [f'{path}::{item["symbol"]} (suggestion)' for item in mine if item['symbol'] and item['symbol'] not in present]
+        references = {}
+        for local, places in sorted(occurrences(source, path, info[path]['imports']).items()):
+            target, original = info[path]['imports'][local]
+            where, line = defined_at(target, original) if original else (target, 1)
+            if where in index:
+                references[local] = [index[where], line, places]
+        data = {'p': path, 's': source, 'o': outline, 'r': references, 'f': written.get('', ['', ''])[:2],
+                'g': [[item['symbol'], item['kind'], item['title'][0], item['title'][1], item['text'][0],
+                       item['text'][1], int(bool(item.get('keys')))] for item in mine]}
+        pages[f'code/{code_slug(path)}.js'] = 'archCode(' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ');\n'
+        listed[str(index[path])] = [code_slug(path), len(outline), len(mine), ' '.join(row[0] for row in outline)]
+    lost += [f'{path} (notes)' for path in notes if path not in readable]
+    lost += [f'{item["path"]}::{item["symbol"]} (suggestion)' for item in suggestions if item['path'] not in readable]
+    remarks = [f'{len(items)} {label}: ' + ', '.join(items[:40]) + (' ...' if len(items) > 40 else '')
+               for label, items in (('functions and classes have no written note', unexplained),
+                                    ('notes were written for code that has changed since, or have no digest yet', stale),
+                                    ('notes or suggestions name a file, function or class that is not there', lost))
+               if items]
+    if stamp is not None:
+        with (SOURCE / 'notes.json').open('w', encoding='utf-8', newline='\n') as stream:
+            stream.write(json.dumps(notes, ensure_ascii=False, indent=1) + '\n')
+        remarks.append(f'recorded the digest of the present code for {len(stamped)} notes')
+    counts = {'notes': sum(1 for path in readable for name in notes.get(path, {}) if name),
+              'stale': len(stale), 'missing': len(unexplained), 'lost': len(lost), 'suggestions': len(suggestions)}
+    return pages, listed, remarks, counts
+
+
 def own_data(names: list[str]) -> dict:
     """What the software's own data files say, as they say it."""
     closures = json.loads(text(PACKAGE + 'workers/closures.json'))
@@ -335,13 +577,14 @@ def own_data(names: list[str]) -> dict:
         'nav': {'groups': [[group, label, english.get(label, '')] for group, label in groups],
                 'tabs': {group: [[page, label, english.get(label, '')] for page, label in pages]
                          for group, pages in tabs.items()}},
+        'urls': {'source': project['urls']['Source'], 'issues': project['urls']['Issues']},
         'versions': {'version': project['version'], 'python': project['requires-python'],
                      'web': {name: packages[name] for name in ('react', 'three', 'typescript') if name in packages}},
     }
 
 
-def build() -> tuple[str, list[str]]:
-    """The page, and what the written content lacks or names in vain."""
+def build(stamp: list[str] | None = None) -> tuple[dict[str, str], list[str], dict[str, int]]:
+    """The page and the code files by name, what the written content lacks or names in vain, and the counts."""
     names = tracked()
     info, links = relations(names)
     content = json.loads((SOURCE / 'content.json').read_text(encoding='utf-8'))
@@ -401,7 +644,9 @@ def build() -> tuple[str, list[str]]:
     between = Counter((unit(start), unit(end)) for start, end, kind, _ in links
                       if kind == 'import' and start.startswith(PACKAGE) and end.startswith(PACKAGE)
                       and unit(start) != unit(end))
-    data = {'own': own_data(names), 'groups': content['groups'], 'mods': modules,
+    pages, readable, remarks, counts = code_files(info, index, stamp)
+    notes += remarks
+    data = {'own': own_data(names), 'code': readable, 'groups': content['groups'], 'mods': modules,
             'edges': sorted([start, end, count] for (start, end), count in between.items()),
             'totals': totals, 'F': rows, 'E': edges, 'H': requests, 'flows': flows}
     blob = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
@@ -415,29 +660,54 @@ def build() -> tuple[str, list[str]]:
     private = PRIVATE.search(page)
     if private:
         raise SystemExit(f'architecture_map: the page would name a private path or address: {private.group(0)!r}')
-    return page, notes
+    pages['index.html'] = page
+    return pages, notes, counts
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0], allow_abbrev=False)
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument('--write', action='store_true', help='write docs/architecture-map/index.html')
-    action.add_argument('--check', action='store_true', help='exit 1 when the page differs from what the checkout gives')
+    action.add_argument('--write', action='store_true', help='write docs/architecture-map/index.html and code/')
+    action.add_argument('--check', action='store_true', help='exit 1 when a file differs from what the checkout gives, '
+                        'or a note or suggestion names a file, function or class that is not there')
+    action.add_argument('--stamp', nargs='*', metavar='PATH[::NAME]',
+                        help='record in source/notes.json the digest of the present code for the notes named, after '
+                        'reading them again against the code; with no name, for the notes that have no digest yet')
+    parser.add_argument('--strict', action='store_true',
+                        help='with --check: also exit 1 when a function or class has no note or a note is out of date')
     arguments = parser.parse_args(argv)
-    page, notes = build()
+    if arguments.strict and not arguments.check:
+        parser.error('--strict goes with --check')
+    pages, notes, counts = build(stamp=arguments.stamp)
     for note in notes:
         print(f'architecture map: {note}', file=sys.stderr)
-    target = MAP / 'index.html'
-    if arguments.write:
-        with target.open('w', encoding='utf-8', newline='\n') as stream:
+    summary = (f'notes: {counts["notes"] - counts["stale"]} current, {counts["stale"]} out of date, {counts["missing"]} '
+               f'functions or classes without a note; suggestions: {counts["suggestions"]}; {counts["lost"]} entries '
+               'name something that is not there')
+    kept = {MAP / name for name in pages}
+    surplus = sorted(path for path in (MAP / 'code').glob('*.js') if path not in kept) if (MAP / 'code').is_dir() else []
+    if arguments.check:
+        differing = sorted(name for name, page in pages.items()
+                           if not (MAP / name).is_file() or (MAP / name).read_bytes() != page.encode('utf-8'))
+        differing += [path.relative_to(MAP).as_posix() + ' (no longer generated)' for path in surplus]
+        print(summary)
+        failed = bool(counts['lost']) or (arguments.strict and bool(counts['stale'] or counts['missing']))
+        if differing:
+            print(f'docs/architecture-map differs from what this checkout gives in {len(differing)} files '
+                  f'({", ".join(differing[:8])}{" ..." if len(differing) > 8 else ""}); run '
+                  'python scripts/architecture_map.py --write', file=sys.stderr)
+        elif not failed:
+            print(f'docs/architecture-map matches this checkout ({len(pages)} files)')
+        return 1 if differing or failed else 0
+    (MAP / 'code').mkdir(exist_ok=True)
+    for name, page in pages.items():
+        with (MAP / name).open('w', encoding='utf-8', newline='\n') as stream:
             stream.write(page)
-        print(f'wrote {target.relative_to(ROOT).as_posix()} ({len(page.encode("utf-8"))} bytes)')
-        return 0
-    if not target.is_file() or target.read_bytes() != page.encode('utf-8'):
-        print('docs/architecture-map/index.html differs from what this checkout gives; run '
-              'python scripts/architecture_map.py --write', file=sys.stderr)
-        return 1
-    print('docs/architecture-map/index.html matches this checkout')
+    for path in surplus:
+        path.unlink()
+    total = sum(len(page.encode('utf-8')) for page in pages.values())
+    print(summary)
+    print(f'wrote docs/architecture-map: index.html and {len(pages) - 1} code files ({total} bytes)')
     return 0
 
 

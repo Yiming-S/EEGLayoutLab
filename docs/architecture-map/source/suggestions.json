@@ -1,0 +1,1360 @@
+[
+ {
+  "path": "src/eeglayoutlab/core/coordinate_source.py",
+  "symbol": "",
+  "kind": "accuracy",
+  "title": [
+   "mapping_id 后带换行符时仍被接受",
+   "A mapping_id followed by a line feed is accepted"
+  ],
+  "text": [
+   "_HEX64 写作 ^[0-9a-f]{64}$ 并用 .match 调用，而 Python 的 $ 在结尾换行符之前也能匹配，所以 _conversion_valid 和 _head_conversion_valid 会接受“64 位十六进制加一个换行符”的 mapping_id；_hex 为此另加了长度检查。schemas/coordinate_source.py 用 fullmatch 拒绝这种值，界面一侧的 webapp/contracts/coordinate-source.mjs 也拒绝（JavaScript 的 $ 不在换行符前匹配），而本模块的说明写的是三处检查相同。只有手工编辑过的设计文件才会遇到，可能性很低。建议把 _HEX64 改为不带锚点的模式并在三处统一用 fullmatch，_hex 的长度检查随之可以去掉。",
+   "_HEX64 is written ^[0-9a-f]{64}$ and used with .match, and Python's $ also matches before a final line feed, so _conversion_valid and _head_conversion_valid accept a mapping_id of 64 hexadecimal digits plus a line feed; _hex adds a length test for this reason. schemas/coordinate_source.py refuses such a value with fullmatch, and so does the web app's webapp/contracts/coordinate-source.mjs (JavaScript's $ does not match before a line feed), while this module's docstring says the checks are the same in all three places. Only a hand-edited design file can meet the case, so it is unlikely. Suggested: define _HEX64 without anchors and call fullmatch in all three places; the length test in _hex is then not needed."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/coordinate_source.py",
+  "symbol": "_text",
+  "kind": "simplicity",
+  "title": [
+   "文本检查为计数而构造整份 UTF-16 码元列表",
+   "The text check builds a full list of UTF-16 units"
+  ],
+  "text": [
+   "_text 先调用 _utf16_codes 生成全部码元的 Python 列表，再比较长度并查找控制字符，所以远超上限的文本也要先完整走一遍；_option_value 也只为取长度而生成同一列表。_units 已经能直接数码元，而控制字符（小于 32 以及 127）都是单个码元，可以直接在字符串上查找，schemas/coordinate_source.py 就是这样写的。结果不受影响，只是更简单、对超长文本更快。建议先判断 _units(value) > max_len，再对字符逐个判断，_option_value 改用 _units，然后删除本文件的 _utf16_codes。",
+   "_text calls _utf16_codes to build a Python list of every code unit before it compares the length and looks for control characters, so a text far over the limit is walked in full first; _option_value builds the same list only to take its length. _units already counts the units, and control characters (below 32, and 127) are single units that can be looked for in the string itself, as schemas/coordinate_source.py does. No result is affected; the form is simply shorter and faster for very long text. Suggested: test _units(value) > max_len first, then check the characters one by one, use _units in _option_value, and remove this file's _utf16_codes."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/decision/eligibility.py",
+  "symbol": "comparison_group",
+  "kind": "accuracy",
+  "title": [
+   "空 head_id 与空 data_prior 的分组文本与界面不同",
+   "Group text differs from the interface for empty head_id and data_prior"
+  ],
+  "text": [
+   "score_head 用 Python 的 or 在 condition 和 request 的 head_id 之间取值，comparison_group 用 if prior: 和 bool(...) 判断，而 webapp/lib/pareto.ts 的 savedEvaluationSettings 和 comparisonGroup 用的是 ?? 和 JavaScript 的真值规则：?? 只跳过 null 和 undefined，{} 与 [] 在 JavaScript 中为真。因此 evaluation_condition 的 head_id 为空串，或 data_prior 为 {} 的记录，两边生成的分组文本不同。这类值通不过请求检查，所以目前没有结果受影响，只有未经检查的记录才会出现。建议 score_head 在 condition 的 head_id 不是 None 时就返回它，两处真值判断改用 compat.jsvalues.js_truthy；或者在说明里写明文本一致只对检查过的记录成立。",
+   "score_head chooses between the condition's and the request's head_id with Python's or, and comparison_group tests with if prior: and bool(...), where savedEvaluationSettings and comparisonGroup in webapp/lib/pareto.ts use ?? and JavaScript truthiness: ?? passes over only null and undefined, and {} and [] are true in JavaScript. A record whose evaluation_condition has an empty string as head_id, or whose data_prior is {}, therefore gets a different group text on the two sides. Such values do not pass the request checks, so no result is affected today; only unchecked records could show it. Suggested: let score_head return the condition's head_id whenever it is not None and use compat.jsvalues.js_truthy for the two truth tests, or state in the docstring that the text is the same for checked records only."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/decision/ranking.py",
+  "symbol": "pareto_ranks",
+  "kind": "robustness",
+  "title": [
+   "支配关系成环时相关点的层级保持为 0",
+   "Points in a dominance cycle keep rank 0"
+  ],
+  "text": [
+   "dominates 把相差不超过 TIE 的值视为并列，这使支配关系不再传递：三个及以上目标时，可能出现 a 支配 b、b 支配 c、c 又支配 a（两个目标时不会）。pareto_ranks 从不被任何点支配的点开始逐层剥离，环上的点计数永远到不了 0，它们以及被它们支配的点都保留初值 0，即不属于任何一层；若所有点都在环上或环之下，第一层就是空的。这需要各项得分之间呈约 1e-12 的轮换差异，真实记录几乎不可能遇到，而且 webapp/lib/pareto.ts 的 paretoRanks 是同一个循环，两边结果一致。建议在当前层为空而仍有未定层级的点时，取剩余支配者最少的点作为下一层继续，并在 TypeScript 一侧做同样修改；或者保留代码，在两边的说明里写明这一限制。",
+   "dominates treats values within TIE as equal, which makes dominance non-transitive: with three or more objectives a can dominate b, b dominate c and c dominate a (not with two). pareto_ranks peels fronts starting from the points nothing dominates; the members of a cycle never reach a count of 0, so they and every point they dominate keep the initial rank 0, that is, belong to no front, and when every point is in or below a cycle the first front is empty. It needs scores that differ by about 1e-12 in a rotating pattern, so real records are very unlikely to meet it, and paretoRanks in webapp/lib/pareto.ts has the same loop, so both sides agree. Suggested: when the current front is empty and points are still unranked, take the unranked points with the fewest remaining dominators as the next front and continue, with the same change on the TypeScript side; or keep the code and state the limit in both docstrings."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/electrode_design.py",
+  "symbol": "validate_design",
+  "kind": "simplicity",
+  "title": [
+   "electrode_names 为 null 的单独分支是重复的",
+   "The separate branch for electrode_names: null is redundant"
+  ],
+  "text": [
+   "validate_design 先把 has_names 算作“存在且不是 None”，再用一个单独分支在 electrode_names 为 None 时抛出名称错误。紧随其后的检查（not isinstance(names, list)）对 None 会抛出同一个 ValueError 和同一条消息，所以这个特例及其注释没有增加任何行为。建议把 has_names 写成 'electrode_names' in inp 并删除该分支；改动前后，名称为 null 的设计得到的异常与文本相同。",
+   "validate_design computes has_names as present and not None, then has a separate branch that raises the names message when electrode_names is None. The check that follows (not isinstance(names, list)) raises the same ValueError with the same message for None, so the special case and its comment add no behaviour. Suggested: write has_names as 'electrode_names' in inp and remove the branch; a design with null names gets the same exception and text before and after."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/ernie_surface.py",
+  "symbol": "_transfer",
+  "kind": "accuracy",
+  "title": [
+   "用 ** 2 求平方，距离末位可能与界面不同",
+   "Squares written as ** 2 can differ from the interface's last digit"
+  ],
+  "text": [
+   "_transfer 和 project_onto_scalp 沿用了 TypeScript 的 x ** 2 写法。对 Python 浮点数，** 2 调用 C 库的 pow(x, 2.0)，在某些平台上（在一台 macOS arm64 机器上测得约千分之一的数）与 x * x 差一个末位，而界面的 JavaScript 引擎（Node 下实测）给出的是乘积的值。于是到最近三角形的平方距离偶尔差一个末位，写入设计的 max_surface_distance_mm 等字段时与界面的字节不一致；量级约 1e-16，没有科学意义，只影响“与界面逐字节相同”的约定，而现有对照用例覆盖不到。建议把平方写成乘积（同一文件的 _longest_edge 和 _transfer 的顶点循环已是这样），并在坐标对照测试里加入一个能显出差异的点。",
+   "_transfer and project_onto_scalp keep the TypeScript's x ** 2. For a Python float, ** 2 calls the C library's pow(x, 2.0), which on some platforms differs from x * x in the last place (for roughly one double in a thousand as measured on one macOS arm64 machine), while the interface's JavaScript engine (measured under Node) gives the value of the product. The squared distance to the closest triangle is therefore sometimes one unit in the last place off, and fields such as a design's max_surface_distance_mm then differ from the interface's bytes; the size is about 1e-16 with no scientific weight, it only breaks the same-bytes rule, and the present parity cases cannot see it. Suggested: write the squares as products (as _longest_edge and the vertex loop of _transfer in the same file already do) and add a point that shows the difference to the coordinate parity tests."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/ernie_surface.py",
+  "symbol": "_transfer",
+  "kind": "robustness",
+  "title": [
+   "极大坐标得到 OverflowError 而非说明性的拒绝",
+   "A huge coordinate ends in OverflowError, not a clear refusal"
+  ],
+  "text": [
+   "有限浮点数的 ** 2 在平方溢出时抛出 OverflowError（坐标约超过 1.3e154 时），而 JavaScript 得到 Infinity，界面随后以“离头皮太远”拒绝文件；_valid_point 接受一切有限数，调用者只把 ValueError 当作拒绝。只有坐标值荒谬的 MNI 坐标文件才会走到这里，正常数字不受影响。另有两种从文件到不了的情形：超出双精度范围的 Python 整数在 _valid_point 的 float(v) 处抛 OverflowError，以及两个顶点重合的三角形在 _closest 中除以零。建议在 _transfer 中把平方写成乘积，使距离成为 inf 后由调用者拒绝；project_onto_scalp 对这样的点找不到有限的最近距离（只改成乘积会让它的加倍搜索循环空转），应在开头用自己的 ValueError 拒绝；数值用 jsjson.to_number 读取。",
+   "** 2 of a finite float raises OverflowError when the square overflows (a coordinate beyond about 1.3e154), where JavaScript gives Infinity and the interface then refuses the file as too far from the scalp; _valid_point accepts every finite number, and callers treat only ValueError as a refusal. Only an MNI coordinate file with an absurd value gets here, and no ordinary number is affected. Two related cases no file can reach: a Python integer beyond the double range raises OverflowError at float(v) in _valid_point, and a triangle with two coincident vertices divides by zero in _closest. Suggested: in _transfer write the squares as products so that the distance becomes inf and the caller refuses; project_onto_scalp cannot find a finite nearest distance for such a point (products alone would leave its doubling search loop spinning), so it should refuse the point at its start with a ValueError of its own; and read numbers with jsjson.to_number."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/fixed64_geometry.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "模块中多数定义没有调用者却进入结果键",
+   "Most definitions here have no caller yet enter result keys"
+  ],
+  "text": [
+   "本模块因为 multiregion_geometry 从中导入两个名字而位于三个半径搜索计算进程的闭包里，但没有计算进程运行其中任何函数。build_coordinate_clipped_patch 只经 build_region_candidate_pool（即仅被测试调用的 search_condition）到达，coordinate_roi_mask 只经没有调用者的 build_default_approximate_roi_masks 到达，BalancedTwoRegionLayout、assemble_balanced_two_region_layout 和 minimum_cross_set_chord_distance 既无调用者也无测试。结果是对这些未运行代码的任何编辑都会改变全部半径搜索的键，已保存的结果要重新计算。建议等到下一次计划中的键变更时，删除无调用者的定义，或保留它们并补上测试；删除会改动本文件，此改动会改变已保存结果的键（只加测试则不会）。",
+   "This module is in the closures of the three radius-search workers because multiregion_geometry imports two names from it, but no worker runs any of its functions. build_coordinate_clipped_patch is reached only through build_region_candidate_pool (that is, through search_condition, which only tests call), coordinate_roi_mask only through build_default_approximate_roi_masks, which nothing calls, and BalancedTwoRegionLayout, assemble_balanced_two_region_layout and minimum_cross_set_chord_distance have neither caller nor test. Any edit of this unused code therefore changes the keys of every radius search, and saved results are computed again. Suggested: at the next planned key change, remove the definitions nothing calls, or keep them and give them tests; removal edits this file, and this change alters the keys of saved results (adding only a test does not)."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/multiregion_geometry.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "大部分定义既无调用也无测试，却进入三个结果键",
+   "Most definitions are neither called nor tested, yet are in three keys"
+  ],
+  "text": [
+   "半径搜索的计算进程只运行本模块的 balanced_region_point_counts 和 bounded_center_combinations；build_region_candidate_pool 与 _region_greedy_with_tail_repair 只经仅被测试调用的 search_condition 到达。其余定义，如 build_default_approximate_roi_masks、build_augmented_global_candidate_bank、build_center_shortlist_map、candidate_graph_distance_matrix 和 construct_multiregion_layout，在仓库里没有调用者也没有测试；它们是生成已冻结候选几何的构建代码，属于记录而非废码。现状是改其中一处注释就会改变三个半径搜索计算进程的代码摘要，而其中某个构建函数被改坏时没有测试会失败。建议在下一次计划中的键变更时删除它们（发布标签保留了代码），或保留并加一个从头皮顶点重建冻结掩模、候选点和中心短名单的数据测试；删除会改动本文件，此改动会改变已保存结果的键，只加测试则不会。",
+   "The radius-search workers run only balanced_region_point_counts and bounded_center_combinations of this module; build_region_candidate_pool and _region_greedy_with_tail_repair are reached only through search_condition, which only tests call. The other definitions, such as build_default_approximate_roi_masks, build_augmented_global_candidate_bank, build_center_shortlist_map, candidate_graph_distance_matrix and construct_multiregion_layout, have no caller and no test in the repository; they are the builders of the frozen candidate geometry, a record and not rubbish. As it stands, a corrected comment in one of them changes the code digest of three radius-search workers, and no test would fail if one of these builders were broken. Suggested: at the next planned key change either remove them (the release tag keeps the code) or keep them and add a data test that rebuilds the frozen masks, candidates and centre shortlists from the scalp vertices; removal edits this file, and this change alters the keys of saved results, while adding only a test does not."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/packing_pilot.py",
+  "symbol": "minimum_pairwise_chord_distance",
+  "kind": "robustness",
+  "title": [
+   "下标参数按 int64 转换，小数下标被截断而非拒绝",
+   "Index arguments are cast to int64, so fractional indices are truncated"
+  ],
+  "text": [
+   "minimum_pairwise_chord_distance 和 deterministic_greedy_farthest_packing 用 np.asarray(..., dtype=np.int64) 读取下标，GraphDistanceCache.get 用 int(...)，fixed64_geometry 里的 minimum_cross_set_chord_distance 也是如此，所以 [0.9, 1.9] 这样的下标被悄悄截成 0 和 1；而本文件的 _validated_faces 会拒绝非整数类型的下标数组。仓库内所有调用者都传整数数组，没有结果受影响，这只是输入检查不一致，只有直接用小数下标调用这些内部函数的人会遇到。建议统一检查 dtype 并抛出 ValueError，但留到下一次计划中的键变更时再做：本文件在半径搜索计算进程的闭包内，此改动会改变已保存结果的键。",
+   "minimum_pairwise_chord_distance and deterministic_greedy_farthest_packing read their indices with np.asarray(..., dtype=np.int64), GraphDistanceCache.get uses int(...), and minimum_cross_set_chord_distance in fixed64_geometry does the same, so indices such as [0.9, 1.9] are silently truncated to 0 and 1, whereas _validated_faces in this file refuses an index array of a non-integer dtype. Every caller in the repository passes integer arrays, so no result is affected; it is an inconsistency of input checking that only someone calling these internal functions directly with fractional indices would meet. Suggested: check the dtype and raise ValueError in the same way, but leave it for the next planned key change: the file is in the closures of the radius-search workers, so this change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/personalization.py",
+  "symbol": "_js_to_string",
+  "kind": "simplicity",
+  "title": [
+   "_js_to_string 与蛇形/驼峰取值函数各有两份",
+   "_js_to_string and the snake-or-camel lookup each exist twice"
+  ],
+  "text": [
+   "_js_to_string 在 personalization.py 和 sizing.py 中各有一份相同的实现，这里的 _pick_field 与 sizing.py 的 _pick 是同一个函数。adapters/formats/personalized_montage.py 和 hardware_cad.py 还直接导入这些以下划线开头的私有名字。结果没有错误，只是同一段逻辑要在两处维护，私有名字被跨包使用。建议把两者各放到一个模块里并起公开的名字（例如 compat/jsvalues.py），由这四个模块导入。",
+   "_js_to_string has the same implementation in personalization.py and in sizing.py, and _pick_field here is the same function as _pick in sizing.py. adapters/formats/personalized_montage.py and hardware_cad.py also import these underscore names directly. No result is wrong; the same logic is simply maintained in two places and private names are used across packages. Suggested: move each to one module under a public name (for instance compat/jsvalues.py) and import it from the four modules."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/personalization.py",
+  "symbol": "_min_pairwise_distance",
+  "kind": "accuracy",
+  "title": [
+   "d ** 2 不等同于 d * d，末位可能与界面不同",
+   "d ** 2 is not d * d; the last bit can differ from the interface"
+  ],
+  "text": [
+   "_min_pairwise_distance 和 ellipse_circumference_mm 保留了 TypeScript 的 d ** 2，registration.py 的 assign_balanced_regions 的代价矩阵和 sizing.py 的 _outward_normal 也一样。界面的 JavaScript 引擎（Node 下实测）对它给出 d * d 的值，而 CPython 调用平台的 pow(d, 2.0)，在某些平台上对约千分之一的数差一个末位，于是最小间距等数值的末位可能与界面不同；哪些输入不同还取决于 C 库。实际数字上看不出影响，只有当间距要求恰好落在末位边界上时 spacing_safe 这个布尔值才可能相反；另外差值极大（约超过 1.3e154）时 Python 抛 OverflowError 而 JavaScript 得到 Infinity。建议把这些平方统一写成乘积（d = a - b; d * d），顺带也更快；改 assign_balanced_regions 时请同时让它拒绝非有限的平方距离，因为乘积溢出得到 inf 而不是异常，而 _assignment 在代价为无穷时不会结束（文件导入已由 imported_regions 的范围检查挡住，只有直接调用才会遇到）。",
+   "_min_pairwise_distance and ellipse_circumference_mm keep the TypeScript's d ** 2, and so do the cost matrix of assign_balanced_regions in registration.py and _outward_normal in sizing.py. The interface's JavaScript engine (measured under Node) gives the value of d * d for it, while CPython calls the platform's pow(d, 2.0), which on some platforms is one unit in the last place off for roughly one double in a thousand, so the last bit of values such as the minimum spacing can differ from the interface's, and which inputs differ depends on the C library. Ordinary numbers show no visible effect; only when the spacing requirement falls exactly on that last-bit boundary can the boolean spacing_safe come out the other way, and for a very large difference (beyond about 1.3e154) Python raises OverflowError where JavaScript gives Infinity. Suggested: write these squares as products (d = a - b; d * d), which is also faster; when changing assign_balanced_regions, let it also refuse a squared distance that is not finite, because an overflowing product gives inf and no exception, and _assignment does not end on infinite costs (file imports are already bounded by the range check in imported_regions, so only a direct call could meet it)."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/personalization.py",
+  "symbol": "_normalize_profile",
+  "kind": "robustness",
+  "title": [
+   "个体头型的颅顶高度没有范围检查",
+   "A subject's crown height has no range check"
+  ],
+  "text": [
+   "morph_layout_to_subject 拒绝 460–680 mm 之外的头围和 65–95 之外的 CI，但 _normalize_profile 对 vertex_height_mm 只要求是有限数，随后它按比例缩放所有高度。于是 0 会把耳平面以上的电极全部压到耳平面上，负值会把它们镜像到下方，并且只要有电极位于耳平面以下，负值就会让 math.sqrt 以“math domain error”失败。硬件参数接受 100–170 mm，界面的输入框也有界；只有直接给出头型参数的库调用者会遇到，属于误填才会出现的情形。建议在 _normalize_profile 中用一条点名颅顶高度的消息拒绝非正值（或 100–170 mm 之外的值），该范围内现在被接受的输入不变。",
+   "morph_layout_to_subject refuses a circumference outside 460–680 mm and a CI outside 65–95, but _normalize_profile only requires vertex_height_mm to be finite, and every height is then scaled by it. A value of 0 flattens every electrode above the ear plane onto it, a negative one mirrors them below it, and with any electrode below the ear plane a negative value makes math.sqrt fail with 'math domain error'. The hardware parameters accept 100–170 mm and the interface bounds its field; only a library caller who gives a profile directly meets this, and only with a mistyped value. Suggested: in _normalize_profile refuse a crown height that is not positive (or outside 100–170 mm) with a message that names it; inputs accepted now within that range are unchanged."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/personalization.py",
+  "symbol": "equator_measurements",
+  "kind": "simplicity",
+  "title": [
+   "赤道测量在 Python 中有两份，结果相差一个末位",
+   "The equator measurement exists twice, one bit apart"
+  ],
+  "text": [
+   "这里的 equator_measurements 按界面的算法（jsjson.hypot）求距离，而 jobs/head_measurements.py 里的同名函数用 math.dist，两者实现的是同一个定义 standard64-equator/1，结果可能相差一个末位（约 3e-14 mm）。这样小的差异实际上不影响最近头模的选择，只是同一个定义保存在两处。建议让服务一侧的函数通过 core 的这一份计算（或改用 jsjson.hypot），使列出的数值与界面逐位相同。另外，list.index 之后的 idx < 0 永远不成立，可以删去。",
+   "equator_measurements here computes distances the way the interface does (jsjson.hypot), while the function of the same name in jobs/head_measurements.py uses math.dist; both implement the one definition standard64-equator/1, and their results can differ in the last place (about 3e-14 mm). A difference that small does not in practice change which heads are nearest; it is one definition kept in two places. Suggested: let the service's function compute through the core one (or use jsjson.hypot) so that the listed values equal the interface's to the bit. Also, idx < 0 can never be true after list.index and can be removed."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/ranking.py",
+  "symbol": "rank_layouts",
+  "kind": "accuracy",
+  "title": [
+   "id 按码点排序，界面按 UTF-16 码元排序",
+   "Ids sort by code point here, by UTF-16 unit in the interface"
+  ],
+  "text": [
+   "rank_layouts 的四处排序比较的是 Python 字符串，即按码点；界面的 compareId 按 UTF-16 码元比较。当一个 id 含 U+E000–U+FFFF 的字符而另一个在同一位置含 U+FFFF 以上的字符时，两种顺序相反，并列的名次或“坐标完全相同时保留哪一个”就会与界面不同，而模块说明承诺两者一致。库里的记录 id 都是 ASCII，实际不会遇到。建议四处排序都用 id.encode('utf-16-be', 'surrogatepass') 作为键，与 schemas/coordinate_source.py 对键名的做法相同。",
+   "The four sorts in rank_layouts compare Python strings, that is by code point; the interface's compareId compares UTF-16 code units. When one id has a character in U+E000–U+FFFF where another has one above U+FFFF, the two orders are opposite, so a tie, or which of two items with identical coordinates is kept, can be decided differently from the interface, although the module's docstring promises the same choice. The library's record ids are ASCII, so this is not met in practice. Suggested: use id.encode('utf-16-be', 'surrogatepass') as the key in the four sorts, as schemas/coordinate_source.py does for key names."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/ranking.py",
+  "symbol": "rank_layouts",
+  "kind": "robustness",
+  "title": [
+   "超出双精度的 Python 整数使数值检查抛 OverflowError",
+   "A Python integer beyond a double raises OverflowError in number checks"
+  ],
+  "text": [
+   "coordinate_source.py 用 jsjson.to_number 读数，超出双精度的数成为无穷并被拒绝；而本文件的 _points 和 rank_layouts 以及 personalization.py、registration.py、sizing.py、electrode_design.py 的同类检查写的是 math.isfinite(float(v))，遇到 10**400 这样的整数会抛 OverflowError，而不是把该项按 invalid_coordinates 或 invalid_field_score 排除。只有直接从 Python 传入这种整数才会发生：jsjson.parse 读出的数字都是双精度，api.py 对自己的参数另有防护，所以可能性很低。建议这些检查改为 math.isfinite(jsjson.to_number(v))，sizing.py 的 _num_or_nan 也用 jsjson.to_number。",
+   "coordinate_source.py reads a number with jsjson.to_number, so one beyond a double becomes infinite and is refused; _points and rank_layouts here, and the like checks in personalization.py, registration.py, sizing.py and electrode_design.py, test math.isfinite(float(v)), which raises OverflowError for an integer such as 10**400 where the item should be left out as invalid_coordinates or invalid_field_score. It happens only when such an integer is passed from Python directly: jsjson.parse reads every number as a double, and api.py guards its own arguments, so it is unlikely. Suggested: use math.isfinite(jsjson.to_number(v)) in these checks, and jsjson.to_number in _num_or_nan of sizing.py."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/registration.py",
+  "symbol": "register_head_points",
+  "kind": "robustness",
+  "title": [
+   "空点集的配准以无意义的消息被拒绝",
+   "A registration of no points is refused with an unclear message"
+  ],
+  "text": [
+   "points 为空列表时，register_head_points 的循环在第二轮对空序列取 max()，抛出的是 max() 自己关于空序列的 ValueError。它仍是 ValueError，会被当作拒绝，但消息没有说明原因。文件导入总有 8 到 64 个点，只有以空点集直接调用 register_head_points 或 place_on_ernie 的调用者才会遇到。建议在 register_head_points 开头用一条专门的消息拒绝空列表。",
+   "With an empty points list, the loop of register_head_points takes max() of an empty sequence on its second pass, and the ValueError raised is max()'s own about an empty sequence. It is still a ValueError and is treated as a refusal, but the message does not say what is wrong. File imports always give 8 to 64 points; only a caller that passes no points to register_head_points or place_on_ernie directly meets it. Suggested: refuse an empty list at the top of register_head_points with a message of its own."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/registration.py",
+  "symbol": "register_head_points",
+  "kind": "simplicity",
+  "title": [
+   "两处手写了 ernie_landmarks 已提供的标志点字典",
+   "Two functions rebuild the dict that ernie_landmarks returns"
+  ],
+  "text": [
+   "register_head_points 和 place_on_ernie 各自从 mapping['landmarks']['native_mm'] 手工拼出 NAS、LPA、RPA 三个标志点的字典，而同一文件的 ernie_landmarks(mapping) 返回的正是这个字典。结果没有问题，只是重复。建议两处分别写成 ernie_landmarks(surface.mapping) 和 ernie_landmarks(mapping)。",
+   "register_head_points and place_on_ernie each build the dict of the three landmarks NAS, LPA and RPA by hand from mapping['landmarks']['native_mm'], although ernie_landmarks(mapping) in the same file returns exactly that dict. Nothing is wrong with the result; it is repetition. Suggested: write ernie_landmarks(surface.mapping) and ernie_landmarks(mapping) in the two places."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/sizing.py",
+  "symbol": "",
+  "kind": "robustness",
+  "title": [
+   "默认硬件参数是可被改写的嵌套字典",
+   "Default hardware parameters are a mutable nested dict"
+  ],
+  "text": [
+   "DEFAULT_HARDWARE_PARAMETERS 是普通的嵌套 dict，coerce_hardware_parameters(None) 复制它，is_example_hardware_parameter 和 size_outline_scale 也拿它作比较。进程内任何代码一旦改写其中一个值，此后的默认参数和“示例值”标记都会跟着变；界面一侧的同名常量是深度冻结的。包内目前没有代码改写它，所以这只是防御性的改进。建议模块内保留一份私有深拷贝供默认值和比较使用，或用 types.MappingProxyType 逐层包装。该文件不在任何计算进程的闭包内，不影响已保存结果的键。",
+   "DEFAULT_HARDWARE_PARAMETERS is a plain nested dict that coerce_hardware_parameters(None) copies and that is_example_hardware_parameter and size_outline_scale compare against. If any code in the process changes one of its values, the defaults and the example-value markers of every later report change with it; the interface freezes its constant of the same name deeply. Nothing in the package writes to it today, so this is a defensive improvement. Keep a private deep copy for the defaults and the comparisons, or wrap each level in types.MappingProxyType. The file is in no worker closure, so no key of a saved result changes."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/sizing.py",
+  "symbol": "analyze_hardware_sizing",
+  "kind": "simplicity",
+  "title": [
+   "头壳需覆盖的位置列表写了两遍",
+   "The positions a shell must cover are built twice"
+  ],
+  "text": [
+   "analyze_hardware_sizing 和 electrode_local_frame 用相同的十几行代码构造候选位置列表（one_size_universal 时为五个头型原型，否则为 M、长头、短头加两个由 three_size_tier_factor 插值的点）。现在两处一致，结果没有问题；但日后只改一处，行程和局部坐标系的切向就会按不同的点计算。建议提取为一个私有函数供两处调用，其后的循环有意不同（与界面的实现逐一对应），保持原样。该文件不在任何计算进程的闭包内，不影响已保存结果的键。",
+   "analyze_hardware_sizing and electrode_local_frame build the list of candidate positions (all five archetypes for one_size_universal, otherwise M, dolicho, brachy and the two points interpolated with three_size_tier_factor) with the same lines, well over a dozen. They agree today and no result is wrong, but a change made in one place only would leave the stroke and the frame's tangent computed on different points. Extract the list into one private function used by both; the loops that follow differ on purpose, to match the interface, and should stay. The file is in no worker closure, so no key of a saved result changes."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/sizing.py",
+  "symbol": "coerce_hardware_parameters",
+  "kind": "robustness",
+  "title": [
+   "参数组不是字典时抛 TypeError 而非列出问题",
+   "A parameter group that is not a mapping raises TypeError"
+  ],
+  "text": [
+   "coerce_hardware_parameters 检查了 raw 是映射，但对其中的 rigid_pod、spring_plunger、sizes、shapes 以及每个尺码和形状不作检查就调用 _pick 和 .get，所以 {'rigid_pod': 5} 得到 TypeError，{'sizes': 'S'} 得到 AttributeError。界面的 TypeScript 把这类值读作缺失，由 validateHardwareParameters 列出各项问题。只有从 Python 传入畸形参数字典的库调用者会遇到。建议把不是 Mapping 的组、尺码或形状当作空字典处理，使其中的值成为 NaN，由 validate_hardware_parameters 点名报告。",
+   "coerce_hardware_parameters checks that raw is a mapping but then calls _pick and .get on its rigid_pod, spring_plunger, sizes, shapes and each size and shape without that check, so {'rigid_pod': 5} gives a TypeError and {'sizes': 'S'} an AttributeError. The interface's TypeScript reads such a value as missing, and validateHardwareParameters lists the problems. Only a library caller that passes a malformed parameter dict from Python meets it. Suggested: take a group, size or shape that is not a Mapping as an empty dict, so that its values become NaN and validate_hardware_parameters names them."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/sizing.py",
+  "symbol": "coerce_hardware_parameters",
+  "kind": "simplicity",
+  "title": [
+   "每个读取函数都重新规范化整套参数",
+   "Every accessor normalizes the whole parameter set again"
+  ],
+  "text": [
+   "hardware_parameter_value、hardware_parameter_source、hardware_parameter_sources、changed_hardware_parameter_keys、classify_pod_mount 和 pod_mount_label 各自对调用者已规范化过的参数再调用一次 coerce_hardware_parameters，is_example_hardware_parameter 则经由 hardware_parameter_value 调用两次。一次 64 电极的 analyze_hardware_sizing 因此把同一个结构重建近两百次；耗时很小（毫秒级），结果也正确，但流程不易读。建议每个公开函数只规范化一次，再用作用于规范化字典的私有辅助函数（取值、是否示例值、来源、安装方式分类）完成其余工作。该文件不在任何计算进程的闭包内，不影响已保存结果的键。",
+   "hardware_parameter_value, hardware_parameter_source, hardware_parameter_sources, changed_hardware_parameter_keys, classify_pod_mount and pod_mount_label each call coerce_hardware_parameters on a value their caller has already normalized, and is_example_hardware_parameter does so twice through hardware_parameter_value. One analyze_hardware_sizing on 64 electrodes therefore rebuilds the same structure close to two hundred times; the cost is milliseconds and the results are right, but the flow is hard to follow. Let each public function normalize once and do the rest through private helpers that take the normalized dict (value, example test, source, mount classification). The file is in no worker closure, so no key of a saved result changes."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/surface.py",
+  "symbol": "connected_components",
+  "kind": "documentation",
+  "title": [
+   "连通分量的编号顺序与文档字符串不符",
+   "Component labels do not follow the documented order"
+  ],
+  "text": [
+   "connected_components 的文档字符串说标号按各分量首个顶点的升序分配，而实际标号来自并查集根的 np.unique，按秩合并并不保证根是最小顶点。例如五个顶点加一个面 [4, 0, 3] 时返回 [2, 0, 1, 2, 2]，按文档应为 [0, 1, 2, 0, 0]。分量个数和划分都正确、结果确定，包内目前也没有代码依赖编号顺序。建议按首次出现重新编号（np.unique 加 return_index），或把文档字符串改为“标号随各分量的根”。此改动会改变已保存结果的键（该文件在三个计算进程的闭包内，改文档字符串也一样），宜与下一次计划中的键变更一起做。",
+   "The docstring of connected_components says labels are assigned in increasing order of each component's first vertex, but the labels come from np.unique of the union-find roots, and union by rank does not keep the smallest vertex as root. With five vertices and the single face [4, 0, 3] it returns [2, 0, 1, 2, 2] where the docstring implies [0, 1, 2, 0, 0]. The count and the partition are right and deterministic, and no code in the package depends on the order today. Either relabel by first occurrence (np.unique with return_index) or let the docstring say that labels follow each component's root. This change alters the keys of saved results (the file is in three worker closures, and a docstring edit counts too), so it is best made together with the next planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/geometry/surface.py",
+  "symbol": "edge_incidence_counts",
+  "kind": "simplicity",
+  "title": [
+   "面数组的检查写了三遍，四个别名无人使用",
+   "Face-array checks are written three times; four aliases are unused"
+  ],
+  "text": [
+   "edge_incidence_counts 重复了 _validated_mesh_arrays 对三角面数组的形状、整数类型和下标范围检查，packing_pilot._validated_faces 又写了第三遍（另外要求数组非空），之后还会调用再次检查的 edge_incidence_counts。模块末尾的别名 triangle_areas_m2、total_surface_area_m2、vertex_area_weights_m2 和 surface_mesh_qc 除了出现在 __all__ 里，在仓库内没有使用者。结果没有错误，但面数组的规则一旦调整（例如接受哪些整数类型）就要在两个文件的三处同步修改。建议在 surface.py 里设一个 _validated_faces(triangles, vertex_count=None) 供三处共用（packing_pilot 保留自己的非空检查），并删去四个别名及其 __all__ 条目。此改动会改变已保存结果的键，宜与下一次计划中的键变更一起做，不必单独进行。",
+   "edge_incidence_counts repeats the shape, integer-type and index-range checks that _validated_mesh_arrays makes on the triangle array, and packing_pilot._validated_faces writes them a third time (adding that the array is not empty) before calling edge_incidence_counts, which checks again. The aliases triangle_areas_m2, total_surface_area_m2, vertex_area_weights_m2 and surface_mesh_qc at the end of the module appear in __all__ but have no user in the repository. No result is wrong, but a change of the rule for a face array (which integer types are accepted, say) has to be made in three places of two files. One _validated_faces(triangles, vertex_count=None) in surface.py could serve all three (packing_pilot keeping its own non-empty check), and the four aliases could go with their __all__ entries. This change alters the keys of saved results, so it belongs with the next planned key change and is not worth one of its own."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "",
+  "kind": "documentation",
+  "title": [
+   "jsmath 的几处注释与代码不符",
+   "Several jsmath comments do not match the code"
+  ],
+  "text": [
+   "_kernel_cos 里留有两行含“Wait:”、对 qx 的写法表示疑问的工作笔记，而代码是对的（即 k_cos.c 的 INSERT_WORDS(qx, ix - 0x00200000, 0)）。2/π 表的注释写 1144 位，实际是 384 个十六进制数字即 1536 位；几处注释和 _rem_pio2_large 的文档字符串把中等范围的上界写成 2^19·π/2（FDLIBM 自己的注释也这样写），而判断 ix <= 0x413921FB 对应的是 2^20·π/2（约 1,647,099）。模块文档字符串列出 atan2、acos、sin、cos 为逐位移植，却没有提到 exp。这些都不影响结果，但读者无法判断注释里的疑问是否已解决。建议把两行笔记换成一句说明（qx 为 x/4 且低位字清零，同 k_cos.c），改正两个数字，并在文档字符串里补上 exp。该文件不在任何计算进程的闭包内。",
+   "_kernel_cos carries two working notes containing 'Wait:' that question how qx is formed, while the code is right (it is k_cos.c's INSERT_WORDS(qx, ix - 0x00200000, 0)). The comment on the 2/pi table says 1144 bits where the table has 384 hexadecimal digits, 1536 bits; several comments and the docstring of _rem_pio2_large give the end of the medium range as 2^19*pi/2 (as FDLIBM's own comment does) where the test ix <= 0x413921FB means 2^20*pi/2, about 1,647,099. The module docstring names atan2, acos, sin and cos as bit-for-bit ports and leaves out exp. None of this changes a result, but a reader cannot tell whether the doubt in the notes was settled. Replace the two notes by one line (qx is x/4 with the low word cleared, as in k_cos.c), correct the two numbers and name exp in the docstring. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "_rem_pio2",
+  "kind": "accuracy",
+  "title": [
+   "sin、cos 在 π/2 整数倍附近与 V8 差末位",
+   "sin and cos are one ulp off V8 near multiples of pi/2"
+  ],
+  "text": [
+   "FDLIBM（以及 V8）的 __ieee754_rem_pio2 在 n < 32 且 x 的高位字不等于 n·π/2 的高位字时直接取 y0 = r - w，不做抵消检查；_rem_pio2 没有这条捷径，总是检查并在抵消超过 16 位时做第二轮约化。于是在 n 为 2 到 31、x 相对距离 n·π/2 约 2^-16 以内的窄带里，结果偶尔与 V8 差 1 ulp，例如 jsmath.sin(-3.1415889526899283) 得 -3.700899864903181e-06，而 Math.sin 得 -3.7008998649031806e-06。这种情况很少（该窄带内约二十万分之一，随机自变量几乎遇不到），现有调用者的结果经 toFixed(2) 输出，没有可见差别；不符的是模块文档字符串所说的逐位移植。建议补上 32 项的 npio2_hw 表和对应分支，并增加与 Node 的逐位比较测试（在 x86-64 上运行，因为部分平台会融合乘加）。该文件不在任何计算进程的闭包内。",
+   "FDLIBM's (and V8's) __ieee754_rem_pio2 takes y0 = r - w without the cancellation check when n < 32 and the high word of x is not that of n*pi/2; _rem_pio2 has no such shortcut and always checks, running a second reduction round when more than 16 bits cancel. In a narrow band (n from 2 to 31, x within about 2^-16 relative of n*pi/2) the result now and then differs from V8's by one ulp: jsmath.sin(-3.1415889526899283) gives -3.700899864903181e-06 where Math.sin gives -3.7008998649031806e-06. The case is rare (about one argument in two hundred thousand inside that band, practically never for random arguments) and today's callers write the result with toFixed(2), so nothing visible changes; what does not hold is the bit-for-bit port the module docstring states. Add the 32-entry npio2_hw table with its branch, and a test that compares with Node bit for bit (on x86-64, since some platforms fuse multiply and add). The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "_rem_pio2_large",
+  "kind": "accuracy",
+  "title": [
+   "大自变量的 sin、cos 约化不是 FDLIBM 的算法",
+   "Large-argument reduction for sin and cos is not FDLIBM's"
+  ],
+  "text": [
+   "自变量绝对值超过 2^20·π/2（约 1.647e6）时，_rem_pio2_large 用精确算术求余数并返回正确舍入的 y0；FDLIBM 的 __kernel_rem_pio2 则在双精度下累加 24 位分段，少数情况下给出相邻的浮点数。两者之后的内核舍入不同，因此约万分之六的大自变量结果与 V8 差 1 ulp，例如 jsmath.sin(-5.96291075120148e+222) 得 0.7291147491144265，而 Node 得 0.7291147491144264。这里的实现其实更精确，目前也没有调用者传这么大的自变量；不符的只是文档所说的逐位移植。建议移植 __kernel_rem_pio2（约 110 行），或在文档字符串里写明超过该界限时结果与 V8 相差不超过 1 ulp 而非相等。该文件不在任何计算进程的闭包内。",
+   "For arguments above 2^20*pi/2 (about 1.647e6) _rem_pio2_large computes the remainder exactly and returns its correctly rounded y0, whereas FDLIBM's __kernel_rem_pio2 sums 24-bit pieces in double arithmetic and in a small share of cases returns the neighbouring double. The kernels then round differently, so about 0.06 % of large arguments give a result one ulp from V8's: jsmath.sin(-5.96291075120148e+222) returns 0.7291147491144265 where Node returns 0.7291147491144264. This implementation is the more exact of the two and no caller passes such arguments today; only the stated bit-for-bit port does not hold. Either port __kernel_rem_pio2 (about 110 lines) or say in the docstring that above this bound the result is within one ulp of V8's and not equal to it. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "_set_hi",
+  "kind": "simplicity",
+  "title": [
+   "_set_hi 没有调用者",
+   "_set_hi is never called"
+  ],
+  "text": [
+   "_set_hi 定义在 _set_lo 旁边，但源码和测试里都没有调用它，只有 _set_lo 被 acos 使用。建议删去这三行。该文件不在任何计算进程的闭包内，不影响已保存结果的键。",
+   "_set_hi is defined beside _set_lo but nothing in the source or the tests calls it; only _set_lo is used, by acos. The three lines can be deleted. The file is in no worker closure, so no key of a saved result changes."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "graphemes",
+  "kind": "accuracy",
+  "title": [
+   "字素簇切分对部分文字与 UAX #29 不同",
+   "Grapheme segmentation departs from UAX #29 for some scripts"
+  ],
+  "text": [
+   "_gcb 用一般类别和少数区间近似 Grapheme_Cluster_Break，而不是读取该属性本身：属于 SpacingMark 的字母（U+0E33、U+0EB3）和 Prepend（U+0D4E）被当作 Other，该属性排除的 Mc 字符（U+102B、U+102C）被当作 SpacingMark，合字规则 GB9c 没有实现；_is_extended_pictographic 的区间也多收和漏收了一些字符。结果是泰文、老挝文、天城文等印度系文字、缅文以及部分表情序列的簇数与 Intl.Segmenter 不同，例如 graphemes('\\u0e19\\u0e49\\u0e33') 得 2 个簇而应为 1 个。影响限于用这些文字写的长图题：SVG 里标题的截断位置与界面不同，数值结果不受影响；拉丁文、中日韩文、谚文和常见表情一致。建议从某一版 Unicode 的 UCD 文件生成 Grapheme_Cluster_Break、Extended_Pictographic 和 Indic_Conjunct_Break 表并实现 GB9c；或者保留近似，但在 _gcb 和 graphemes 两处文档字符串里说明并列出有差异的文字。该文件不在任何计算进程的闭包内。",
+   "_gcb approximates Grapheme_Cluster_Break from general categories and a few ranges and does not read the property itself: letters that are SpacingMark (U+0E33, U+0EB3) or Prepend (U+0D4E) come out as Other, Mc characters the property excludes (U+102B, U+102C) come out as SpacingMark, and the conjunct rule GB9c is absent; the ranges of _is_extended_pictographic also include some characters and miss others. Thai, Lao, Devanagari and other Indic scripts, Burmese and some emoji sequences are therefore segmented differently from Intl.Segmenter: graphemes('\\u0e19\\u0e49\\u0e33') returns 2 clusters where 1 is right. The effect is limited to long figure titles in those scripts, which are clipped at another place in the SVG than in the interface; numbers are not affected, and Latin, CJK, Hangul and common emoji agree. Generate the Grapheme_Cluster_Break, Extended_Pictographic and Indic_Conjunct_Break tables from the UCD files of one Unicode version and add GB9c; or keep the approximation, say so in the docstrings of _gcb and graphemes and list the scripts that differ. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "js_number",
+  "kind": "robustness",
+  "title": [
+   "js_number 对超大进制字面量抛出异常",
+   "js_number raises on radix literals beyond the double range"
+  ],
+  "text": [
+   "js_number 对十六进制、二进制和八进制字面量用 float(int(s[2:], 16)) 这类写法，整数超出最大双精度数时抛出 OverflowError，而 JavaScript 的 Number() 给 Infinity；_js_item_to_string 对数组里的超大整数做 float(value) 也是同样的结果，尽管 js_number 对单独的整数已经捕获了这个错误。例如 js_number('0x' + 'f' * 300) 和 js_number([10 ** 400]) 抛出异常，而 js_number(10 ** 400) 返回 inf。这要求输入里出现几百位的进制数（十六进制需超过 256 位），很少见，后果是出现回溯而不是提示信息。建议两处都用与整数分支相同的 try/except，溢出时返回无穷大（数组项则写成 'Infinity' 或 '-Infinity'）。该文件不在任何计算进程的闭包内。",
+   "js_number converts hexadecimal, binary and octal literals with float(int(s[2:], 16)) and the like, which raises OverflowError when the integer exceeds the largest double, where JavaScript's Number() gives Infinity; _js_item_to_string does float(value) on a huge integer inside an array with the same effect, although js_number already catches this error for a bare integer. js_number('0x' + 'f' * 300) and js_number([10 ** 400]) raise, while js_number(10 ** 400) returns inf. It takes a literal of several hundred digits in the input (more than 256 hexadecimal digits), which is rare, and the consequence is a traceback where a message was meant. Use the same try/except as the integer branch in both places and return infinity on overflow (for an array item, write 'Infinity' or '-Infinity'). The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "to_fixed",
+  "kind": "robustness",
+  "title": [
+   "to_fixed 结果超过 28 位数字时抛出异常",
+   "to_fixed raises when the result has more than 28 digits"
+  ],
+  "text": [
+   "to_fixed 在默认的十进制上下文里调用 d.quantize，结果需要超过 28 位数字时会抛出 decimal.InvalidOperation，例如 to_fixed(1.0, 28) 或 to_fixed(1e20, 8)，而 JavaScript 分别返回 '1.0000000000000000000000000000' 和 '100000000000000000000.00000000'。项目内的调用只用 0 到 4 位小数、数值也小，走不到这里；不成立的是文档字符串写的 0 到 100 位。建议给 quantize 传一个精度足够的上下文（Context(prec=200) 可覆盖 21 + 100 位），或者收窄文档里的范围。该文件不在任何计算进程的闭包内。",
+   "to_fixed calls d.quantize in the default decimal context, which raises decimal.InvalidOperation when the result needs more than 28 digits: to_fixed(1.0, 28) and to_fixed(1e20, 8) raise where JavaScript returns '1.0000000000000000000000000000' and '100000000000000000000.00000000'. The project's calls use 0 to 4 digits on small values and never reach this; what does not hold is the range 0 to 100 in the docstring. Give quantize a context with enough precision (Context(prec=200) covers 21 + 100 digits), or narrow the documented range. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "to_fixed",
+  "kind": "accuracy",
+  "title": [
+   "to_fixed 把无穷大写成 'null'",
+   "to_fixed writes an infinity as 'null'"
+  ],
+  "text": [
+   "对 |x| >= 1e21，to_fixed 返回 number_to_string(x)，那是 JSON 的写法，非有限数写成 'null'；JavaScript 的 toFixed 返回 'Infinity' 或 '-Infinity'。因此 to_fixed(math.inf, 2) 得 'null'，fixed_2(math.inf) 得 NaN 而不是无穷大。只有非有限值进入消息文字或图形坐标时才看得到，例如标志点坐标荒谬时的一条拒绝消息里出现 null 而界面写 Infinity。建议像 to_precision 那样，在 1e21 分支之前先返回 'Infinity' 或 '-Infinity'。该文件不在任何计算进程的闭包内。",
+   "For |x| >= 1e21 to_fixed returns number_to_string(x), the JSON writer, which gives 'null' for a number that is not finite; JavaScript's toFixed returns 'Infinity' or '-Infinity'. So to_fixed(math.inf, 2) is 'null' and fixed_2(math.inf) is NaN where JavaScript gives Infinity. It shows only when a non-finite value reaches a message or a figure coordinate, for example a refusal message for absurd landmark coordinates that reads null where the interface says Infinity. Return 'Infinity' or '-Infinity' before the 1e21 branch, as to_precision already does. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/jsmath.py",
+  "symbol": "to_precision",
+  "kind": "accuracy",
+  "title": [
+   "to_precision 在高精度下舍入两次",
+   "to_precision rounds twice at high precisions"
+  ],
+  "text": [
+   "to_precision 在 Decimal 默认的 28 位上下文里计算 d / scale，商先被舍入一次，随后 to_integral_value(ROUND_HALF_UP) 再舍入一次。精度越高，第一次舍入越容易造出或破坏一个“恰好一半”的情况（约从 24 位起实际可见），29 位以上则第 28 位之后全是零，例如 to_precision(0.1, 30) 得 '0.100000000000000005551115123100'，而 JavaScript 为 '...123126'。项目内只用精度 4 和 6，在那里出错的机会可以忽略；不成立的是文档字符串写的 1 到 100 的范围。建议在足够宽的上下文里（双精度数最多 767 位有效数字，可取 prec=1100）对精确值只舍入一次，或者把支持范围写成 1 到 21。该文件不在任何计算进程的闭包内。",
+   "to_precision evaluates d / scale in Decimal's default 28-digit context, so the quotient is rounded once there and to_integral_value(ROUND_HALF_UP) rounds it again. The higher the precision, the more easily the first rounding makes or breaks a tie (visible in practice from about 24 digits), and from 29 on every digit after the 28th is zero: to_precision(0.1, 30) returns '0.100000000000000005551115123100' where JavaScript gives '...123126'. The project uses precisions 4 and 6 only, where the chance of an error is negligible; what does not hold is the range 1 to 100 that the docstring states. Round once on the exact value in a context wide enough for a double's 767 significant digits (prec=1100, say), or state the supported range as 1 to 21. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/layout_search_metrics.py",
+  "symbol": "",
+  "kind": "documentation",
+  "title": [
+   "模块文档字符串仍在描述固定 64 电极的引擎",
+   "The module docstring still describes a fixed-64 engine"
+  ],
+  "text": [
+   "模块开头的文档字符串写着“fixed-64 coordinate exchange”“its own 63-dimensional reference-free field”和“the retained 63 electrodes”，ExchangeScores 的说明也写“the other 63 occupied points”。实际上引擎对 2 到 64 之间的任意 K 个电极用 K-1 个对比计分，代码和 make_state 等方法的文档字符串是对的。读者看了开头会以为少于 64 个电极的状态不受支持，而少于 64 个电极的搜索和评价正是经由这个类运行。建议把开头和 ExchangeScores 的说明改写为 K 个电极。此改动会改变已保存结果的键（只改文档字符串也会使六个计算进程的键变化），宜在下一次计划中的键变更编辑该文件时一并完成。",
+   "The docstring at the head of the module says 'fixed-64 coordinate exchange', 'its own 63-dimensional reference-free field' and 'the retained 63 electrodes', and ExchangeScores says 'the other 63 occupied points'. The engine in fact scores any K from 2 to 64 electrodes with K-1 contrasts, which the code and the docstrings of make_state and other methods describe correctly. A reader of the head concludes that states of fewer than 64 electrodes are not supported, while searches and evaluations with fewer than 64 electrodes run through this class. Reword the head and the ExchangeScores line for K electrodes. This change alters the keys of saved results (a docstring edit alone moves the keys of six workers), so do it when the file is next edited for a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/layout_search_metrics.py",
+  "symbol": "LayoutScoreState",
+  "kind": "robustness",
+  "title": [
+   "比较或哈希两个引擎状态会抛出异常",
+   "Comparing or hashing two engine states raises"
+  ],
+  "text": [
+   "LayoutScoreState、ExchangeScores 和 PartialScoreState 是 @dataclass(frozen=True)，自动生成的 __eq__ 和 __hash__ 作用在 numpy 数组字段上：对两个不同的对象，a == b 或 a in [b] 抛出 ValueError，hash(a) 抛出 TypeError。core/types.py 里持有数组的类正因如此声明了 eq=False。目前 src 中没有代码比较或哈希这些状态，要等第一段这样做的代码出现才会碰到。建议三个类都改为 @dataclass(frozen=True, eq=False)，按对象身份比较。此改动会改变已保存结果的键，宜与下一次计划中的键变更一起做。",
+   "LayoutScoreState, ExchangeScores and PartialScoreState are @dataclass(frozen=True), so the generated __eq__ and __hash__ work on fields that are numpy arrays: for two distinct objects a == b and a in [b] raise ValueError, and hash(a) raises TypeError. core/types.py declares its array-holding classes with eq=False for this reason. Nothing in src compares or hashes these states today, so the matter waits for the first code that does. Declare the three classes with @dataclass(frozen=True, eq=False), which compares by identity. This change alters the keys of saved results, so it belongs with the next planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/layout_search_metrics.py",
+  "symbol": "LayoutSearchMetrics",
+  "kind": "simplicity",
+  "title": [
+   "引擎里有四段重复代码并重算已存的数组",
+   "The engine repeats four blocks and recomputes stored arrays"
+  ],
+  "text": [
+   "score_exchanges 和 score_additions 中计算每个候选点敏感度尾值并构造 ExchangeScores 的一段完全相同；score_exchanges 和 best_pruned_exchange 中求保留电极逆矩阵的一段也相同；information_retention 和 tail_dual_certificate 重复了 _indices(value, count=None) 的检查；_tails 每次调用都重新计算有效源的归一化权重和参考幅值，而构造函数已把它们存为 _valid_weights_norm 和 _valid_ref_bipolar；make_state 与 make_partial_state 的函数体几乎相同（只差个数检查、一条消息和返回的类）。今天各份副本一致、结果正确，但改动候选尾值的计分方式（比如分块）就得在两处同步修改。建议提取“候选尾值”和“保留电极逆矩阵”两个方法，两处改用 _indices(..., count=None)，并让 _tails 读取已存的数组；这些都不改变任何算术运算。合并两种状态类型还牵涉搜索和联合引擎，可另行决定。此改动会改变已保存结果的键，宜只与下一次计划中的键变更一起做。",
+   "The block that scores the sensitivity tail of every candidate and builds ExchangeScores is identical in score_exchanges and score_additions; the inverse over the retained electrodes is identical in score_exchanges and best_pruned_exchange; information_retention and tail_dual_certificate repeat the checks of _indices(value, count=None); _tails recomputes on every call the normalized weights and reference amplitudes of the valid sources that the constructor already stores as _valid_weights_norm and _valid_ref_bipolar; and make_state and make_partial_state have nearly the same body (they differ in the size check, one message and the class returned). The copies agree today and the results are right, but a change to how candidate tails are scored (the chunking, say) must be made twice. Extract a method for the candidate tails and one for the retained inverse, use _indices(..., count=None) in the two places and let _tails read the stored arrays; none of this changes an arithmetic operation. Merging the two state types also touches the search and the joint engine and can be decided separately. This change alters the keys of saved results, so it should only go with the next planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/layout_search_metrics.py",
+  "symbol": "_benchmark_cli",
+  "kind": "simplicity",
+  "title": [
+   "未使用的基准命令把早期模块留在六个闭包里",
+   "An unused benchmark command keeps an old module in six closures"
+  ],
+  "text": [
+   "_benchmark_cli 和文件末尾的 __main__ 入口没有调用者也没有文档，它读取的成员 layout_leadfield_row_indices 在仓库别处不再出现。函数内部的导入是 src 中对 prototype_metrics 的唯一导入，而闭包把函数内的导入也算在内，所以 prototype_metrics.py 留在含有本引擎的六个计算进程的闭包里：哪怕只改它的一处注释，这六个进程的已保存结果都会不再匹配，尽管它们不执行其中任何一行。该函数还在一个声明“不读文件”的包里读文件，并需要两处测试例外；cache_bytes 和 construction_seconds 只有它读取。建议删除该函数和 __main__ 入口，连同 time 导入、construction_seconds 和 cache_bytes，重新生成 closures.json，并去掉两处测试例外；与原始函数的对照仍由测试保留。此改动会改变已保存结果的键，宜与下一次计划中的键变更一起做。",
+   "_benchmark_cli and the __main__ guard at the end of the file have no caller and no documentation, and the member it reads, layout_leadfield_row_indices, appears nowhere else in the repository. Its nested import is the only import of prototype_metrics in src, and closures count imports inside functions, so prototype_metrics.py stays in the six worker closures that hold this engine: correcting a comment there would stop the saved results of those six workers from matching, although none of them executes a line of it. The function also reads files in a package that declares it reads none and needs two test exceptions; cache_bytes and construction_seconds are read by it alone. Delete the function and the guard with the time import, construction_seconds and cache_bytes, regenerate closures.json and drop the two test exceptions; the comparison with the original function stays in the tests. This change alters the keys of saved results, so it belongs with the next planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/layout_search_metrics.py",
+  "symbol": "combine_search_objective",
+  "kind": "robustness",
+  "title": [
+   "标量 min 目标忽略为 NaN 的敏感度尾值",
+   "The scalar min objective ignores a NaN sensitivity tail"
+  ],
+  "text": [
+   "combine_search_objective 在 objective_mode=\"min\" 的标量分支用 Python 的 min，第二个参数为 NaN 时返回第一个：combine_search_objective(0.7, float('nan')) 得 0.7，而数组分支（np.minimum）和 composite 模式都得 NaN。引擎自己用 NaN 表示敏感度尾值不可用，所以标量路径把“没有尾值”读成了“尾值不构成限制”。目前的两处标量调用（_best_pruned_from_retained 和半径搜索里的一处）在调用前都已检查尾值有限，今天没有调用者受影响，这只是内部函数的潜在不一致。建议标量分支改为 float(np.minimum(field_relative, sensitivity_tail))，对有限输入给出同一个浮点数。此改动会改变已保存结果的键，宜与下一次计划中的键变更一起做。",
+   "In the scalar branch of objective_mode=\"min\", combine_search_objective uses Python's min, which returns its first argument when the second is NaN: combine_search_objective(0.7, float('nan')) gives 0.7, while the array branch (np.minimum) and the composite mode give NaN. The engine itself reports an unavailable sensitivity tail as NaN, so the scalar path reads 'no tail' as 'the tail does not limit'. The two scalar calls today (in _best_pruned_from_retained and in the radius search) both check that the tail is finite beforehand, so no caller is affected; it is a latent inconsistency of an internal function. Use float(np.minimum(field_relative, sensitivity_tail)) in the scalar branch, which gives the same double for finite inputs. This change alters the keys of saved results, so it belongs with the next planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/metrics.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "lower_cvar 与 passes_ar 只有测试在用",
+   "lower_cvar and passes_ar are used only by tests"
+  ],
+  "text": [
+   "lower_cvar 和 passes_ar 在 src 与 scripts 中没有调用者，只有 tests/test_metrics.py 使用它们（实际使用的是 weighted_lower_cvar，AR 规则由界面自己判定）。这个文件在 16 个计算进程中 13 个的闭包里，所以这两个函数的任何改动都会换键而不改变任何结果。建议在下一次本来就要换键的修改中连同它们的测试一起删除，或者保留并接受这一代价。此改动会改变已保存结果的键，不值得单独做。",
+   "lower_cvar and passes_ar have no caller in src or scripts; only tests/test_metrics.py uses them (weighted_lower_cvar is the one in use, and the AR rule is applied by the interface itself). The file is in the closures of 13 of the 16 workers, so any edit to these two functions moves keys without changing a result. Suggested: remove them and their tests together with the next change that moves keys anyway, or keep them and accept the cost. This change alters the keys of saved results, so it is not worth doing alone."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/metrics.py",
+  "symbol": "weighted_lower_cvar",
+  "kind": "robustness",
+  "title": [
+   "权重之和溢出时 weighted_lower_cvar 返回 0.0",
+   "weighted_lower_cvar returns 0.0 when the weight sum overflows"
+  ],
+  "text": [
+   "weighted_lower_cvar 逐个检查权重是否有限，然后求和；和溢出为无穷大时能通过 float(mass.sum()) <= 0 的检查，mass 除以无穷大后每个概率都是 0，循环什么也不加，函数不报错地返回 0.0。例如 weighted_lower_cvar([1., 2.], [1e308, 1e308], .5) 得 0.0，应为 1.0。这需要接近 1e308 的权重，普通大小的皮层面积权重不会遇到，实际上不影响任何人；同一包里另外几个内核为此先除以最大权重。建议对非有限的权重和用现有的 ValueError 拒绝，这不改变任何结果（先除以最大值也可行，但会改动普通结果的末位）。此改动会改变已保存结果的键（该文件在十三个计算进程的闭包内），宜与下一次计划中的键变更一起做。",
+   "weighted_lower_cvar checks the weights finite one by one and then sums them; a sum that overflows to infinity passes the test float(mass.sum()) <= 0, dividing by it makes every probability 0, the loop adds nothing and the function returns 0.0 without an error. weighted_lower_cvar([1., 2.], [1e308, 1e308], .5) returns 0.0 where 1.0 is right. It takes weights near 1e308, which cortical area weights of ordinary size never are, so in practice nobody is affected; other kernels of the same package divide by the largest weight first for this case. Refuse a non-finite sum with the existing ValueError, which changes no result (dividing by the maximum first would also work but moves the last bits of ordinary results). This change alters the keys of saved results (the file is in thirteen worker closures), so it belongs with the next planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/metrics/scoring.py",
+  "symbol": "",
+  "kind": "documentation",
+  "title": [
+   "评分 Protocol 比半径搜索的实际调用窄",
+   "Scorer Protocols are narrower than what the radius search calls"
+  ],
+  "text": [
+   "LayoutScorer、IncrementalScorer 和 PrunedScorer 的签名没有写出半径搜索实际用到的内容：score_additions 的 include_sensitivity= 与 include_information=，best_pruned_exchange 和 best_pruned_addition 的 tol= 与 dual_hint=，以及 tail_dual_certificate 方法。严格按这三个 Protocol 写的新评价引擎能通过 isinstance，却会在 bounded_radius_search 里以 TypeError 或 AttributeError 失败；只有编写新引擎的人会遇到。docs/developer-guide.md 的“新评分引擎”一行已提到两个 include_ 关键字和 tail_dual_certificate，可以先补上 tol= 和 dual_hint=（文档不换键）。把这些关键字和方法写进 Protocol 签名则要修改本文件，此改动会改变已保存结果的键，宜与下一次换键的修改一起做。",
+   "The signatures of LayoutScorer, IncrementalScorer and PrunedScorer leave out what the radius search really uses: include_sensitivity= and include_information= of score_additions, tol= and dual_hint= of best_pruned_exchange and best_pruned_addition, and the method tail_dual_certificate. A new scoring engine written exactly to the three Protocols passes isinstance and then fails inside bounded_radius_search with TypeError or AttributeError; only someone writing a new engine meets this. The \"new scoring engine\" row of docs/developer-guide.md already names the two include_ keywords and tail_dual_certificate, and tol= and dual_hint= can be added there now (documentation moves no key). Writing the keywords and the method into the Protocol signatures edits this file: this change alters the keys of saved results, so it belongs with the next change that moves keys."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/models/cortical_prior.py",
+  "symbol": "",
+  "kind": "robustness",
+  "title": [
+   "定义域之外的输入与界面的行为不同",
+   "Inputs outside the sensible domain differ from the interface"
+  ],
+  "text": [
+   "有四处在不合理输入下与界面不一致：region_gains 遇到 NaN 或无穷的 baseline_floor 时返回全为 0.1 的增益而不是拒绝；project_peaks 在 fwhm_mm 为 0（或 sigma 平方下溢）时抛出 ZeroDivisionError，而界面得到均匀先验；project_volume 的报错用 jsjson.number_to_string 写阈值，非有限阈值显示为 null；_is_finite_num 对超出双精度范围的整数抛出 OverflowError 而不是规则的 ValueError。api.project_fmri_peaks 和峰值表读取器已拒绝越界的底限与核宽，所以经 API、命令行或文件到不了前两种情形，只有直接调用 workflows 或 core 函数的 Python 代码会遇到。建议：region_gains 拒绝非有限的底限，project_peaks 把 sigma * sigma == 0 当作零激活，阈值用与 String(x) 等价的写法输出，_is_finite_num 改用 jsjson.to_number。该文件不在任何计算进程的闭包内。",
+   "Four places answer differently from the interface for nonsensical input: region_gains returns gains of 0.1 throughout for a NaN or infinite baseline_floor instead of refusing it; project_peaks raises ZeroDivisionError for an fwhm_mm of 0 (or when sigma squared underflows), where the interface gives the uniform prior; the error of project_volume writes its threshold with jsjson.number_to_string, so a non-finite threshold reads null; and _is_finite_num raises OverflowError, not the rule's ValueError, for an integer beyond the double range. api.project_fmri_peaks and the peak-table reader already refuse a floor or kernel out of range, so the first two cannot be reached through the API, the command line or a file; only Python code that calls the workflows or core functions directly meets them. Suggested: refuse a non-finite floor in region_gains, treat sigma * sigma == 0 as zero activation in project_peaks, write the threshold the way String(x) would, and use jsjson.to_number in _is_finite_num. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/models/cortical_prior.py",
+  "symbol": "_same_prior",
+  "kind": "simplicity",
+  "title": [
+   "_same_prior 中不起作用的条件式",
+   "A conditional in _same_prior that does nothing"
+  ],
+  "text": [
+   "_same_prior 把 length_mm 写成 `a.get('length_mm') if a.get('length_mm') is not None else None`，这是 JavaScript `?? null` 的逐字翻译；在 Python 中 dict.get 本来就返回 None，该表达式恒等于 a.get('length_mm')。建议直接写 `a.get('length_mm') == b.get('length_mm')`，结果不变。该文件不在计算进程的闭包内。",
+   "_same_prior writes length_mm as `a.get('length_mm') if a.get('length_mm') is not None else None`, a literal translation of JavaScript's `?? null`; in Python dict.get already returns None, so the expression is always a.get('length_mm'). Suggested: write `a.get('length_mm') == b.get('length_mm')`; the result is the same. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/models/cortical_prior.py",
+  "symbol": "checked_data_prior",
+  "kind": "simplicity",
+  "title": [
+   "数据先验规则在 Python 中有两份移植",
+   "The data-prior rule is ported twice in Python"
+  ],
+  "text": [
+   "checked_data_prior 与 schemas/options.py 的 normalize_data_prior_value 都是界面 normalizeDataPrior 的移植，消息相同；data_prior_from_file 也有两份（adapters/formats/data_prior_file.py 和 schemas/options.py）。命令行（cli/run.py）用 schemas 那一份，Python API（api.py）用 core 与 adapters 那一份，规则一变就要改两处。两份已有细微差别：元组形式的增益、超出双精度范围的整数、非字符串键的映射，结果不同；对 JSON 文本两者一致，所以读文件的用户不受影响。建议只留一份，例如让 cli/run.py 从 adapters.formats.data_prior_file 取 data_prior_from_file，并删去 schemas/options.py 中的两个函数；涉及的文件都不在计算进程的闭包内。",
+   "checked_data_prior and normalize_data_prior_value of schemas/options.py are both ports of the interface's normalizeDataPrior, with the same messages, and data_prior_from_file exists twice as well (adapters/formats/data_prior_file.py and schemas/options.py). The command line (cli/run.py) uses the schemas copy and the Python API (api.py) the core and adapters copy, so a change of the rule has to be made twice. The copies already differ slightly: gains given as a tuple, an integer beyond the double range and a mapping with a non-string key are answered differently; for JSON text they agree, so users who read files are not affected. Suggested: keep one copy, for example have cli/run.py take data_prior_from_file from adapters.formats.data_prior_file and remove the two functions from schemas/options.py; none of these files is in a worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/models/data_prior.py",
+  "symbol": "Model.fit",
+  "kind": "robustness",
+  "title": [
+   "迹为零的协方差未被明确拒绝",
+   "A zero-trace covariance is not refused explicitly"
+  ],
+  "text": [
+   "Model.fit 和 Model.refit 直接除以 np.trace(covariance)；迹为零或非有限时拟合目标全为 NaN，得不到有意义的结果。adapters.formats.eeg_recording.check_summary 接受全零协方差，而 workflows.data_prior 在调用 fit 之前归一化各摘要时已经做了同样的除法，于是 NaN 进入合并拟合，之后即使报错，消息也不会指出是哪份摘要。只有手工制作的摘要才会有这样的协方差，可能性很低。建议在 fit 和 refit 开头要求迹为有限正数，并在工作流归一化各摘要处按摘要检查并指名。此改动会改变已保存结果的键，宜与下一次换键的修改一起做。",
+   "Model.fit and Model.refit divide by np.trace(covariance) without looking at it; with a zero or non-finite trace the fit's target is all NaN and no meaningful result can follow. adapters.formats.eeg_recording.check_summary accepts an all-zero covariance, and workflows.data_prior makes the same division when it normalizes the summaries before calling fit, so the NaN enters the pooled fit, and whatever error follows does not name the summary. Only a hand-made summary can have such a covariance, so the case is unlikely. Suggested: require a finite positive trace at the top of fit and refit, and check each summary by name where the workflow normalizes them. This change alters the keys of saved results, so it belongs with the next change that moves keys."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/pareto.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "从 core.decision 导入的六个名字未使用",
+   "Six names imported from core.decision are never used"
+  ],
+  "text": [
+   "PARETO_OBJECTIVES、PARETO_REFERENCE、comparison_group、dominates、is_standard64_reference 和 pareto_ranks 被导入，但模块内的代码不再读取（其中几个只在文档串里出现），__all__ 也不转出它们，src、tests 和 scripts 中没有代码经由本模块取用。读者想找报告在哪里使用 dominates 或 comparison_group 时只会找到 import 行。建议只导入实际用到的名字（DEFAULT_OBJECTIVES、OBJECTIVE_IDS、aggregate_seeds、eligibility、is_finite_number、pareto_analysis、score_head、seed_group、seed_index_of）。该文件不在计算进程的闭包内。",
+   "PARETO_OBJECTIVES, PARETO_REFERENCE, comparison_group, dominates, is_standard64_reference and pareto_ranks are imported but no code of the module reads them (some appear only in docstrings), __all__ does not pass them on, and no code in src, tests or scripts takes them through this module. A reader looking for where the report uses dominates or comparison_group finds only the import line. Suggested: import only the names in use (DEFAULT_OBJECTIVES, OBJECTIVE_IDS, aggregate_seeds, eligibility, is_finite_number, pareto_analysis, score_head, seed_group, seed_index_of). The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/pareto.py",
+  "symbol": "robustness_summary_from_block",
+  "kind": "simplicity",
+  "title": [
+   "同一个列表推导式重复写了八次",
+   "One list comprehension is written eight times"
+  ],
+  "text": [
+   "robustness_summary_from_block 的 replacement 部分有四份只差两个词的推导式（candidate 或 reference，fixed_estimator 或 redigitized），dropout 和 impedance 部分又有四份它的简短形式；前四份里 `(lvl.get(side) or {})` 还被 isinstance 再保护一次。读取某一级中位数的方式一变（新成员或另一种回退），就要改八处。建议提取一个辅助函数，例如 medians(levels, side, kind=None)，对每一级返回 level[side][kind]['median']（没有 kind 时为 level[side]['median']），中间任何一步不是对象时返回 None；函数体就成为八次调用组成的字典。该文件不在计算进程的闭包内。",
+   "The replacement part of robustness_summary_from_block holds four copies of a comprehension that differ in two words (candidate or reference, fixed_estimator or redigitized), and the dropout and impedance parts hold four more of its shorter form; in the first four, `(lvl.get(side) or {})` is guarded once more by isinstance. A change to how a level's median is read (a new member, another fallback) must be made in eight places. Suggested: one helper, for example medians(levels, side, kind=None), that returns level[side][kind]['median'] for each level (level[side]['median'] without kind) and None where a step is not an object; the body then becomes a dictionary of eight calls. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/pareto.py",
+  "symbol": "summary_objectives",
+  "kind": "simplicity",
+  "title": [
+   "逐字翻译“?? null”留下的多余条件",
+   "Redundant conditionals left from translating \"?? null\""
+  ],
+  "text": [
+   "summary_objectives、_condition 和 run_objectives，以及 core/decision/eligibility.py 的 comparison_group，把 JavaScript 的 `?? null` 逐字写成了 `x if x is not None else None`；_level、_nullish_median 和 _first_level 则写成 `None if x is None else x`。两种写法在 Python 中都恒等于 x（例如 m_dict.get('field_relative') 被读两次只为返回第一次的值）。另外 Optional_float 只是 Any，且定义在它唯一的使用处之后；eligibility.seed_group 第一行用 isinstance 保护 record，下一行又不加保护地调用 record.get，传入非字典时仍是 AttributeError。建议把这些表达式都写成 x，并让 seed_group 对非字典直接返回 None。两个文件都不在计算进程的闭包内，tests/cli/test_pareto_eeg_channels.py 的比较可用来确认输出不变。",
+   "summary_objectives, _condition and run_objectives, and comparison_group in core/decision/eligibility.py, write JavaScript's `?? null` literally as `x if x is not None else None`; _level, _nullish_median and _first_level write it as `None if x is None else x`. Both forms are always x in Python (for example m_dict.get('field_relative') is read twice to return what the first call returned). Also, Optional_float is just Any and is defined after its only use, and eligibility.seed_group guards record with isinstance on its first line and calls record.get without the guard on the next, so a non-dict still ends in AttributeError. Suggested: write x for each of these, and have seed_group return None for a non-dict. Neither file is in a worker closure, and the comparisons of tests/cli/test_pareto_eeg_channels.py can confirm that the output stays the same."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/recordings/channel_subset.py",
+  "symbol": "_check_summary",
+  "kind": "robustness",
+  "title": [
+   "两类畸形输入未在检查处被拒绝",
+   "Two malformed inputs are not refused where they are checked"
+  ],
+  "text": [
+   "_check_summary 只检查 band_hz 是两项的列表，_same_band 用 == 比较，所以一份摘要写 true、另一份写 1，或不同文件中按值相等的嵌套数组，会被当作同一频带并算出报告，而界面用 === 比较并拒绝；_check_prior 不检查先验的 channels 是否为字符串，channel_subsets 随后用它们建集合，遇到数组时抛出 TypeError: unhashable type，而不是规则的拒绝消息。两者都需要手工写出的畸形 JSON，正常产生的摘要和先验文件不会这样。建议在 _check_summary 中要求两个频带端点是有限数，在 _check_prior 中要求 channels 为字符串、频带端点为数，让每种输入由读取它的检查拒绝。该文件不在计算进程的闭包内。",
+   "_check_summary only checks that band_hz is a list of two, and _same_band compares with ==, so true in one summary against 1 in another, or nested arrays equal by value in different files, count as the same band and a report is computed, where the interface compares with === and refuses; _check_prior does not check that a prior's channels are strings, and channel_subsets then builds a set of them, which raises TypeError: unhashable type for arrays instead of the rule's refusal. Both need malformed hand-written JSON; summaries and prior files produced normally are never like this. Suggested: require the two band entries to be finite numbers in _check_summary, and require string channels and numeric band entries in _check_prior, so that each input is refused by the check that reads it. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/recordings/channel_subset.py",
+  "symbol": "_check_summary",
+  "kind": "simplicity",
+  "title": [
+   "_check_summary 与 _describe 中的无用和重复行",
+   "Dead and repeated lines in _check_summary and _describe"
+  ],
+  "text": [
+   "_check_summary 计算 has_rec_sha 后只用 `_ = has_rec_sha` 丢弃；同一个 or 链里 isinstance(src, dict) 被重复测试，而此前的一项已保证 src 是字典。_describe 中 `s.get('label') if s.get('label') is not None else None` 就是 s.get('label')。结果没有错，只是更难读。建议删去 has_rec_sha 及其丢弃行，在字典测试之后读一次 recording_sha256 并只测试“存在且不是合法的十六进制摘要”，label 直接写 s.get('label')。该文件不在计算进程的闭包内。",
+   "_check_summary computes has_rec_sha and only discards it with `_ = has_rec_sha`; isinstance(src, dict) is tested again inside the same or-chain although an earlier term already guarantees that src is a dict. In _describe, `s.get('label') if s.get('label') is not None else None` is s.get('label'). No result is wrong; the code is only harder to read. Suggested: drop has_rec_sha and its discard line, read recording_sha256 once after the dict test and test only \"present and not a valid hex digest\", and write s.get('label') for the label. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/recordings/channel_subset.py",
+  "symbol": "_describe",
+  "kind": "accuracy",
+  "title": [
+   "摘要来源缺文件名时报告与界面不同",
+   "Report differs from the interface when a source has no file name"
+  ],
+  "text": [
+   "_describe 写入 'file': src.get('file')；摘要的 source 没有 file 时，Python 报告里是 \"file\": null，而界面的 JSON 省略该成员，两条指名文件的拒绝消息（在 _check_recording_split 和 _prior_independence 中）也分别显示 None 与 undefined。_check_summary 只检查 sha256，并不要求文件名。eeg-summary 命令写出的摘要总有文件名，只有手工摘要会触发，数值不受影响，只是报告字节不同。建议在 _describe 中仅当来源有 file 时才加入该成员，并让两条消息对缺失的名字给出与界面相同的文字；或者在 _check_summary 中要求文件名（这又是另一种与界面的差别）。该文件不在计算进程的闭包内。",
+   "_describe writes 'file': src.get('file'); for a summary whose source has no file the Python report says \"file\": null where the interface's JSON leaves the member out, and the two refusals that name the file (in _check_recording_split and _prior_independence) print None against undefined. _check_summary checks sha256 only and does not require a file name. Summaries written by the eeg-summary command always carry the name, so only a hand-made summary triggers this; no number is affected, only the bytes of the report. Suggested: add the member in _describe only when the source has it and make the two messages print what the interface prints for a missing name; or require a file name in _check_summary, which departs from the interface in another way. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/recordings/channel_subset.py",
+  "symbol": "restrict",
+  "kind": "robustness",
+  "title": [
+   "restrict 对不存在的通道名取最后一行一列",
+   "restrict uses the last row and column for an unknown name"
+  ],
+  "text": [
+   "restrict 给不在 channels 中的名字下标 -1（照搬 indexOf），随后读取 covariance[-1]；在 Python 中这是最后一行，于是静默地用最后一个通道的行和列代替，而界面的同名函数此时会抛出错误。channel_subsets 自己从不以缺失的名字调用它，所以命令行和 API 的结果不受影响，只有直接调用这个导出函数的 Python 代码会遇到。建议对不在 channels 中的名字抛出指名该通道的 ValueError。该文件不在计算进程的闭包内。",
+   "restrict gives the index -1 to a name that is not in channels (as indexOf does) and then reads covariance[-1]; in Python that is the last row, so it silently uses the last channel's row and column in its place, where the interface's function of the same name throws. channel_subsets itself never calls it with a missing name, so results of the command line and the API are unaffected; only Python code that calls this exported function directly meets it. Suggested: raise a ValueError that names the channel for a name not in channels. The file is in no worker closure."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/area_budget_study.py",
+  "symbol": "_initial_layout",
+  "kind": "simplicity",
+  "title": [
+   "_initial_layout 重复计算距离并有走不到的分支",
+   "_initial_layout computes distances twice and has an unreachable branch"
+  ],
+  "text": [
+   "_initial_layout（半径搜索的起始构造也调用它）每放一个电极，先算候选点到已选点的最小距离 gap 用于间距过滤，再对过滤后的候选把同样的量重算一遍取 argmax；最后的 else 分支走不到（selected 为空时 local 也为空，且 first 必在候选中）。此外模块顶部的 import hashlib 未使用，search_area_condition 中的 trace_records 只赋值不读取。建议过滤时保留 gap = gap[keep] 供 argmax 复用，并删去 else、未用的导入和变量；逐元素的距离相同，结果不变。此改动会改变已保存结果的键，单独不值得做，宜与下一次换键的修改一起处理。",
+   "For every electrode it places, _initial_layout (also called by the radius search's starting construction) computes gap, the least distance of each candidate to the selected points, for the spacing filter, and then computes the same quantity again for the filtered candidates to take the argmax; its last else branch cannot be reached (when selected is empty, local is empty too and first is among the candidates). Also, the module's import hashlib is unused, and trace_records in search_area_condition is assigned and never read. Suggested: keep gap = gap[keep] from the filter for the argmax, and remove the else, the unused import and the variable; the distances are the same element by element, so results do not change. This change alters the keys of saved results; it is not worth doing alone and belongs with the next change that moves keys."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/area_budget_study.py",
+  "symbol": "fit_union_radius",
+  "kind": "documentation",
+  "title": [
+   "fit_union_radius 的文档串与返回值不符",
+   "fit_union_radius docstring does not match what it returns"
+  ],
+  "text": [
+   "文档串说函数“返回实际面积和 cap shortfall”，实际返回的是三元组 (radius, patches, actual)，没有壳层满足上限时返回 None；shortfall 由调用方 AreaDomain.patches 计算（cap_shortfall_cm2）。代码和调用方是一致的，只有文档串不对，读者可能按它去解包。建议把文档串改为：返回 (radius, patches, actual area)，没有可行壳层时返回 None，shortfall 由调用方计算。此改动会改变已保存结果的键，宜与下一次换键的修改一起做；在此之前可先把这一处登记到 docs/developer-guide.md 的“已知过时陈述”一节（文档不换键）。",
+   "The docstring says the function returns the actual area and the cap shortfall; it returns the triple (radius, patches, actual), or None when no shell fits under the cap, and the shortfall is computed by the caller, AreaDomain.patches (cap_shortfall_cm2). Code and caller agree; only the docstring is off, and a reader may unpack by it. Suggested docstring: returns (radius, patches, actual area), None when no shell is feasible, the shortfall being the caller's. This change alters the keys of saved results, so it belongs with the next change that moves keys; until then the place can be entered in the \"known stale statements\" section of docs/developer-guide.md (documentation moves no key)."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "",
+  "kind": "documentation",
+  "title": [
+   "模块文档串仍把 2-swap 说成针对 4 mm 电极对",
+   "Module docstring still says the 2-swap targets 4 mm pairs"
+  ],
+  "text": [
+   "模块文档串的第 4 条写的是“tightly packed 4 mm electrode pairs”，而代码中 paired 2-swap 的窗口是请求的最小间距 s 到 2.125 s。例如间距为 10 mm 的搜索，窗口实际是 10 到 21.25 mm，文档串会让读者以为这一步只针对 4 mm。建议把这一条改为“间距为 s 到 2.125 s 的紧邻电极对”。此改动会改变已保存结果的键，宜与下一次本来就要移动半径搜索键的修改一起做；在此之前可先把它登记到 docs/developer-guide.md 的“已知过时陈述”一节（文档不换键）。",
+   "Item 4 of the module docstring says \"tightly packed 4 mm electrode pairs\", while the window of the paired 2-swap in the code runs from the requested minimum spacing s to 2.125 s. For a search with a spacing of 10 mm, say, the window is really 10 to 21.25 mm, and the docstring suggests the step concerns 4 mm only. Suggested: reword the item to \"close pairs between s and 2.125 s apart\". This change alters the keys of saved results, so it belongs with the next change that moves the radius-search keys anyway; until then it can be entered in the \"known stale statements\" section of docs/developer-guide.md (documentation moves no key)."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "accuracy",
+  "title": [
+   "几何回退重建布局后沿用了旧的区域标签",
+   "Geometric fallback pairs a rebuilt layout with the old region labels"
+  ],
+  "text": [
+   "内部函数 geometric_fallback_refill 在平衡分配且没有 joint spacing 时，最后一步用 _initial_layout 重建整个布局，电极按该函数自己访问区域的顺序排列（第二次尝试是随机排列），但返回的是 labels.copy()（旧标签），而同一函数的 joint 分支返回 snap[\"region_indices\"]。两种顺序不同时电极会被标到别的区域，domain.validate 报错，propose_center_shift 的 except ValueError 把它吞掉：一个合法的修复布局被丢弃，这次中心移动不被评价，也没有记录。它不会产生错误的布局或分数，而且只在很紧的排布下、逐区重排失败后才走到这一步，很少见。建议在这个分支也返回 np.asarray(snap[\"region_indices\"], dtype=np.int64)，并加一个走到此分支的测试。此改动会改变已保存结果的键，宜与下一次换键的修改一起做。",
+   "In the inner function geometric_fallback_refill, with balanced allocation and no joint spacing, the last resort rebuilds the whole layout with _initial_layout, whose electrodes are ordered by the regions as that function visits them (a random permutation on the second trial), but it returns labels.copy(), the old labels, while the joint branch of the same function returns snap[\"region_indices\"]. When the two orders differ, electrodes are labelled with other regions, domain.validate raises, and the except ValueError of propose_center_shift swallows it: a valid repaired layout is thrown away and that centre shift is not scored, with no trace. No wrong layout or score results, and the step is reached only in very tight packings, after the region-by-region repacking has failed, so it is rare. Suggested: return np.asarray(snap[\"region_indices\"], dtype=np.int64) in this branch too, and add a test that reaches it. This change alters the keys of saved results, so it belongs with the next change that moves keys."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "accuracy",
+  "title": [
+   "paired 2-swap 近邻窗口的下界没有容差",
+   "Lower bound of the paired 2-swap window has no tolerance"
+  ],
+  "text": [
+   "内部函数 paired_2swap_unjam 用 `spacing_m <= dists[i, j] <= spacing_m * 2.125` 选出挤得最紧的同区电极对，而本文件和 radius_domain 的其余间距判断都带 1e-12 的容差（d + 1e-12 >= s 即合法）。计算距离比间距小一个舍入量的合法电极对因此进不了窗口，而它们正是最紧的一批。这只影响这一启发式步骤的候选，不会产生错误布局；需要候选点步长恰好等于间距（例如合成的等距格点），真实头模网格上基本不会出现。建议把下界写成 `dists[i, j] + 1e-12 >= spacing_m`。此改动会改变已保存结果的键，宜与下一次换键的修改一起做。",
+   "The inner function paired_2swap_unjam selects the most tightly packed same-region pairs with `spacing_m <= dists[i, j] <= spacing_m * 2.125`, while the other spacing tests in this file and in radius_domain carry a tolerance of 1e-12 (d + 1e-12 >= s is valid). A valid pair whose computed distance is a rounding error below the spacing therefore misses the window, and such pairs are the tightest ones. Only the candidates of this heuristic step are affected and no wrong layout results; it needs candidate points whose step equals the spacing exactly (a synthetic regular grid, say) and practically never occurs on a real head mesh. Suggested: write the lower bound as `dists[i, j] + 1e-12 >= spacing_m`. This change alters the keys of saved results, so it belongs with the next change that moves keys."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "robustness",
+  "title": [
+   "adaptive 分配下电极数过少时报错不说明原因",
+   "Too few electrodes under adaptive allocation gives an unclear error"
+  ],
+  "text": [
+   "bounded_radius_search 开头只检查 objective_mode 和 total_electrodes 在 2 到 64 之间，不检查 adaptive 分配下电极数至少为区域数乘以 MIN_ADAPTIVE_REGION_ELECTRODES。电极数不足时 _initial_adaptive_layout 先为每个区域放满锚点，得到比请求更多的电极，再被 domain.validate 以“Layout requires N unique physical points”拒绝，报错没有说出真正的原因。请求规则（workflows/local_radius_compute.py 和 schemas/radius_search.py）已在上游拒绝这类请求，所以只有直接调用核心函数的开发者会遇到，而且结果是报错而不是错数。建议在开头的检查旁加一条：adaptive 时要求 total_electrodes >= n_reg * MIN_ADAPTIVE_REGION_ELECTRODES，否则抛出说明原因的 ValueError。此改动会改变已保存结果的键，不值得单独做。",
+   "bounded_radius_search checks at its start only objective_mode and that total_electrodes is between 2 and 64, not that adaptive allocation has at least MIN_ADAPTIVE_REGION_ELECTRODES electrodes per region. With too few, _initial_adaptive_layout first places every region's anchors, ends with more electrodes than requested, and domain.validate refuses the layout with \"Layout requires N unique physical points\", which does not state the real reason. The request rules (workflows/local_radius_compute.py and schemas/radius_search.py) refuse such requests upstream, so only a developer who calls the core function directly meets this, and the outcome is an error, not a wrong number. Suggested: beside the opening checks, require total_electrodes >= n_reg * MIN_ADAPTIVE_REGION_ELECTRODES under adaptive allocation and raise a ValueError that says so. This change alters the keys of saved results, so it is not worth doing alone."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "simplicity",
+  "title": [
+   "五处重复的计数可收进两个包装函数",
+   "Move the five repeated counter blocks into the two wrappers"
+  ],
+  "text": [
+   "每次调用嵌套函数 best_exchange 或 best_addition 之后都跟着同样的五行，累加 proposal_count 和 pruning_totals 的四个计数，共五处。work_units 由这些计数算出，停止点的确定性依赖每个调用点都写全；以后新增一个调用点若漏写，工作量会少算而没有任何报错。建议把计数移入这两个包装函数（engine.best_pruned_exchange 和 engine.best_pruned_addition 只在这里被调用），并把 schur_guided_refill 里重复三次的「make_partial_state、best_addition、没有候选时取 pool[0]」收成一个局部函数，行为不变。此改动会改变已保存结果的键，宜与其他会改键的改动一起做。",
+   "Every call of the nested functions best_exchange or best_addition is followed by the same five lines that add to proposal_count and to four entries of pruning_totals, at five call sites. work_units is computed from these counters, so the deterministic stopping point relies on every call site repeating them; a future call site that omits them would undercount the work with no error. Move the counting into the two wrappers (the only places that call engine.best_pruned_exchange and engine.best_pruned_addition), and fold the block that schur_guided_refill repeats three times (make_partial_state, best_addition, pool[0] when there is no candidate) into one local function; behaviour stays the same. This change alters the keys of saved results, so it is best made together with other key-changing edits."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "simplicity",
+  "title": [
+   "平衡分配的备用起始构造与已有函数重复",
+   "Balanced fallback start duplicates initial_joint_balanced"
+  ],
+  "text": [
+   "平衡分配下 _initial_layout 建不出布局时，主循环内联了一段逐区调用 _pack_region_with_backtrack 的代码，它与嵌套函数 initial_joint_balanced 是同一个计算：区域顺序、随机流和参数都相同。内联的一份还多了只写不读的列表 partial 和一个恒真的长度判断。这条路径只在紧排布的请求里走到，但同一逻辑写两份容易在以后只改一处。建议改为调用 initial_joint_balanced(centers, patch, trial, trial_rng)，成功时取其返回的计数，并删去 partial。结果不变；此改动会改变已保存结果的键。",
+   "When _initial_layout finds no layout under the balanced allocation, the main loop inlines a region-by-region call of _pack_region_with_backtrack that is the same computation as the nested function initial_joint_balanced: same region order, random stream and arguments. The inlined copy also carries a list, partial, that is written and never read, and a length test that is always true. The path is reached only for tightly packed requests, but two copies of one rule invite a later edit of only one. Replace the block with a call of initial_joint_balanced(centers, patch, trial, trial_rng), take its counts on success and drop partial. Results stay the same; this change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "simplicity",
+  "title": [
+   "几何回填未传搜索的邻接表",
+   "geometric_fallback_refill passes joint_spacing instead of neighbours"
+  ],
+  "text": [
+   "搜索开头定义了 neighbours（有 joint_spacing 时用它，否则用 spacing_neighbours 的邻接表），其余调用点都传它；嵌套函数 geometric_fallback_refill 调 _initial_adaptive_layout 和 _pack_region_with_backtrack 的两处却传 neighbours=joint_spacing。在没有 joint spacing 的普通搜索里这是 None，_eligible_pool_by_spacing 于是改做全量距离比较。两条分支用的是同一个判据，结果相同，只是多了一条分支和一些计算，且只在搜索走到几何回填时发生。建议这两处改传 neighbours，并补一个能走到这两处的测试。此改动会改变已保存结果的键。",
+   "The search defines neighbours once (joint_spacing when there is one, otherwise the adjacency from spacing_neighbours) and passes it everywhere else; the two calls inside the nested function geometric_fallback_refill, to _initial_adaptive_layout and _pack_region_with_backtrack, pass neighbours=joint_spacing instead. In an ordinary search without joint spacing that is None, so _eligible_pool_by_spacing falls back to full distance comparisons. Both branches apply the same criterion, so the results are the same; it is one more branch and some extra work, and only when a search reaches the geometric refill. Pass neighbours in both places and add a test that reaches them. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/local_radius.py",
+  "symbol": "bounded_radius_search",
+  "kind": "simplicity",
+  "title": [
+   "看来走不到的分支和未使用的参数",
+   "Branches that appear unreachable and an unused parameter"
+  ],
+  "text": [
+   "读代码可见几处多余：eval_stage_merit 的 `if not use_margin_proxy` 分支（所有调用点都在 use_margin_proxy 或 margin_guided 之下）；_neighbor_center_proposals 里的 `len(chosen) < limit + 2`（此时 chosen 至多 limit 个）；精确构造处 `if joint_spacing is None` 的两个分支调用同一个 _exact_construction，只差一个默认即为 None 的参数；paired_2swap_unjam 的参数 rng 未被使用；决赛者挑选中的 `or len(screened) == 1`、`if not finalists`，以及最终挑选中的 `if not above_initial`。它们不影响结果，但读者要逐条确认是否可达。建议逐条核实后删除或合并；此改动会改变已保存结果的键，单独不值得做，宜随其他会改键的改动一并处理。",
+   "Reading the code shows several leftovers: the `if not use_margin_proxy` branch of eval_stage_merit (every caller is under use_margin_proxy or margin_guided); `len(chosen) < limit + 2` in _neighbor_center_proposals (chosen holds at most limit entries there); the two branches of `if joint_spacing is None` at the exact construction, which call the same _exact_construction and differ by an argument whose default is None; the unused parameter rng of paired_2swap_unjam; `or len(screened) == 1` and `if not finalists` in the choice of finalists, and `if not above_initial` in the final choice. None changes a result, but a reader has to work out for each whether it can be reached. Confirm each and remove or merge it; this change alters the keys of saved results, so it is not worth doing alone and fits with other key-changing edits."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/search/multiregion_search.py",
+  "symbol": "search_condition",
+  "kind": "accuracy",
+  "title": [
+   "坐标扫描的间距容差低于浮点分辨率",
+   "Spacing tolerance of the coordinate sweep is below float resolution"
+  ],
+  "text": [
+   "嵌套函数 coordinate_sweep 用 `d² + 1e-24 >= spacing²` 过滤候选，而同一函数里的 validate 接受 `d + 1e-12 >= spacing`。间距为 4 到 12 mm 时 spacing² 的浮点步长约 3e-21，加 1e-24 不改变数值，实际是严格比较，所以恰好相距 spacing 的点对会因舍入被扫描排除，尽管验证认为合法。这只会少提候选，不会产生非法布局；真实网格上恰好等距的点对几乎不存在，且 search_condition 目前只有测试调用，影响很小。建议改成与验证相同的形式 `np.sqrt(d2) + 1e-12 >= spacing`，core/geometry/multiregion_geometry.py 的 _eligible_by_chord 里同样的写法一并核对。此改动会改变已保存结果的键。",
+   "The nested function coordinate_sweep filters candidates with `d² + 1e-24 >= spacing²`, while validate in the same function accepts `d + 1e-12 >= spacing`. For spacings of 4 to 12 mm one floating-point step of spacing² is about 3e-21, so adding 1e-24 changes nothing and the test is strict: a pair exactly at the spacing can be excluded by rounding although validation would accept it. This only proposes fewer candidates and never yields an invalid layout; exactly equidistant pairs hardly occur on a real mesh, and search_condition is called by tests only at present, so the effect is small. Use the validator's form, `np.sqrt(d2) + 1e-12 >= spacing`, and check the same expression in _eligible_by_chord of core/geometry/multiregion_geometry.py. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/simulation/source_reception.py",
+  "symbol": "fit_decoders",
+  "kind": "documentation",
+  "title": [
+   "fit_decoders 文档串对噪声方差的说法",
+   "fit_decoders docstring states the noise variance as one"
+  ],
+  "text": [
+   "fit_decoders 的文档串说候选布局的观测带有「共同缩放后方差为一」的白噪声。按代码，缩放后平均方差为一的是信号，噪声项是 10^(-SNR/10) 乘单位阵，在 NOMINAL_PRIOR_SNR_DB = 20 时为 0.01；代码本身自洽，不准确的只是这句说明。建议改为「每个对比上相同的白噪声，方差为 10^(-SNR/10)，此时信号的平均方差为一」。数值不受影响；但该文件在信号仿真计算进程的闭包内，即使只改文档串，此改动也会改变已保存结果的键。",
+   "The docstring of fit_decoders says a candidate is observed with white noise of unit variance after the shared scaling. In the code it is the signal that has unit mean variance after that scaling; the noise term is 10^(-SNR/10) times the identity, 0.01 at NOMINAL_PRIOR_SNR_DB = 20. The code is consistent in itself; only the sentence is off. Reword it to say the same white noise in each contrast, with variance 10^(-SNR/10) where the signal's mean variance is one. No number changes, but the file is in the closures of the signal-simulation workers, so even this docstring edit alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/core/simulation/source_reception_v2.py",
+  "symbol": "_single_source_result",
+  "kind": "simplicity",
+  "title": [
+   "传播、评价与预览的代码块存在三份",
+   "The propagate, score and preview block exists three times"
+  ],
+  "text": [
+   "_single_source_result 与 _cross_region_result 大部分文本相同：两侧的接收分量、四个条件、16 个曲线点、两个幅度、预览和约 20 个协议成员；不同的只有源的选择、source 字典、几条进度消息和少数协议字符串。source_reception.py 的 simulate 里还有第三份同样的分量、条件、曲线、幅度和预览，评价方式的任何改动因此要改三处。建议在 source_reception.py 中提取一个函数，接收前向场、源列、潜变量、重建器和干扰图并返回这些结果；版本 1 的 simulate 和版本 2 的一个结果函数调用它，后者只带选择（ids、权重、source）和随模式变化的字符串，可减少一百多行。两个文件都在信号仿真计算进程的闭包内，此改动会改变已保存结果的键。",
+   "_single_source_result and _cross_region_result share most of their text: the received parts of both sides, the four conditions, the 16 curve points, the two amplitudes, the previews and about 20 protocol members; they differ in the source selection, the source dictionary, a few progress messages and a few protocol strings. simulate in source_reception.py holds a third copy of the parts, conditions, curve, amplitudes and previews, so any change of the scoring has to be made three times. Extract one function in source_reception.py that takes the forward fields, the source columns, the latents, the decoders and the artifact maps and returns those results; version 1's simulate and a single version 2 result function would call it, the latter with a selection (ids, weights, source) and the strings that depend on the mode, saving over a hundred lines. Both files are in the closures of the signal-simulation workers: this change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/bank.py",
+  "symbol": "candidate_rows",
+  "kind": "robustness",
+  "title": [
+   "非整数索引会让完好的侧车文件被丢弃重建",
+   "A non-integer index discards an intact sidecar"
+  ],
+  "text": [
+   "_mapped_rows 在某行摘要不符时返回 None，在索引不是整数类型时也返回 None；candidate_rows 把两者都当作校验失败，丢弃侧车，展开整个候选前向库成员（约 188 MB）再重新发布侧车。布尔掩码、切片或空列表（NumPy 把它转成浮点数组）因此要付一次完整重建，返回的行仍是对的。目前的调用者都传整数索引数组，文档串也要求整数索引，产品里不会触发，所以这是为将来的调用者设防。建议区分「索引不受支持」与「摘要不符」：前者直接从库文件读取并保留侧车，或按文档串抛 TypeError。此改动会改变已保存结果的键。",
+   "_mapped_rows returns None when a row's digest differs and also when the index is not of an integer type; candidate_rows treats both as a failed check, discards the sidecar, inflates the whole bank member (about 188 MB) and publishes the sidecar again. A boolean mask, a slice or an empty list (which NumPy turns into a float array) therefore costs a full rebuild of an intact sidecar, though the rows returned are correct. Today's callers all pass integer index arrays and the docstring asks for integer indices, so nothing in the product triggers it; this guards future callers. Tell an unsupported index from a differing digest: for the first, read from the bank file and keep the sidecar, or raise TypeError as the docstring implies. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/forward_pilot.py",
+  "symbol": "compute_forward_diagnostics",
+  "kind": "accuracy",
+  "title": [
+   "只含共模的前向场不会触发零能量检查",
+   "Zero-energy guard misses a common-mode-only lead field"
+  ],
+  "text": [
+   "compute_forward_diagnostics 用 `reference_energy <= 0` 拒绝去参考后没有能量的前向场。各行完全相同的矩阵经 Helmert 对比后留下约 1e-16 的舍入残余，能量是个极小的正数，函数于是继续报告这点残余的秩、条件数和解释能量；只有全零矩阵被拒绝。例如 np.ones((5, 4)) 会得到秩 1、条件数 1。该函数目前只有测试调用，模块是为可复现性保留的早期试验代码，实际影响很小。可把去参考后的能量与前向场自身的能量比较（接近机器精度的相对阈值）；此改动会改变已保存结果的键，是否值得由维护者判断。",
+   "compute_forward_diagnostics refuses a lead field with no reference-free energy by testing `reference_energy <= 0`. For a matrix whose rows are all equal, the Helmert contrast leaves rounding residue of about 1e-16, the energy is a tiny positive number, and the function goes on to report rank, condition number and explained energy of that residue; only an all-zero matrix is refused. np.ones((5, 4)), for example, yields rank 1 and condition number 1. The function is called by tests only and the module is early pilot code kept for reproducibility, so the practical effect is small. The reference-free energy could be compared with the lead field's own energy (a relative threshold near machine precision); this change alters the keys of saved results, so whether it is worth it is the maintainers' call."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/head_model.py",
+  "symbol": "load_head",
+  "kind": "simplicity",
+  "title": [
+   "load_head 重复了 load_scalp 的主体",
+   "load_head repeats the body of load_scalp"
+  ],
+  "text": [
+   "读取配置、映射文件路径及其校验和、三个表面数组、以及含五个成员的 inputs 字典，这些语句在 load_head 和 load_scalp 中各写了一遍；只有体网格的校验和、体网格本身和电导率是 load_head 独有的。标识表面的内容若有变化（多一个哈希、换一个文件名）就要改两处，而调用者用同一个冻结值比较这两个字典。建议 load_head 先校验体网格，再调用 load_scalp(root) 取得顶点、三角形、映射和 inputs，然后读体网格并设置电导率，保持检查顺序和错误消息不变。此改动会改变已保存结果的键。",
+   "Reading the configuration, the mapping path and its checksum, the three surface arrays and the five-member inputs dictionary is written once in load_head and again in load_scalp; only the mesh checksum, the mesh itself and the conductivities belong to load_head alone. A change of what identifies the surface (one more hash, another file name) has to be made twice, and callers compare both dictionaries with the same frozen value. Let load_head check the mesh checksum, call load_scalp(root) for vertices, triangles, mapping and inputs, then read the mesh and set the conductivities, keeping the order of the checks and the error messages. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/head_package.py",
+  "symbol": "farthest_points",
+  "kind": "simplicity",
+  "title": [
+   "farthest_points 的续接模式可由一次较长的运行代替",
+   "farthest_points' continuation mode can be one longer run"
+  ],
+  "text": [
+   "sample_sources 调用 farthest_points 两次：先取 DICTIONARY_COUNT（4,096）个字典点，再以 chosen=tuple(local) 续取 GENERATION_COUNT（256）个。第二次调用先用全部已选点重建距离数组再继续，使采样时间大约翻倍；参数 chosen 和函数里围绕它的几处分支只为这一次调用存在。重建出的距离数组与一次连续运行在同一步的状态相同，所以一次取 DICTIONARY_COUNT + GENERATION_COUNT 个点再切开会给出相同的索引。建议改为一次调用后切片并删去 chosen 参数，改前在真实规模上确认两种写法逐元素相同。该文件属于头模包构建的阶段代码，此改动会改变已保存结果的键。",
+   "sample_sources calls farthest_points twice: once for the DICTIONARY_COUNT (4,096) dictionary points and once more with chosen=tuple(local) for the next GENERATION_COUNT (256). The second call first rebuilds the distance array from all chosen points and then continues, roughly doubling the sampling time; the chosen parameter and the branches on it exist only for this call. The rebuilt distance array equals the state of one continuous run at the same step, so one run of DICTIONARY_COUNT + GENERATION_COUNT points sliced in two gives the same indices. Make it one call followed by slicing and drop the chosen parameter, after confirming at the real counts that both forms agree element for element. The file is stage code of the head-package build: this change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/head_package.py",
+  "symbol": "layout_screen",
+  "kind": "documentation",
+  "title": [
+   "跨头模间距筛查：文档字符串读起来仍像对所有请求都是 3 mm",
+   "Cross-head spacing screen: the docstring still reads as 3 mm for every request"
+  ],
+  "text": [
+   "评价对每个请求都按 LAYOUT_SPACING_FRACTION × 布局最小间距（0.75 × s）筛选映射到其他头模的布局，而 min_spacing_mm 现在可取 0.01 到 12 mm；只有映射后的 standard64 参照固定用 3 mm。layout_screen 的文档串仍写「小于 3 mm 拒绝」「设计间距大于 4 mm 的布局可以局部损失超过 25% 仍通过」，并且只提到更宽的间距；docs/model-and-metrics.md 写「3 mm，或 6–12 mm 评价时为 0.75 × min_spacing_mm」。例如间距 2 mm 时下限是 1.5 mm，间距 5 mm 时是 3.75 mm，都与这些文字不符；代码与开发者指南一致。建议把手册改为「小于布局最小间距的 0.75 倍（默认 4 mm 时为 3 mm）」，这不改键；文档串和 LAYOUT_MINIMUM_SPACING_MM 的注释可随后改为「3 mm 只用于参照」。后一处修改在计算进程闭包内的文件里，此改动会改变已保存结果的键。",
+   "A layout mapped onto another head is screened at LAYOUT_SPACING_FRACTION times its minimum spacing (0.75 × s) for every request, and min_spacing_mm may now be anything from 0.01 to 12 mm; only the mapped standard64 reference keeps the fixed 3 mm. The docstring of layout_screen still says that electrodes closer than 3 mm are refused and that a layout designed wider than 4 mm can lose more than 25% locally and pass, and speaks of wider spacings only; docs/model-and-metrics.md says 3 mm, or 0.75 × min_spacing_mm for 6–12 mm evaluations. At a spacing of 2 mm the floor is 1.5 mm and at 5 mm it is 3.75 mm, neither of which matches these texts; the code agrees with the developer guide. Reword the manual to closer than 0.75 × the layout's minimum spacing (3 mm at the 4 mm default), which costs no key; the docstring and the comment of LAYOUT_MINIMUM_SPACING_MM can then say that 3 mm applies to the reference only. That second edit is in a file of the workers' closures: this change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/layout_fields.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "准入、重投影检查与参照比较各写了多遍",
+   "Gate, re-projection check and reference check are written out repeatedly"
+  ],
+  "text": [
+   "table_field 逐句重复了 ernie_projection（进度行、ernie_scalp、candidate_projector、参照点加电极点的重投影、1e-5 检查及其消息、投影质量信息、最大位移）；native_field 重复了 ernie_scalp 的表面比较，并另有两处 1e-5 重投影检查；与参照前向场的 1e-8 比较及其消息在 table_field 和 native_field 各写一遍；读取 run_manifest.json 并比较头模哈希在 frozen_sources 和 table_field 各一遍。这些重复的正是新坐标的准入步骤，头模路径与 Ernie 路径必须保持一致，对重投影步骤的任何修正都要手工在几处同步。建议提取一个私有函数返回检查过的重投影和头模哈希（ernie_projection 成为它的薄包装，table_field 使用它），再提取一个参照比较函数，native_field 调用 ernie_scalp 所做的表面检查；固定模块顶层名称的测试（tests/test_design_evaluation_split.py）需相应更新。此改动会改变已保存结果的键。",
+   "table_field repeats ernie_projection statement for statement (progress line, ernie_scalp, candidate_projector, the re-projection of reference plus electrode points, the 1e-5 check and its message, the projection quality entries, the largest move); native_field repeats the surface comparison of ernie_scalp and has the 1e-5 re-projection check twice more; the 1e-8 comparison with the reference field and its message is written in both table_field and native_field; reading run_manifest.json and comparing the head hashes appears in frozen_sources and table_field. What is duplicated is the admission of new coordinates, where the head path and the Ernie path must stay identical, so any correction of the re-projection step has to be kept in step by hand in several places. Extract one private helper that returns the checked re-projection with the head hashes (ernie_projection becomes a thin wrapper and table_field uses it) and one helper for the reference comparison, and let native_field call the surface check that ernie_scalp makes; the test that pins the module's top-level names (tests/test_design_evaluation_split.py) needs the new names. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/layout_fields.py",
+  "symbol": "candidate_projector",
+  "kind": "accuracy",
+  "title": [
+   "Ernie 准入按整个投影三角形判定",
+   "The Ernie gate judges a point by its whole projected triangle"
+  ],
+  "text": [
+   "candidate_projector 要求投影所得三角形的三个顶点都通过筛选；点恰在顶点或边上时几个三角形距离并列，取哪个由并列规则决定，于是一个权重为 0 的顶点可以决定准入（投影的设计文档记录了这条规则）。有两个后果没有记录：少数已准入的候选前向库点（Ernie 上有四个，恰在网格顶点上、相邻三角形含筛除顶点）在布局全为候选前向库点时可评价，一旦另有电极不在库内、整套坐标走投影路径，就被拒绝，且消息不指明是哪个电极；已被接受的评价坐标再次送入同一路径（信号仿真会这样做）时，个别边界点可能被拒。其他头模上的筛选则按承载该点的顶点判定（head_space 用 supporting_rows）。统一为按承载顶点判定可消除这两个后果，但会改变准入集合和规则的文字，是需要维护者决定的协议取舍；不改规则时，至少在错误消息中指出是第几个电极。此改动会改变已保存结果的键。",
+   "candidate_projector requires all three corners of the triangle the projection returns to pass the screen; for a point exactly on a vertex or an edge several triangles tie and the tie rule decides which is returned, so a corner of weight 0 can decide admission (the design document of the projection records the rule). Two consequences are not recorded: a few admitted bank candidates (four on Ernie, each on a mesh vertex with a neighbouring triangle that has a screened corner) can be evaluated in a layout made of bank points only, yet are refused once any other electrode leaves the bank and the whole layout goes through the projector, with a message that names no electrode; and evaluated coordinates that were accepted can, for a few boundary points, be refused when sent through the same path again, as signal simulation does. On other heads the screen judges a point by the vertices that carry it (head_space with supporting_rows). Judging by supporting vertices here too would remove both effects, but it changes which coordinates are admitted and the wording of the rule, so it is a protocol decision for the maintainers; short of that, name the failing electrode in the message. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/layout_fields.py",
+  "symbol": "checked_native_model",
+  "kind": "documentation",
+  "title": [
+   "源例外列表的含义在文档串中表述不准",
+   "Docstring misdescribes what the source exception list holds"
+  ],
+  "text": [
+   "checked_native_model 的文档串称 exceptions 为「位于所有组织单元之外的源」。source_exceptions 返回的是 containing_tissue_tag_or_minus_one 为 -1 的源，而该查找只在裁剪到白质、灰质和脑脊液（标签 1、2、3）的网格里进行，所以位于其他组织内的源也在列表上：Ernie 冻结列表 ERNIE_SOURCE_EXCEPTIONS 中的四个源就都在完整网格的某个四面体内。代码与冻结列表及各头模包记录的列表一致，只是这句话不准确。建议改为「不在任何白质、灰质或脑脊液四面体内的源」。数值不变；但该文件在计算进程的闭包内，即使只改文档串，此改动也会改变已保存结果的键。",
+   "The docstring of checked_native_model calls exceptions the recorded list of sources outside every tissue element. source_exceptions returns the sources whose containing_tissue_tag_or_minus_one is -1, and that search covers only the mesh cropped to white matter, grey matter and CSF (tags 1, 2 and 3), so a source inside any other tissue is on the list too: the four sources of Ernie's frozen list, ERNIE_SOURCE_EXCEPTIONS, each lie inside a tetrahedron of the full mesh. The code agrees with the frozen list and with the lists the head packages record; only the sentence is inexact. Reword it to sources that lie in no white-matter, grey-matter or CSF tetrahedron. No number changes, but the file is in the workers' closures, so even this docstring edit alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/layout_fields.py",
+  "symbol": "table_field",
+  "kind": "accuracy",
+  "title": [
+   "table_field 拒绝通过自身准入检查的坐标",
+   "table_field refuses coordinates its own gate admits"
+  ],
+  "text": [
+   "table_field 先用 candidate_projector 按第一次投影的三角形准入，再把投影点重新投影一次，并用第二次投影的原始 vertex_rows 读头皮节点表。投影点落在边或顶点上时，第二次投影可能取到相邻的三角形；若它有一个被筛除的顶点（权重恰为 0），该顶点不在表内，ScalpNodeTable.positions 就抛 TableIdentityError，消息读起来像安装损坏，而该坐标符合准入规则。这种情况少见（在 Ernie 上，可准入三角形附近的随机点约十万分之一，贴着筛选边界的三角形上的点约千分之二），结果是拒绝而不是错误数值。读取布局点的其他调用者（同文件的 scenario_fields、workflows/design_evaluation.py 的 head_space）都先用 head_package.supporting_rows 把零权重顶点指向主顶点，建议 table_field 也这样做；若要保持已有数值逐位不变，可只重定向不在表内的顶点，仍然缺失时按筛选拒绝来报告。此改动会改变已保存结果的键。",
+   "table_field admits the points with candidate_projector on the triangle of the first projection, then projects the projected points again and reads the scalp-node table with the raw vertex_rows of that second projection. For a point on an edge or a vertex the second projection can return the neighbouring triangle; if that one has a screened corner (weight exactly 0), the corner is no table row and ScalpNodeTable.positions raises TableIdentityError, whose message reads like a broken installation, although the coordinate satisfies the admission rule. The case is rare (on Ernie about one in a hundred thousand random points near admissible triangles, about two in a thousand points on triangles that touch the screening boundary) and ends in a refusal, never a wrong number. The other callers that read a layout's points (scenario_fields in the same file, head_space in workflows/design_evaluation.py) first redirect zero-weight corners with head_package.supporting_rows, and table_field could do the same; to keep existing numbers bit-identical, redirect only corners absent from the table, and report a remaining miss as the screening refusal. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/reception_forward_provider.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "几段相同的检查与查找逻辑各写了多遍",
+   "Several identical checks and lookups are written more than once"
+  ],
+  "text": [
+   "「头模哈希一致且参照相对差不超过 1e-8」的判定在 _table_forward、_read_shared_validated、design_forward_session 的发布步骤和 load_reception_forward 中各写一遍，阈值字面量各自出现；load_reception_forward 里「先查本地缓存、再查共享场、命中即返回」的几行在取锁前后各写一遍。_read_cache 内联了一份与 _shared_expected 相同的字典，归档数组处又是同一组数组；load_reception_forward 先单独比较 _code_identities，紧接着比较的 _native_identity 已含同一摘要，只换来一条更具体的消息。改阈值或查找顺序时漏改一处就会不一致。建议提取 _reference_reproduced(qa, head_hashes) 供四处调用，用一个返回首个命中的局部函数供锁内外使用，_read_cache 和归档处改用 _shared_expected，并合并两次身份比较。此改动会改变已保存结果的键。",
+   "The test that the head hashes agree and the reference differs by at most 1e-8 is written out in _table_forward, _read_shared_validated, the publishing step of design_forward_session and load_reception_forward, each with its own literal threshold; in load_reception_forward the lines that look in the local cache, then in the shared fields, and return on a hit appear once before and once after taking the lock. _read_cache inlines the dictionary that _shared_expected builds, and the archived arrays are the same set again; load_reception_forward compares _code_identities by itself right before comparing _native_identity, which contains the same digest, for a more specific message only. A change of the threshold or of the lookup order that misses one copy leaves them inconsistent. Extract _reference_reproduced(qa, head_hashes) for the four places, one local function returning the first hit for use outside and inside the lock, use _shared_expected in _read_cache and at the archive, and merge the two identity comparisons. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/scalp_node_table.py",
+  "symbol": "ScalpNodeTable.superpose",
+  "kind": "robustness",
+  "title": [
+   "superpose 要求零权重顶点也在表内",
+   "superpose requires zero-weight corners to be table rows"
+  ],
+  "text": [
+   "superpose 通过 ScalpNodeTable.positions 要求三角形的三个顶点都在头皮节点表内，权重为 0 的也算，否则抛 TableIdentityError，消息说表面筛选或表格版本不一致。零权重顶点对前向场没有贡献，所以传入新投影点的调用者都得记得先用 head_package.supporting_rows 把它们指向主顶点；layout_fields.table_field 没有这样做，点落在筛选边界的边或顶点上时会得到这条误导性的报错（少见，无错误数值）。除了在 table_field 中补上重定向，也可以在 superpose 内对权重小于 1e-12 的顶点做同样的重定向，使所有调用者都安全；权重恰为 0 时结果逐位不变。此改动会改变已保存结果的键。",
+   "Through ScalpNodeTable.positions, superpose requires all three corners of a triangle to be rows of the scalp-node table, including corners of weight 0, and otherwise raises TableIdentityError with a message about a screening or table version mismatch. A zero-weight corner contributes nothing to the field, so every caller that passes freshly projected points has to remember to redirect such corners to the dominant vertex with head_package.supporting_rows first; layout_fields.table_field does not, and a point on an edge or vertex of the screening boundary gets this misleading error (rare, and never a wrong number). Besides adding the redirection in table_field, superpose itself could redirect corners whose weight is below 1e-12, which makes every caller safe; where the weight is exactly 0 the result is bit-identical. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/scalp_node_table.py",
+  "symbol": "_json_bytes",
+  "kind": "simplicity",
+  "title": [
+   "规范 JSON 编码与落盘写入的重复副本",
+   "Private copies of the canonical JSON encoding and file writing"
+  ],
+  "text": [
+   "同一种紧凑、按键排序的 JSON 编码在前向模块里有四份：scalp_node_table.py 和 reception_forward_provider.py 的 _json_bytes / _json_sha，shared_native_forward.py 的 _bytes，head_package.py 的 json_bytes；它们的 json.dumps 参数与 adapters.artifacts 的 canonical_json_bytes / canonical_json_sha256 相同。_fsync_directory、_write_bytes 和 finalize 末尾手写的“临时文件 + os.replace + fsync 目录”也与 artifacts.atomic_write_json 做的事相同，表构建器和两个运行时检查的计算进程还跨模块取用私有名 _json_sha。各模块的标识都依赖这同一种编码，几份副本必须一直逐字相同。建议统一改用 adapters.artifacts 的函数；注意 canonical_json_bytes 更严格（非字符串的键和非标准 JSON 类型会报错，而不是被转换），atomic_write_json 用 mkstemp 并设置固定权限，替换前先确认现有调用的值和文件权限符合预期、输出字节不变。此改动会改变已保存结果的键，宜与其他计划内的键变更一并进行。",
+   "The same compact, key-sorted JSON encoding exists four times in the forward modules: _json_bytes / _json_sha in scalp_node_table.py and in reception_forward_provider.py, _bytes in shared_native_forward.py and json_bytes in head_package.py; their json.dumps arguments are those of canonical_json_bytes / canonical_json_sha256 of adapters.artifacts. _fsync_directory, _write_bytes and the hand-written temporary file, os.replace and directory fsync at the end of finalize likewise do what artifacts.atomic_write_json does, and the table builder and the two runtime-inspection workers reach for the private name _json_sha across modules. Every module's identities rest on this one encoding, so the copies must stay identical. Suggested: use the functions of adapters.artifacts throughout; canonical_json_bytes is stricter (it raises on non-string keys and non-JSON types instead of converting them) and atomic_write_json uses mkstemp and sets a fixed file mode, so confirm that the present values, the resulting permissions and the output bytes are as expected. This change alters the keys of saved results and is best made together with another planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/scalp_node_table.py",
+  "symbol": "finalize",
+  "kind": "robustness",
+  "title": [
+   "同 ID 表目录已存在时核对其实际字节",
+   "Check the bytes of an existing table directory with the same ID"
+  ],
+  "text": [
+   "当同一表 ID 的目录已存在时，finalize 只比较已有 manifest 里的 table_id 和 rows.sha256，然后删除新建的 staging 目录，并不核对已有的行文件和索引文件是否仍是清单所述的字节。若已发布的头皮节点表文件受损（坏拷贝、磁盘错误，少见），重建会得到相同的表 ID，完好的新结果被删除，受损目录保留，构建器随后的 load（索引受损时）或 verify_rows（行文件受损时）报错；每次重建结果相同，直到手工删除该目录。不会产生错误数值，只是白费一次构建。建议在该分支先用 sha256_file 核对已有目录的行文件和索引文件，不符时把旧目录移开并把 staging 改名到位，或至少保留 staging 并报错。此改动会改变已保存结果的键。",
+   "When a directory with the same table ID already exists, finalize compares only table_id and rows.sha256 of the existing manifest and then removes the freshly built staging directory; it does not check that the existing row and index files still hold the bytes the manifest states. If a published scalp-node table is damaged (a bad copy or a disk error, which is rare), a rebuild yields the same table ID, the intact new result is deleted, the damaged directory stays, and the builder's following load (damaged index) or verify_rows (damaged rows) fails; every rebuild ends the same way until the directory is removed by hand. No wrong number results, only a wasted build. Suggested: in that branch check the existing row and index files with sha256_file, and on a mismatch move the old directory aside and rename staging into place, or at least keep staging and raise. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/forward/surface_admissibility.py",
+  "symbol": "restrict_rois",
+  "kind": "simplicity",
+  "title": [
+   "restrict_rois 等几个无人使用的名字",
+   "restrict_rois and a few other names that nothing uses"
+  ],
+  "text": [
+   "restrict_rois 在源码、脚本和测试中都没有调用者；eligible 以列表传入时它还会报 TypeError，因为只有第一处用到时做了数组转换。前向模块里另有几个没有读取者的名字：head_package.available（列在 __all__ 中，但包内和测试都不调用）、bank.BANK_MMAP_RELATIVE_ROOT（仅出现在一个测试的名字集合里）、FixedMeshLeadfield 的 _mesh_io 属性，以及 layout_fields.table_field 的 bank_report 参数（函数体不读取它，为与 native_field 签名一致而保留）。读者容易把 restrict_rois 当成区域筛选的一部分，而实际的限制写在搜索和容量表各自的加载代码里。建议删除 restrict_rois 和这些未用的名字，并同步修改列出 BANK_MMAP_RELATIVE_ROOT 的测试。此改动会改变已保存结果的键，不值得单独为它换键，宜并入计划内的键变更。",
+   "restrict_rois has no caller in the source, scripts or tests, and it raises TypeError when eligible is given as a list, because only its first use converts the argument to an array. A few other names of the forward modules are never read: head_package.available (listed in __all__, but called neither in the package nor in the tests), bank.BANK_MMAP_RELATIVE_ROOT (named only in one test's set of names), the _mesh_io attribute of FixedMeshLeadfield, and the bank_report parameter of layout_fields.table_field (its body does not read it; kept for the signature it shares with native_field). A reader may take restrict_rois for part of the screening of regions, whereas the actual restriction is written in the loading code of the search and of the capacity table. Suggested: remove restrict_rois and the unused names, and edit the test that lists BANK_MMAP_RELATIVE_ROOT. This change alters the keys of saved results; it is not worth a key change of its own and belongs with a planned one."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/data_prior.py",
+  "symbol": "atlas_groups",
+  "kind": "robustness",
+  "title": [
+   "读取区域图谱时未指定 UTF-8 编码",
+   "The region atlas is read without naming UTF-8"
+  ],
+  "text": [
+   "atlas_groups 用不带 encoding 的 Path.read_text() 读取 source-roi.json，而该文件含非 ASCII 字符。受支持的 Python（3.11 到 3.13）此时按区域设置的编码解码；在不能解码这些字节的区域设置下（例如用户自行设为 GBK 或 GB18030；受支持的 macOS 和 Linux 默认都是 UTF-8，所以少见），读取抛出 UnicodeDecodeError，所有带数据先验的评价和搜索以及 fit 都会失败。读同一文件的另外两处分别指定了 UTF-8（adapters.model_data）或按字节读取（adapters.source_roi）。workers/eeg_data.py 读摘要文件、workers/run_source_reception.py 与 run_source_reception_v2.py 读请求时也是同样的无编码 read_text()。建议这几处都写明 encoding='utf-8'（或按字节读取）。此改动会改变已保存结果的键。",
+   "atlas_groups reads source-roi.json with Path.read_text() and no encoding, and that file holds non-ASCII characters. The supported Pythons (3.11 to 3.13) then decode with the locale's encoding; under a locale that cannot decode these bytes (for example one a user set to GBK or GB18030; the supported macOS and Linux default to UTF-8, so this is rare) the read raises UnicodeDecodeError, and every evaluation and search with a data prior, and fit, fail. The two other readers of the same file name UTF-8 (adapters.model_data) or read bytes (adapters.source_roi). The same unqualified read_text() reads summary files in workers/eeg_data.py and the request in workers/run_source_reception.py and run_source_reception_v2.py. Suggested: encoding='utf-8' (or reading bytes) in these places. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/data_prior.py",
+  "symbol": "fit",
+  "kind": "accuracy",
+  "title": [
+   "variance_share 不是逐通道的噪声方差占比",
+   "variance_share is not the per-channel noise share of each channel"
+  ],
+  "text": [
+   "fit 把 fit.channel_noise.variance_share 算作 channel * diag(model.centring) / diag(fitted)。模型中的逐通道噪声项是 P·diag(d)·P（P 为平均参考投影 model.centring），其对角线是 (P∘P)·d，而不是 d_i·P_ii；两者只在总和（迹）上相等，第 i 个通道相差 (mean(d) − d_i)/c（c 为通道数）。因此 d_i = 0 的通道被记为 0，尽管平均参考会把其他通道的噪声带给它，噪声大的通道则被略微高估；通道数为几十时这是百分之几的量级。这只影响先验文件里的一个诊断量（以分位数形式写出），请求、id 和各项评价分数不变。建议改为 share = (model.centring ** 2) @ channel / np.diag(fitted)。此改动会改变已保存结果的键。",
+   "fit computes fit.channel_noise.variance_share as channel * diag(model.centring) / diag(fitted). The per-channel noise term of the model is P diag(d) P (P the average-reference projector model.centring), whose diagonal is (P∘P) d, not d_i P_ii; the two agree only in their sum (the trace), and for channel i they differ by (mean(d) − d_i)/c (c channels). A channel with d_i = 0 is therefore given share 0 although the average reference brings it the other channels' noise, and noisy channels are slightly overstated; with some tens of channels this is a matter of a few percent. Only this diagnostic of the prior file (written as quantiles) is affected; the request, the id and every score stay the same. Suggested: share = (model.centring ** 2) @ channel / np.diag(fitted). This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/data_prior.py",
+  "symbol": "fit",
+  "kind": "robustness",
+  "title": [
+   "全零协方差或缺成员的摘要报错不明",
+   "Unclear errors for a zero-covariance or incomplete summary"
+  ],
+  "text": [
+   "fit 把每个限制到共同通道后的协方差除以它的迹，但不检查迹是否为正；check_summary 对全零协方差的各项检查都是与 0 的严格比较，因而放行。这样的摘要归一化后成为 NaN，拟合随后以线性代数或先验格式检查的无关消息结束，不指明是哪份摘要。另外 fit 直接读取 processing.band_hz、label、source.file、source.sha256 和 epochs.used，check_summary 并不检查这些成员，缺一个就是裸 KeyError。eeg-summary 现在会拒绝多数通道恒定的记录，所以这只会出现在手工编辑或旧版本写出的摘要上，也不会产生错误数值。建议在归一化之前按 label 拒绝迹不是正有限数的摘要，并用一次检查读取这五个成员、报出摘要和成员的名字（或扩充 check_summary；该文件同样在计算进程的闭包中）。此改动会改变已保存结果的键。",
+   "fit divides each covariance, restricted to the common channels, by its trace without checking that the trace is positive, and check_summary lets an all-zero covariance through because its tests are strict comparisons with zero. Such a summary becomes NaN when normalised, and the fit then ends with an unrelated message from the linear algebra or from the format check of the prior, which does not name the summary. fit also reads processing.band_hz, label, source.file, source.sha256 and epochs.used directly, none of which check_summary checks, so a summary lacking one gives a bare KeyError. eeg-summary now refuses a recording in which most channels are constant, so this concerns only summaries edited by hand or written by older versions, and no wrong number results. Suggested: before normalising, refuse by its label a summary whose restricted covariance has no positive finite trace, and read the five members with one check that names the summary and the member (or extend check_summary, whose file is in worker closures as well). This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/data_prior.py",
+  "symbol": "fit",
+  "kind": "simplicity",
+  "title": [
+   "fit 函数过长，可拆出几个具名步骤",
+   "fit is one long function with separable parts"
+  ],
+  "text": [
+   "fit 在一个约百行的函数里依次选出共同通道并剔除摘要、建立模型、做合并拟合与逐摘要拟合、做留一检验，再组装先验文件。其中 np.mean(normalized, axis=0) 计算了两次，判断摘要是否含全部共同通道的谓词对每份摘要求值两次，若干行很长，核对文件的某个成员时需要同时看相隔较远的几处。建议在同一模块里拆出三个具名辅助函数：共同通道（共同通道名、保留的摘要、被排除的标签）、留一残差矩阵、由合并拟合与重拟合构造的 fit 成员，并只计算一次合并均值；任何数值都不应变化，合并前请用现有测试确认。此改动会改变已保存结果的键，宜与本文件的其他修改一并进行。",
+   "fit is one function of about a hundred lines that chooses the common channels and leaves out summaries, builds the model, fits pooled and per summary, runs the leave-one-out check and assembles the prior file. np.mean(normalized, axis=0) is computed twice, the predicate that a summary holds every shared channel is evaluated twice per summary, and several lines are very long, so checking one member of the file means holding distant lines together. Suggested: three named helpers in the same module (the common channels with kept summaries and excluded labels, the leave-one-out residual matrix, and the fit member built from the pooled fit and the refit), with the pooled mean computed once; no number should change, which the existing tests can confirm before merging. This change alters the keys of saved results and is best combined with the other changes to this file."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/design_evaluation.py",
+  "symbol": "evaluate",
+  "kind": "simplicity",
+  "title": [
+   "evaluate 把多个阶段写在一个函数里",
+   "evaluate holds many stages in one function"
+  ],
+  "text": [
+   "evaluate 是一个两百多行的函数，依次包含请求检查、候选前向库与前向场的选择（库内布局、参考布局、其他头模、头皮节点表、两种直接 FEM 等多个分支）、先验与噪声分派、头模映射、名义分数（含嵌套的 field_engine、localize 和 summary）、电导率情景、偏移试验、稳健性与插件、以及结果组装；h、hb 和 weights 在中途被重新绑定。想核对某一阶段（例如一个布局取哪种前向场）的人必须读完整个函数，而前向场的分支选择不运行一次完整评价就无法单独测试。建议围绕前向输入把各阶段命名为函数，例如名义前向场的选择、偏移试验和来源信息的组装，evaluate 只保留它们的顺序；数值不应变化。此改动会改变已保存结果的键，宜与计划内的键变更一并进行。",
+   "evaluate is one function of more than two hundred lines holding the request checks, the selection of bank and fields (several branches: a layout of the bank, the reference layout, another head, the scalp-node table and two kinds of direct FEM), the prior and noise dispatch, the head mapping, the nominal scores (with the nested field_engine, localize and summary), the conductivity scenario, the offset trials, robustness and plugins, and the assembly of the result; h, hb and weights are bound again halfway. Someone checking one stage, for example which fields a layout takes, has to read the whole function, and the branch selection of the fields cannot be tested without running a full evaluation. Suggested: name the stages as functions around the forward input, for example the selection of the nominal fields, the offset trials and the assembly of the provenance, leaving evaluate as their sequence; no number should change. This change alters the keys of saved results and is best made with a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/design_evaluation.py",
+  "symbol": "validate_request",
+  "kind": "accuracy",
+  "title": [
+   "坐标与区域标签的类型检查交给了 numpy 转换",
+   "Coordinate and label types are left to numpy coercion"
+  ],
+  "text": [
+   "validate_request 用 np.asarray(..., dtype=float) 转换 design.xyz_mm、用 np.asarray 转换 region_indices，只检查转换后的数组。于是坐标里的布尔值变成 0 或 1、数字字符串变成数字，都能通过；标签方面，全为布尔值或含字符串的列表会被 dtype 检查拒绝，但与整数混在一起的布尔值会被并入整数数组而通过。evaluate 随后不带 dtype 再转换一次：坐标里的 true 被当作 1.0 完成评价，字符串坐标则通常在后面以无关的类型错误失败。服务的 schema 已拒绝这些输入，只有直接交给计算进程的手工请求才会到这里，但开发者指南要求两处接受的集合完全相同。建议在 numpy 转换之前要求每个坐标是非 bool 的 int 或 float、每个标签是非 bool 的 int，并让 evaluate 使用同一个 float 数组。此改动会改变已保存结果的键。",
+   "validate_request converts design.xyz_mm with np.asarray(..., dtype=float) and region_indices with np.asarray and checks only the arrays. Among the coordinates, booleans therefore become 0 or 1 and numeric strings become numbers, and both pass; among the labels, a list of booleans only or one holding strings is refused by the dtype check, but booleans mixed with integers are absorbed into an integer array and pass. evaluate then converts again without a dtype: a true among the coordinates is evaluated as 1.0, and string coordinates usually fail later with an unrelated type error. The service schema refuses these inputs, so only a hand-made request given directly to the worker reaches this, but the developer guide requires the two to accept exactly the same set. Suggested: before the numpy conversion require every coordinate to be an int or float that is not a bool and every label an int that is not a bool, and let evaluate take the same float array. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/design_robustness.py",
+  "symbol": "replacement",
+  "kind": "simplicity",
+  "title": [
+   "K = 64 的特例与通用的 K 行写法等价",
+   "K = 64 special cases duplicate the general K-row expressions"
+  ],
+  "text": [
+   "impedance 中的 own = everything if count == 64 else np.arange(count)，replacement 中的 jitter if k == 64 else jitter[:k] 以及 if k == 64 的引擎分支，在 K = 64 时得到的正是通用表达式的结果：np.arange(64)、jitter[:64]，以及 layout_engine(moved_input, kernel) 在 64 行时用同样的数组和同样的噪声核构造的 LayoutSearchMetrics（make_state 的 count 默认即 64）。于是同一个计算有两条需要保持一致的路径。建议改为 own = np.arange(count)、jitter[:k]，只保留 engine = layout_engine(moved_input, kernel) 和 make_state(np.arange(k), snr_db=SNR_DB, count=k)，并去掉 LayoutSearchMetrics 的局部导入；dropout 与 k_dropout 是不同的协议，应保留。合并前请确认 64 点布局的结果逐位相同。此改动会改变已保存结果的键。",
+   "own = everything if count == 64 else np.arange(count) in impedance, and jitter if k == 64 else jitter[:k] with the if k == 64 engine branch in replacement, give for K = 64 exactly what the general expressions give: np.arange(64), jitter[:64], and layout_engine(moved_input, kernel), which for 64 rows builds LayoutSearchMetrics from the same arrays and the same noise kernel (the count of make_state defaults to 64). One computation thus has two paths to keep equal. Suggested: own = np.arange(count), jitter[:k], a single engine = layout_engine(moved_input, kernel) with make_state(np.arange(k), snr_db=SNR_DB, count=k), and no local import of LayoutSearchMetrics; dropout and k_dropout are different protocols and stay. Confirm that 64-electrode results stay the same bit for bit before merging. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/electrode_editor.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "未使用的导入扩大了电极编辑器的代码标识",
+   "An unused import widens the electrode editor's code identity"
+  ],
+  "text": [
+   "模块里的 from . import design_evaluation as design 已不再被使用，from pathlib import Path 也未使用。计算进程的代码标识是它的导入闭包，所以这一行把 design_evaluation 以及只经由它可达的模块和资源都带进了电极编辑器的标识，而编辑器并不用它们计算。结果是修改评价及其专用依赖的文件会让已保存的编辑记录失配，尽管编辑器的数值不可能变化；反过来，随手删掉这一行又会在无人决定的情况下换掉编辑器的全部键。建议明确决定：若编辑器的标识不必覆盖评价，就在一次计划内的键变更中删除这两行、重新生成 closures.json，并更新列出各闭包成员的测试和开发者指南的相应说明；若要保留较宽的标识，就保留该行并加注释说明用意。此改动会改变已保存结果的键。",
+   "from . import design_evaluation as design is no longer used in the module, and neither is from pathlib import Path. A worker's code identity is its import closure, so this line brings design_evaluation, and the modules and resources reachable only through it, into the electrode editor's identity, though the editor computes with none of them. An edit of the evaluation or of a file only it depends on therefore makes saved edits miss although the editor's numbers cannot change; conversely, a routine removal of the line would change every editor key without anyone deciding it. Suggested: decide it explicitly. If the editor's identity need not cover the evaluation, delete the two lines at a planned key change, regenerate closures.json and update the tests that list the members of the closures and the matching statements of the developer guide; if the wider identity is wanted, keep the line with a comment saying so. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/electrode_editor.py",
+  "symbol": "parent_domain",
+  "kind": "simplicity",
+  "title": [
+   "parent_domain 重复打开候选点文件",
+   "parent_domain opens the candidates file a second time"
+  ],
+  "text": [
+   "parent_domain 用 np.load(root / pointer['candidates']) 读取 candidate_vertex_indices，而调用它之前 bank.load_bank 已把同一文件的同一数组放进 data['_candidate_vertex_indices']；参数 pointer 传进来只为这一次读取。每次编辑因此多打开一次文件、多读一次该数组，开销很小，主要是多了一条读取路径。建议改为 vertices = data['_candidate_vertex_indices']，并去掉 pointer 参数（同时修改 evaluate 中的调用）。此改动会改变已保存结果的键，宜与计划内的键变更一并进行。",
+   "parent_domain reads candidate_vertex_indices with np.load(root / pointer['candidates']), although bank.load_bank has put the same array of the same file into data['_candidate_vertex_indices'] just before the call; the parameter pointer is passed only for this read. Each edit thus opens the file and reads the array once more than needed; the cost is small, the point is one reading path fewer. Suggested: vertices = data['_candidate_vertex_indices'], and drop the pointer parameter (with the call in evaluate). This change alters the keys of saved results and is best made with a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/fmri_prior.py",
+  "symbol": "dictionary_roi_shares",
+  "kind": "documentation",
+  "title": [
+   "两处文档字符串与代码不符",
+   "Two docstrings that do not match the code"
+  ],
+  "text": [
+   "dictionary_roi_shares 的文档字符串称返回值是七个区域的 dictionary area weights，实际上 cortical_prior.calibration 是按区域统计字典源的个数再除以总数，是按数量的占比，不是面积权重占比；两者接近但不相等，由分数生成的 region_gain 正是用这组按数量的占比归一化的。另外模块文档字符串说阈值在模型数据之后读取，而 nifti_volume_to_data_prior 是先转换阈值再调用 _calibration_bundle；这只影响两种输入同时无效时先报哪个错。代码两处都无需改动，建议只改文字：前者写成“七个区域各占字典源数量的份额”，后者写成“阈值在模型数据之前，rho、length_mm 和下限在其后”。该文件不在任何计算进程的闭包中，改动不影响键。",
+   "The docstring of dictionary_roi_shares calls the result the seven regions' dictionary area weights, but cortical_prior.calibration counts the dictionary sources of each region and divides by their total: shares by count, not by area weight. The two are close but not equal, and the region_gain made from scores is normalised with exactly these count shares. The module docstring also says the threshold is read after the model data, whereas nifti_volume_to_data_prior converts the threshold before it calls _calibration_bundle; this matters only for which error comes first when both inputs are invalid. The code needs no change in either place; suggested wording: 'the seven regions' shares of the dictionary's sources, by count', and 'the threshold before the model data; rho, length_mm and the floor after it'. The file is in no worker's closure, so no key moves."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/head_search.py",
+  "symbol": "",
+  "kind": "documentation",
+  "title": [
+   "模块文档称无其他用例导入本模块",
+   "The docstring says no other use case imports the module"
+  ],
+  "text": [
+   "模块文档字符串写着“No other use case imports this module”，但 shared_radius_search 导入了 head_search，并使用 map_candidate_bank、restore_ernie_diagnostics、_sha256_rows 和 PROTOCOL（前三个不在 __all__ 里）。相信这句话的维护者可能只为头模搜索修改 map_candidate_bank 的返回值，从而破坏联合搜索。建议把这句话改为说明联合搜索（shared_radius_search）使用这四个名字，并考虑把它们列入 __all__。文档字符串的修改也会改动闭包文件的字节：此改动会改变已保存结果的键，宜与计划内的键变更一并进行。",
+   "The module docstring states 'No other use case imports this module', but shared_radius_search imports head_search and uses map_candidate_bank, restore_ernie_diagnostics, _sha256_rows and PROTOCOL (the first three are not in __all__). A maintainer who trusts the sentence may change the return value of map_candidate_bank for the head search alone and break the joint search. Suggested: say that the joint search (shared_radius_search) uses these four names, and consider listing them in __all__. A docstring edit also changes the bytes of a closure file: this change alters the keys of saved results and is best made with a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/head_search.py",
+  "symbol": "HeadRadiusComputer.compute",
+  "kind": "accuracy",
+  "title": [
+   "其他头模上的“不存在布局”证明的适用范围",
+   "Scope of the 'no layout exists' certificate on another head"
+  ],
+  "text": [
+   "HeadRadiusComputer 先用贪心的 spacing_cover 去掉一部分候选点，再把保留的候选点交给未改动的 LocalRadiusComputer.compute。当穷举回退证明保留的候选点上无解时，结果里的 infeasibility_certified 为真，消息称已穷举、不存在布局；但使用某个被去掉的候选点（而不含与它冲突的那一个）的布局在 Ernie 上合法，也可能通过该头模自己的间距筛查，所以这个证明只对保留的候选点成立。消息已注明证明仅限候选网格，provenance.head_search 也记录了被去掉的数量；触发还需要中心组合可穷举、请求贴近容量极限，属极少数情况，且不影响任何分数。建议在证书成立且 spacing_cover 去掉过该请求各位点的候选点时，清除 infeasibility_certified 并改用预算消息，或保留标志但在 provenance.head_search 里写明其范围、把消息措辞限定为保留的候选点；更彻底的做法是用成对间距规则代替覆盖，但那会改变头模搜索的结果。此改动会改变已保存结果的键。",
+   "HeadRadiusComputer first drops some candidates with the greedy spacing_cover and then hands the kept candidates to the unchanged LocalRadiusComputer.compute. When the exhaustive fallback proves the kept candidates empty, the result carries infeasibility_certified and a message that everything was exhausted and no layout exists; yet a layout that uses a dropped candidate without its conflict partner is legal on Ernie and may pass the head's own spacing screen, so the proof holds for the kept candidates only. The message already says the proof is limited to the candidate grid and provenance.head_search records how many candidates the cover dropped; the case also needs an exhaustive set of centre tuples and a request near the capacity limit, so it is very rare, and no score is affected. Suggested: when the outcome is certified and the cover dropped a candidate of the request's sites, clear infeasibility_certified and give the budget message, or keep the flag, record its scope in provenance.head_search and word the message for the kept candidates; the more thorough alternative is a pair spacing rule instead of the cover, which would change head-search results. This change alters the keys of saved results."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/personal_head.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "无人使用的 __main__ 启动入口",
+   "A __main__ entry point that nothing uses"
+  ],
+  "text": [
+   "文件末尾的 if __name__ == \"__main__\": raise SystemExit(main()) 是该模块曾作为脚本启动时留下的。真正的计算进程是 workers/personal_head_evaluation.py，它在导入本模块之前先设置线程变量和字节码标志；经由这个入口启动的进程没有这些设置，而在源码、测试和脚本中没有找到以这种方式启动它的地方（服务和测试都以 eeglayoutlab.workers 下的模块启动）。workflows/design_evaluation.py 和 workflows/electrode_editor.py 末尾也留有同样的入口，可一并考虑。建议删除这两行。此改动会改变已保存结果的键，宜与计划内的键变更一并进行。",
+   "The closing if __name__ == \"__main__\": raise SystemExit(main()) is left from the time the module was started as a script. The actual worker is workers/personal_head_evaluation.py, which sets the thread variables and the bytecode flag before it imports this module; a process started through this block would have neither setting, and no place in the source, tests or scripts was found that starts it that way (the service and the tests start the modules under eeglayoutlab.workers). workflows/design_evaluation.py and workflows/electrode_editor.py end with the same block and can be considered together. Suggested: remove the two lines. This change alters the keys of saved results and is best made with a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/radius_capacity.py",
+  "symbol": "",
+  "kind": "simplicity",
+  "title": [
+   "容量表构建器里的三处遗留写法",
+   "Three leftovers in the capacity table builder"
+  ],
+  "text": [
+   "其一，import time 未被使用。其二，maximin_count 取 np.argmax(np.where(ok, gap, -1.0))，而 ok 对 gap 单调，只要有可行节点，最远的节点必然可行，掩码从不改变选择。其三，write 是对 json.dumps 输出逐行处理的状态机，其中 not stripped.endswith('{[') 永远为真，而且含有嵌套列表或对象的列表会被写成无效 JSON（目前的表里列表只含数字，所以现存文件不受影响）。建议删除该导入；把选择写成 k = int(np.argmax(gap))，并在 gap[k] + CONFLICT_TOLERANCE_M < spacing_m 时返回 count（空的 pool 需保留现在直接返回的行为）；write 改为对 json.dumps(table, indent=2) 用一个只匹配不含括号、花括号和引号的列表的正则表达式来压成单行，并确认现存表文件重写后字节不变。该文件不在任何计算进程的闭包中，改动不影响键。",
+   "First, import time is unused. Second, maximin_count takes np.argmax(np.where(ok, gap, -1.0)), but ok is monotone in gap, so whenever any node is admissible the farthest one is and the mask never changes the choice. Third, write is a line-by-line state machine over the output of json.dumps in which not stripped.endswith('{[') is always true, and a list that holds lists or objects would be written as invalid JSON (the table's lists hold only numbers today, so the stored file is not affected). Suggested: delete the import; choose with k = int(np.argmax(gap)) and return count when gap[k] + CONFLICT_TOLERANCE_M < spacing_m (keeping the present immediate return for an empty pool); and in write collapse lists with one regular expression, applied to json.dumps(table, indent=2), that matches only lists without brackets, braces or quotes, confirming that the stored table is rewritten with the same bytes. The file is in no worker's closure, so no key moves."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/radius_capacity.py",
+  "symbol": "load_geometry",
+  "kind": "simplicity",
+  "title": [
+   "load_geometry 重复了搜索的加载与区域限制",
+   "load_geometry repeats the search's loading and region restriction"
+  ],
+  "text": [
+   "容量表的上界用于在搜索之前拒绝请求，所以它必须来自与搜索完全相同的候选点池。load_geometry 重新实现了 LocalRadiusComputer.__init__ 的步骤（指针、摘要核对、可用性掩码、masks 与 eligible 相交、按限制后的掩码过滤中心），两份实现之间只有文档字符串相联系，表里的摘要指向数据文件而不是代码。目前两者一致；但若以后搜索的限制有变而这里没有跟着改，表的上界会拒绝搜索其实能构造的请求，且没有任何检查会失败。建议二选一：直接从 LocalRadiusComputer(root, ernie_fields=False) 取几何（vertices、faces、bank_ids、masks、centers）和它的 provenance 中的摘要，这里只再读取可用性指针文件的摘要——代价是构建表时还要校验前向库文件并计算代码标识；或者保留 load_geometry，加一个测试断言它的 masks 和 centers 与 LocalRadiusComputer 的逐项相等。两种做法都不需要改动 radius_search.py，该文件也不在任何计算进程的闭包中，改动不影响键。",
+   "The table's upper bounds refuse requests before they are searched, so they must come from exactly the candidate pools the search uses. load_geometry re-implements the steps of LocalRadiusComputer.__init__ (pointer, digest check, admissibility mask, masks intersected with eligible, centres filtered by the restricted mask); only the docstring ties the two, and the table's digests name data files, not code. Today they agree; but a later change of the search's restriction that is not repeated here would leave upper bounds that refuse requests the search could build, with nothing failing. Suggested, one of two: take the geometry (vertices, faces, bank_ids, masks, centers) and the digests of its provenance from LocalRadiusComputer(root, ernie_fields=False), reading here only the digest of the admission pointer file, at the price that building the table then also verifies the forward bank file and computes the code identity; or keep load_geometry and add a test asserting that its masks and centers equal those of LocalRadiusComputer item by item. Neither needs a change of radius_search.py, and this file is in no worker's closure, so no key moves."
+  ],
+  "keys": false
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/radius_search.py",
+  "symbol": "LocalRadiusComputer.compute",
+  "kind": "simplicity",
+  "title": [
+   "读取中位定位误差时的不可达分支",
+   "An unreachable branch where the median error is read"
+  ],
+  "text": [
+   "compute 组装 metrics 时写的是 loc.report[\"median_mm\"] if \"median_mm\" in loc.report else loc.report[\"median_error_mm\"]。定位报告里的误差汇总用的键是 median_error_mm、p90_error_mm 等，源码中没有任何地方往报告里写 median_mm，所以每次完成的搜索都走 else 分支；其他三处读取者（评价、电极编辑器、联合搜索）都直接读 median_error_mm。建议简化为 \"median_mm\": loc.report[\"median_error_mm\"]。此改动会改变已保存结果的键，宜与计划内的键变更一并进行。",
+   "When compute assembles the metrics it writes loc.report[\"median_mm\"] if \"median_mm\" in loc.report else loc.report[\"median_error_mm\"]. The error summary of the localization report uses the keys median_error_mm, p90_error_mm and so on, and nothing in the source writes median_mm into the report, so every completed search takes the else branch; the three other readers (the evaluation, the electrode editor and the joint search) read median_error_mm directly. Suggested: \"median_mm\": loc.report[\"median_error_mm\"]. This change alters the keys of saved results and is best made with a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/shared_radius_search.py",
+  "symbol": "DesignHead.report",
+  "kind": "simplicity",
+  "title": [
+   "布局指标块与定位调用存在两份",
+   "The layout metrics block and the localization call exist twice"
+  ],
+  "text": [
+   "DesignHead.report 和 DesignHead._localize 重建了 LocalRadiusComputer.compute 与 _localize 所做的事：同样的噪声协方差加 evaluate_grid_localization 调用，以及键相同的指标字典。两份已有差异：radius_search 在分数非有限时把 conditional_global 记为 None（np.isfinite），联合搜索只在分数为 None 时这样做；不可达的 median_mm 分支只在其中一份；一处写 sigma * sigma，另一处写 sigma**2。以后改动搜索结果的指标要改两个文件，而一个非有限的分数在一种搜索里会写成 None，在另一种里会原样留在结果中（这种分数在正常数据上不应出现）。建议在 radius_search.py 中提供一个由前向场条件、敏感度、定位报告和参考报告构造指标的函数，以及一个接收源、权重和坐标的定位辅助函数，两处共用。此改动会改变已保存结果的键，宜与计划内的键变更一并进行。",
+   "DesignHead.report and DesignHead._localize rebuild what LocalRadiusComputer.compute and _localize do: the same noise covariance and evaluate_grid_localization call, and a metrics dictionary with the same keys. The copies already differ: radius_search writes conditional_global as None for a non-finite score (np.isfinite), the joint search only for a score that is None; the unreachable median_mm branch exists in one copy; one writes sigma * sigma and the other sigma**2. A later change of a search result's metrics has to be made in two files, and a non-finite score would be written as None by one search and stay in the result of the other (such a score should not occur with normal data). Suggested: one function in radius_search.py that builds the metrics from a field condition, a sensitivity, a localization report and the reference's report, and one localization helper that takes the sources, weights and coordinates, used by both. This change alters the keys of saved results and is best made with a planned key change."
+  ],
+  "keys": true
+ },
+ {
+  "path": "src/eeglayoutlab/workflows/source_reception_v2.py",
+  "symbol": "load_inputs",
+  "kind": "robustness",
+  "title": [
+   "记录缺少成员时以裸 KeyError 结束",
+   "A record lacking a member ends with a bare KeyError"
+  ],
+  "text": [
+   "load_inputs 在加载前向场之后用 record[\"dataset_id\"] 写入 record_dataset_id，而前向场提供者读同一成员时用的是 record.get(\"dataset_id\")；run_experiment 在 simulate 运行之后才用 record[\"layout\"][key] 读取 xyzMm、referenceXyzMm 和 regionIndices。前两个坐标键由前向场提供者事先检查，regionIndices 则只对评价记录做过比较，所以缺少 dataset_id 或（非评价记录）缺少 regionIndices 时，计算进程只报出 KeyError 的文本，后一种情况还是在信号仿真算完之后。服务的结果库总会给出这些成员，所以只有手工构造的请求会遇到，也不会产生错误数值。建议 record_dataset_id 改用 .get（或在前面给出有说明的错误），并在 load_inputs 中、加载前向场之前检查布局的三个键，缺少时给出有说明的 ValueError。此改动会改变已保存结果的键。",
+   "load_inputs writes record_dataset_id with record[\"dataset_id\"] after the forward field is loaded, whereas the forward provider reads the same member with record.get(\"dataset_id\"); run_experiment reads xyzMm, referenceXyzMm and regionIndices with record[\"layout\"][key] only after simulate has run. The two coordinate keys are checked beforehand by the forward provider, but regionIndices is compared only for evaluation records, so a record without dataset_id, or a record other than an evaluation without regionIndices, makes the worker report only the text of a KeyError, in the second case after the signal simulation has finished. The service's library always supplies these members, so only a hand-made request meets this, and no wrong number results. Suggested: read record_dataset_id with .get (or refuse earlier with a worded error), and check the three layout keys in load_inputs, before the forward field is loaded, with a worded ValueError. This change alters the keys of saved results."
+  ],
+  "keys": true
+ }
+]

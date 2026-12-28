@@ -252,6 +252,40 @@ const T2 = {
   oNav: ["界面的分组和页面名称","Groups and page names of the interface"],
   gloss: ["术语表","Glossary"],
   glossSub: ["图里反复出现的词，先在这里说清楚。","The words this map keeps using, explained once."],
+  tabCode: ["代码", "Code"],
+  cNote: ["讲解", "Explanations"],
+  cLoad: ["正在读取代码…", "Loading the code…"], cFail: ["读不到这份代码文件。可以在 GitHub 上看：", "The code file could not be loaded. Read it on GitHub: "],
+  cGit: ["在 GitHub 上看这个文件", "This file on GitHub"], cDiscuss: ["在 GitHub 上讨论", "Discuss on GitHub"], cUsed: ["用到它的文件：", "Used by: "],
+  cOutline: ["大纲", "Outline"], cWhole: ["整个文件", "The whole file"], cStale: ["这段讲解写于代码改动之前，可能已不准确", "This note was written before the code changed and may be out of date"],
+  cKeys: ["会改变缓存键：已保存的结果要重算", "changes cache keys: saved results are recomputed"],
+  cHere: ["我的笔记只保存在这个浏览器里，别人看不到；清除浏览器数据会把它们一并删掉，重要的笔记请下载 JSON 备份。", "My notes are kept in this browser only; nobody else sees them. Clearing the browser's data deletes them, so download the JSON to keep a copy."],
+  cLine: ["第 {n} 行", "line {n}"], cPlace: ["在这里写下你的理解、疑问或想法…", "Write what you understood, a question or an idea…"],
+  cCopy: ["这里的代码是生成这张图时（{v} 版）的副本，仓库里的代码可能已经更新。", "The code is a copy made when the map was built (version {v}); the repository may be newer."],
+  cKind: {"accuracy": ["准确性", "accuracy"], "robustness": ["稳健性", "robustness"], "simplicity": ["简化", "simplicity"], "documentation": ["文档", "documentation"]},
+  hNotes: ["我的笔记", "My notes"], nNone: ["还没有笔记。在任何一个带“代码”页签的文件里，点行号或“＋ 写笔记”就可以写。", "No notes yet. In any file with a Code tab, select a line number or “+ Add a note”."],
+  nCopy: ["复制为 Markdown", "Copy as Markdown"], nCopied: ["已复制", "Copied"], nExport: ["下载 JSON", "Download JSON"], nImport: ["导入 JSON", "Import JSON"], nBad: ["这个文件不是导出的笔记。", "This file is not an export of notes."],
+  nFull: ["浏览器不允许保存（可能关闭了本地存储）。", "The browser refused to save (local storage may be off)."],
+  tagSym: ["函数、类或方法", "function, class or method"],
+  cPublic: ["讲解和改进建议随这张图一起公开，任何人都能看到；想纠正或补充，请点“在 GitHub 上讨论”。“我的笔记”只保存在你的这个浏览器里。点行号可以在那一行写笔记。", "Explanations and suggestions are part of the published map and anyone can read them; to correct one, use Discuss on GitHub. My notes stay in this browser. Select a line number to write a note on that line."],
+  cKeysT: ["改动这个文件会改变结果键里的代码摘要，已保存的结果不再被复用；这类改动会攒在一起一次完成。", "Editing this file changes the code digest inside every result key, so results already saved are not reused. Such changes are collected and made together."],
+  cTake: ["在 GitHub 上讨论或认领", "Discuss or take this on GitHub"],
+  cUsed: ["用到它的文件：", "Files that use it: "],
+  cWrap: ["长行换行", "Wrap long lines"],
+  cAddAt: ["在第 {n} 行写笔记", "Add a note at line {n}"],
+  cEmpty: ["要删掉这条笔记，请点“删除”。", "To remove the note, use Delete."],
+  cGone: ["已删除", "Deleted"],
+  cUndo: ["撤销", "Undo"],
+  cNoCode: ["打开这个文件的页面（它的代码不在图里）", "Opens the file's page; its code is not in the map"],
+  cTabN: ["{n} 个函数和类", "{n} functions and classes"],
+  nIn: ["已导入 {n} 条笔记（{m} 条原来就有）。", "Imported {n} notes ({m} already here)."],
+  cSug: ["改进建议", "Suggestions"],
+  cMine: ["我的笔记", "My notes"],
+  cMoved: ["写这条笔记时的那一行已经变了", "The line this note was written on has changed"],
+  cAdd: ["＋ 写笔记", "+ Add a note"],
+  cSave: ["保存", "Save"],
+  cCancel: ["取消", "Cancel"],
+  cDelete: ["删除", "Delete"],
+  cEdit: ["修改", "Edit"],
 };
 const KIND = { h: ['HTTP', 'HTTP'], s: ['启动进程', 'starts process'], r: ['读取文件', 'reads file'], g: ['生成', 'generates'] };
 const PREFIX = {
@@ -319,10 +353,11 @@ function partName(name) {
   return lang === 'zh' ? name.slice(0, cut) + (paren ? ' ' + paren[0].trim() : '') : tail;
 }
 
-let flow = -1, step = -1, etab = 'rel', nextTab = null, flash = null;
+let flow = -1, step = -1, etab = 'rel', nextTab = null, nextSym = null, flash = null, pendingY = null;
+const drafts = {};
 const TAB = {};
 const jump = hash => { if (here() === hash) return; SCROLL[here()] = scrollY; fresh = true; location.hash = hash; };
-const HTABS = { top: 'map', points: 'about', glossary: 'gloss', imports: 'dep', storage: 'store' };
+const HTABS = { top: 'map', points: 'about', glossary: 'gloss', imports: 'dep', storage: 'store', notes: 'notes' };
 const SHORT = { enter: [['浏览器、命令行、Python 脚本、插件', 'Browser, command line, Python scripts, plugins'], ['HTTP /api（JSON）· 命令行和 Python API 不经过队列', 'HTTP /api (JSON) · the CLI and the Python API skip the queue']], service: [['收请求、排队、保存结果', 'Takes requests, queues, keeps results'], ['排队 → 两条车道 → 启动独立进程', 'queue → two lanes → separate process']], worker: [['每次计算一个独立进程', 'One separate process per calculation'], ['调用用例', 'calls a use case']], use: [['把一次计算串成完整的事', 'One calculation as a complete job'], ['调用科学代码', 'calls the science']], science: [['分数、几何、搜索、仿真', 'Scores, geometry, search, simulation'], ['读取经 SHA-256 核对的数据', 'reads SHA-256-checked data']], data: [['头模、前向场和预先算好的表', 'Head models, forward fields, precomputed tables']], eng: [['测试、发布、文档', 'Tests, release, documentation']] };
 
 function renderHome() {
@@ -415,10 +450,11 @@ function renderHomeFlows(focus) {
 }
 function renderHomeTabs() {
   const tab = HTABS[here()] || 'map', nav = document.getElementById('htabs'); nav.replaceChildren();
-  for (const [hash, key, label] of [['top', 'map', T2.hMap], ['points', 'about', T2.hAbout], ['glossary', 'gloss', T2.hGloss], ['imports', 'dep', T2.hDep], ['storage', 'store', T2.hStore]]) {
+  for (const [hash, key, label] of [['top', 'map', T2.hMap], ['points', 'about', T2.hAbout], ['glossary', 'gloss', T2.hGloss], ['imports', 'dep', T2.hDep], ['storage', 'store', T2.hStore], ['notes', 'notes', T2.hNotes]]) {
     const b = btn('', L(label), () => jump(hash)); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', key === tab); nav.append(b); }
   nav.setAttribute('role', 'tablist'); document.getElementById('t-lede').hidden = tab !== 'map';
   document.querySelectorAll('#home [data-tab]').forEach(p => { p.hidden = p.dataset.tab !== tab; });
+  if (tab === 'notes') renderMyNotes();
 }
 function groupsOf(e, files, dir) {
   const S = new Set(files), mod = entMod(e), groups = new Map(), adj = dir === 'in' ? IN : OUT;
@@ -592,6 +628,7 @@ function renderEntity(e) {
     ts.append(box, pathBox);
     if (rows.length > 3) { const rest = rows.slice(3), mb = btn('morebtn', tpl(T2.moreSteps, { a: 4, b: rows.length, n: new Set(rest.flatMap(r => r[1].map(m => m[0]))).size }), () => { box.querySelectorAll('.trow[hidden]').forEach(r => { r.hidden = false; }); ts.dataset.more = '1'; mb.remove(); }); ts.append(mb); }
   }
+  if (e.t === 'f' && CODE[e.i]) panes.unshift(['code', T2.tabCode, CODE[e.i][1], codePane(e.i)]);
   panes.push(['trace', T2.tabTrace, null, ts]);
   const ob = ownBlocks(e, mod, files); if (ob.length) { const op = el('section', 'pane ownp'); ob.forEach(b => op.append(b)); panes.push(['own', T2.tabOwn, ob.length, op]); }
   if (e.t === 'm' && (M.parts.length || M.facts.length)) panes.push(['about', T2.tabAbout, null, aboutBox(M)]);
@@ -636,6 +673,135 @@ function ownBlocks(e, mod, files) {
   }
   return out;
 }
+// ---- reading the code of the modules that hold the algorithms
+const CODE = D.code || {};
+const codeCache = {}, codeWait = {};
+window.archCode = d => { codeCache[d.p] = d; (codeWait[d.p] || []).forEach(done => done[0](d)); delete codeWait[d.p]; };
+function loadCode(i) {
+  const path = F[i][0]; if (codeCache[path]) return Promise.resolve(codeCache[path]);
+  return new Promise((ok, fail) => { const first = !codeWait[path]; (codeWait[path] = codeWait[path] || []).push([ok, fail]); if (!first) return;
+    const tag = document.createElement('script'); tag.src = 'code/' + CODE[i][0] + '.js';
+    tag.onerror = () => { const waiting = codeWait[path] || []; delete codeWait[path]; waiting.forEach(done => done[1](new Error('load'))); };
+    document.head.append(tag); });
+}
+const NOTES_KEY = 'arch-notes';
+const myNotes = () => { try { const v = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (err) { return {}; } };
+const saveNotes = all => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(all)); return true; } catch (err) { return false; } };
+const noteId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const KEYWORDS = new Set('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' '));
+const TOKEN = /([rRbBfFuU]{0,2}"""[\s\S]*?"""|[rRbBfFuU]{0,2}\'\'\'[\s\S]*?\'\'\'|[rRbBfFuU]{0,2}"(?:\\.|[^"\\\n])*"|[rRbBfFuU]{0,2}'(?:\\.|[^'\\\n])*')|(#[^\n]*)|(\b0[xX][\da-fA-F_]+|\b0[bB][01_]+|\b0[oO][0-7_]+|(?:\b\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?j?)|([A-Za-z_]\w*)|(@(?=[A-Za-z_]))|([\s\S])/g;
+function codeLines(source, refs) {
+  const at = new Map(); for (const name in refs) refs[name][2].forEach(([line, col]) => at.set(line + ':' + col, name));
+  const lines = [[]]; let last = '', line = 1, col = 0, start = true;
+  const put = (cls, text, ref) => text.split('\n').forEach((part, n) => { if (n) { lines.push([]); line++; col = 0; start = true; } if (part) { lines[lines.length - 1].push([cls, part, ref]); col += part.length; if (/\S/.test(part)) start = false; } });
+  for (const m of source.matchAll(TOKEN)) {
+    if (m[1] != null) put('s', m[1]); else if (m[2] != null) put('c', m[2]); else if (m[3] != null) put('n', m[3]);
+    else if (m[4] != null) { const w = m[4], ref = at.get(line + ':' + col), soft = (w === 'match' || w === 'case') && start && !/^\s*[=.(,:\])]/.test(source.slice(m.index + w.length, m.index + w.length + 12));
+      const cls = KEYWORDS.has(w) || soft ? 'k' : last === 'def' || last === 'class' ? 'd' : last === '@' ? 'a' : ref ? 'r' : '';
+      put(cls, w, cls === 'r' ? ref : null); last = w; continue; }
+    else if (m[5] != null) { put('a', '@'); last = '@'; continue; }
+    else put('', m[6]);
+    if (m[6] == null || /\S/.test(m[6])) last = '';
+  }
+  return lines;
+}
+function codePane(i) {
+  const pane = el('section', 'pane codep'); pane.append(el('p', 'sub', L(T2.cLoad))); const y = pendingY;
+  loadCode(i).then(d => drawCode(pane, i, d, y), () => { const p = el('p', 'none'); const a = el('a', '', F[i][0]); a.href = D.own.urls.source + '/blob/main/' + F[i][0]; p.append(L(T2.cFail), a); pane.replaceChildren(p); pendingY = null; });
+  return pane;
+}
+function drawCode(pane, i, d, y) {
+  const path = d.p, show = { note: true, sug: true, mine: true, wrap: innerWidth < 1200 };
+  try { Object.assign(show, JSON.parse(localStorage.getItem('arch-code-show') || '{}')); } catch (err) {}
+  const src = d.s.split('\n'), total = src[src.length - 1] === '' ? src.length - 1 : src.length, clamp = n => Math.min(Math.max(Math.round(+n) || 1, 1), Math.max(total, 1));
+  const symAt = n => { let best = null; d.o.forEach(o => { if (o[2] <= n && n <= o[3] && (!best || o[2] >= best[2])) best = o; }); return best; };
+  const bar = el('div', 'cbar'), body = el('div', 'cbody'), outline = el('nav', 'coutline'), code = el('div', 'ccode'), first = new Map();
+  let undo = null;
+  const keepPlace = act => { const rows = [...code.querySelectorAll('.cl')], row = rows.find(r => r.getBoundingClientRect().bottom > 70), id = row && row.id, top = row ? row.getBoundingClientRect().top : 0; act(); const again = id && code.querySelector('#' + id); if (again) scrollBy(0, again.getBoundingClientRect().top - top); };
+  const jump = line => { const node = first.get(line) || code.querySelector('#L' + line); node?.scrollIntoView({ block: 'start' }); };
+  const draw = () => {
+    const mine = (myNotes()[path] || []).filter(n => n && typeof n.text === 'string').map(n => { const o = d.o.find(x => x[0] === n.sym); const line = clamp(o ? Math.min(o[2] + (+n.off || 0), o[3]) : n.line); return { n, line, moved: (src[line - 1] || '').trim() !== String(n.code || '').trim() }; });
+    bar.replaceChildren(); first.clear();
+    for (const [key, label, count] of [['note', T2.cNote, d.o.filter(o => o[4] || o[5]).length + (d.f[0] || d.f[1] ? 1 : 0)], ['sug', T2.cSug, d.g.length], ['mine', T2.cMine, mine.length], ['wrap', T2.cWrap, null]]) {
+      if (key === 'sug' && !count) continue;
+      const b = btn('ctoggle ' + key, null, () => keepPlace(() => { show[key] = !show[key]; try { localStorage.setItem('arch-code-show', JSON.stringify(show)); } catch (err) {} draw(); })); b.setAttribute('aria-pressed', show[key]); b.append((show[key] ? '✓ ' : '') + L(label)); if (count != null) b.append(el('i', '', String(count))); bar.append(b); }
+    const git = el('a', 'cgit', L(T2.cGit)); git.href = D.own.urls.source + '/blob/main/' + path; git.target = '_blank'; git.rel = 'noopener'; bar.append(git);
+    bar.append(el('span', 'ccopy', L(T2.cPublic) + ' ' + L(T2.cCopy).replace('{v}', D.own.versions.version)));
+    code.classList.toggle('wrap', !!show.wrap);
+    const issue = title => { const a = el('a', 'cdiscuss'); a.href = D.own.urls.issues + '/new?title=' + encodeURIComponent(title); a.target = '_blank'; a.rel = 'noopener'; return a; };
+    const short = path.replace('src/eeglayoutlab/', '');
+    const editor = (anchor, existing) => { const box = el('div', 'callout mine edit'), ta = el('textarea'), warn = el('p', 'cwarn'); ta.placeholder = L(T2.cPlace); ta.id = 'note-edit';
+      const key = existing ? existing.id : 'new'; ta.value = drafts[path] && drafts[path].key === key ? drafts[path].text : existing ? existing.text : '';
+      ta.addEventListener('input', () => { drafts[path] = { key, anchor, text: ta.value }; });
+      const close = () => { delete drafts[path]; draw(); };
+      const save = () => { const all = myNotes(), list = all[path] = Array.isArray(all[path]) ? all[path] : []; const text = ta.value.trim();
+        if (!text) { if (existing) warn.textContent = L(T2.cEmpty); else close(); return; }
+        if (existing) { const k = list.findIndex(x => x.id === existing.id); if (k >= 0) list[k] = Object.assign({}, list[k], { text }); }
+        else list.push({ id: noteId(), sym: anchor.sym, off: anchor.off, line: anchor.line, code: src[anchor.line - 1] || '', text, t: new Date().toISOString().slice(0, 10) });
+        if (!saveNotes(all)) { warn.textContent = L(T2.nFull); return; } close(); };
+      ta.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); close(); } else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } });
+      const row = el('div', 'crow'); row.append(btn('morebtn', L(T2.cSave), save), btn('morebtn', L(T2.cCancel), close));
+      box.append(el('div', 'chead', L(T2.cMine) + ' · ' + tpl(T2.cLine, anchor.line)), ta, row, warn, el('p', 'chint', L(T2.cHere))); return box; };
+    const startNote = line => { const o = symAt(line); drafts[path] = { key: 'new', anchor: { sym: o ? o[0] : '', off: o ? line - o[2] : 0, line }, text: drafts[path] && drafts[path].key === 'new' ? drafts[path].text : '' }; draw(); document.getElementById('note-edit')?.focus(); };
+    const before = new Map(); const at = (line, node) => { if (!before.has(line)) before.set(line, []); before.get(line).push(node); };
+    const sugBox = (g, name) => { const c = el('div', 'callout sug'); const h = el('div', 'chead'); h.append(el('span', 'ctag', L(T2.cSug) + ' · ' + L(T2.cKind[g[1]] || [g[1], g[1]])), el('b', 'ctitle', lang === 'zh' ? g[2] : g[3]));
+      if (g[6]) { const k = btn('ckeys', L(T2.cKeys), () => { flash = '键'; jumpHash('glossary'); }); k.title = L(T2.cKeysT); h.append(k); }
+      const take = issue(short + ' :: ' + (name || '') + ': ' + g[3]); take.textContent = L(T2.cTake); h.append(take); c.append(h, el('p', '', lang === 'zh' ? g[4] : g[5])); return c; };
+    if (show.note && (d.f[0] || d.f[1])) { const c = el('div', 'callout note'); c.append(el('div', 'chead', L(T2.cNote) + ' · ' + L(T2.cWhole)), el('p', '', lang === 'zh' ? d.f[0] || d.f[1] : d.f[1] || d.f[0])); at(1, c); }
+    if (show.sug) d.g.filter(g => !g[0] || !d.o.some(o => o[0] === g[0])).forEach(g => at(1, sugBox(g, g[0])));
+    d.o.forEach(o => {
+      const textNote = lang === 'zh' ? o[4] || o[5] : o[5] || o[4];
+      if (show.note && textNote) { const c = el('div', 'callout note'); const h = el('div', 'chead'); h.append(el('b', '', o[0])); if (o[6]) h.append(el('span', 'cstale', L(T2.cStale)));
+        const talk = issue(short + ' :: ' + o[0]); talk.textContent = L(T2.cDiscuss); h.append(talk, btn('clink', L(T2.cAdd), () => startNote(o[2])));
+        c.append(h, el('p', '', textNote)); if (o[7].length) { const u = el('div', 'cused'); u.append(L(T2.cUsed)); o[7].forEach(k => u.append(fileChip(k))); c.append(u); } at(o[2], c); }
+      if (show.sug) d.g.filter(g => g[0] === o[0]).forEach(g => at(o[2], sugBox(g, o[0])));
+    });
+    if (show.mine || drafts[path]) mine.forEach(({ n, line, moved }) => { if (drafts[path] && drafts[path].key === n.id) { at(line, editor({ sym: n.sym, off: n.off, line }, n)); return; } if (!show.mine) return;
+      const c = el('div', 'callout mine'), h = el('div', 'chead'); h.append(L(T2.cMine) + (n.t ? ' · ' + n.t : '')); if (moved) h.append(el('span', 'cstale', L(T2.cMoved)));
+      h.append(btn('clink', L(T2.cEdit), () => { drafts[path] = { key: n.id, anchor: { sym: n.sym, off: n.off, line }, text: n.text }; draw(); document.getElementById('note-edit')?.focus(); }),
+        btn('clink', L(T2.cDelete), () => { const all = myNotes(); all[path] = (all[path] || []).filter(x => x.id !== n.id); if (!all[path].length) delete all[path]; if (!saveNotes(all)) return; undo = { n, line }; draw(); }));
+      const p = el('p', 'ctext'); p.textContent = n.text; c.append(h, p); at(line, c); });
+    if (drafts[path] && drafts[path].key === 'new') at(clamp(drafts[path].anchor.line), editor(drafts[path].anchor, null));
+    if (undo) { const u = undo, c = el('div', 'callout mine'), h = el('div', 'chead'); h.append(L(T2.cGone) + ' · ', btn('clink', L(T2.cUndo), () => { const all = myNotes(); (all[path] = Array.isArray(all[path]) ? all[path] : []).push(u.n); saveNotes(all); undo = null; draw(); })); c.append(h); at(u.line, c); undo = null; }
+    code.replaceChildren();
+    codeLines(d.s, d.r).forEach((tokens, k) => { const n = k + 1; if (n > total) return;
+      (before.get(n) || []).forEach((node, q) => { if (!q) first.set(n, node); code.append(node); });
+      const row = el('div', 'cl'); row.id = 'L' + n; const no = btn('no', String(n), () => startNote(n)); no.title = tpl(T2.cAddAt, n); no.setAttribute('aria-label', tpl(T2.cAddAt, n)); no.tabIndex = -1; const tx = el('span', 'tx');
+      tokens.forEach(([cls, text, ref]) => { if (ref) { const [fi, line] = d.r[ref], reads = !!CODE[fi]; const a = btn('tk r' + (reads ? '' : ' far'), text, () => { nextTab = reads ? 'code' : null; nextSym = reads ? '#' + line : null; go({ t: 'f', i: fi }); }); a.title = F[fi][0] + (reads ? '' : '\n' + L(T2.cNoCode)); tx.append(a); } else if (cls) tx.append(el('span', 'tk ' + cls, text)); else tx.append(text); });
+      row.append(no, tx); code.append(row); });
+    outline.replaceChildren(el('div', 'ct', L(T2.cOutline))); outline.hidden = !d.o.length; body.classList.toggle('bare', !d.o.length);
+    d.o.forEach(o => { const b = btn('oitem' + (o[1] === 'method' ? ' meth' : ''), null, () => jump(o[2])); b.dataset.line = o[2]; b.append(el('span', 'on', o[1] === 'method' ? o[0].split('.').pop() : o[0]));
+      const ns = d.g.filter(g => g[0] === o[0]).length, nm = mine.filter(x => x.n.sym === o[0]).length; if (ns) b.append(el('i', 'osug', String(ns))); if (nm) b.append(el('i', 'omine', String(nm))); b.title = (lang === 'zh' ? o[4] || o[5] : o[5] || o[4]) || o[0]; outline.append(b); });
+  };
+  body.append(outline, code); pane.replaceChildren(bar, body); draw();
+  const tab = document.querySelector('.etabs button[data-k="code"] i'); if (tab) tab.title = tpl(T2.cTabN, d.o.length);
+  requestAnimationFrame(() => {
+    if (nextSym) { const target = nextSym[0] === '#' ? +nextSym.slice(1) : (d.o.find(o => o[0] === nextSym) || d.o.find(o => o[0].endsWith('.' + nextSym)) || [0, 0, 1])[2]; nextSym = null; jump(clamp(target)); }
+    else if (y != null) scrollTo(0, y);
+    pendingY = null; SCROLL[here()] = scrollY; });
+}
+const jumpHash = hash => { if (here() === hash) route(true); else { SCROLL[here()] = scrollY; fresh = true; location.hash = hash; } };
+function renderMyNotes(message) {
+  const box = document.getElementById('mynotes'), all = myNotes(), paths = Object.keys(all).filter(p => Array.isArray(all[p]) && all[p].length).sort(); box.replaceChildren();
+  const markdown = () => paths.map(p => '## ' + p + '\n\n' + all[p].map(n => '- ' + (n.sym ? '`' + n.sym + '` ' : '') + tpl(T2.cLine, n.line) + (n.t ? ' (' + n.t + ')' : '') + ': ' + String(n.text).replace(/\n/g, '\n  ')).join('\n')).join('\n\n') + '\n';
+  const tools = el('div', 'crow');
+  const copy = btn('morebtn', L(T2.nCopy), () => navigator.clipboard.writeText(markdown()).then(() => { copy.textContent = L(T2.nCopied); setTimeout(() => { copy.textContent = L(T2.nCopy); }, 2000); }, () => {}));
+  const save = el('a', 'morebtn', L(T2.nExport)); save.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ format: 'eeglayoutlab-architecture-notes/1', notes: all }, null, 1)); save.download = 'architecture-notes.json';
+  const file = el('input'); file.type = 'file'; file.accept = 'application/json,.json'; file.id = 'notes-file'; file.hidden = true;
+  file.addEventListener('change', () => { const f = file.files[0]; if (!f) return; f.text().then(t => { let d = null; try { d = JSON.parse(t); } catch (err) {}
+    if (!d || d.format !== 'eeglayoutlab-architecture-notes/1' || !d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) { renderMyNotes(L(T2.nBad)); return; }
+    const cur = myNotes(); let added = 0, had = 0;
+    for (const p in d.notes) { if (!Array.isArray(d.notes[p])) continue; const list = cur[p] = Array.isArray(cur[p]) ? cur[p] : [], have = new Set(list.map(n => n.id));
+      d.notes[p].forEach(n => { if (!n || typeof n.text !== 'string' || !n.text.trim()) return; const id = typeof n.id === 'string' && n.id ? n.id : noteId(); if (have.has(id)) { had++; return; } have.add(id);
+        list.push({ id, sym: typeof n.sym === 'string' ? n.sym : '', off: Math.max(0, Math.round(+n.off) || 0), line: Math.max(1, Math.round(+n.line) || 1), code: typeof n.code === 'string' ? n.code : '', text: n.text, t: typeof n.t === 'string' ? n.t : '' }); added++; });
+      if (!list.length) delete cur[p]; }
+    renderMyNotes(saveNotes(cur) ? L(T2.nIn).replace('{n}', added).replace('{m}', had) : L(T2.nFull)); }); });
+  tools.append(copy, save, btn('morebtn', L(T2.nImport), () => file.click()), file); box.append(el('p', 'sub', L(T2.cHere)), tools);
+  if (message) box.append(el('p', 'cwarn', message));
+  if (!paths.length) { box.append(el('p', 'none', L(T2.nNone))); return; }
+  paths.forEach(p => { const i = F.findIndex(f => f[0] === p), card = el('div', 'oblock'), h = el('div', 'oh'); h.append(i >= 0 ? fileChip(i) : el('span', 'fchip plain', p)); card.append(h);
+    all[p].forEach(n => { const row = el('div', 'nrow'), go2 = btn('clink', (n.sym ? n.sym + ' · ' : '') + tpl(T2.cLine, n.line), () => { if (i >= 0 && CODE[i]) { nextTab = 'code'; nextSym = '#' + n.line; go({ t: 'f', i }); } }); const t = el('p', 'ctext'); t.textContent = n.text; row.append(go2, t); card.append(row); }); box.append(card); });
+}
 function aboutBox(M) {
   const d = el('section', 'pane aboutp');
   const ul = el('ul', 'parts');
@@ -653,6 +819,7 @@ function setupSearch() {
   F.forEach((f, i) => { if (FM[i]) all.push({ tag: T2.tagFile, act: () => go({ t: 'f', i }), name: chipName(f[0]), path: f[0], d: () => fdesc(i), hay: norm(f[0] + ' ' + f[2] + ' ' + f[3] + ' ' + f[5]), sym: norm(f[6] || ''), w: 2 }); });
   const seenReq = new Set(); D.H.forEach(h => { const k = h[2] + ' ' + h[3]; if (seenReq.has(k) || !FM[h[1]]) return; seenReq.add(k); all.push({ tag: T2.tagReq, act: () => { nextTab = 'http'; go({ t: 'f', i: h[1] }); }, name: k, path: F[h[1]][0], d: () => lang === 'zh' ? h[4] : h[5], hay: norm(k + ' ' + h[4] + ' ' + h[5] + ' local-compute design-evaluation electrode-editor source-reception'), sym: '', w: 3 }); });
   D.flows.forEach(f => { const e = scopeEnt(f.s); if (e) all.push({ tag: T2.tagFlow, act: () => { nextTab = 'flow'; go(e); }, name: () => lang === 'zh' ? f.z : f.e, path: f.s, d: () => '', hay: norm(f.z + ' ' + f.e + ' ' + f.s), sym: '', w: 3 }); });
+  Object.keys(CODE).forEach(k => { const i = +k; (CODE[k][3] || '').split(' ').filter(Boolean).forEach(name => all.push({ tag: T2.tagSym, act: () => { nextTab = 'code'; nextSym = name; go({ t: 'f', i }); }, name, path: F[i][0], d: () => '', hay: norm(name), sym: '', w: 2 })); });
   FLOWS.forEach((f, i) => all.push({ tag: T2.tagFlow, act: () => { flow = i; step = -1; if (here() === 'top') route(); else go(null); }, name: () => L(f.name), path: '', d: () => L(T2.flowTab), hay: norm(f.name.join(' ')), sym: '', w: 0 }));
   GLOSSARY.forEach(g => all.push({ tag: T2.tagTerm, act: () => { flash = g[0][0]; if (here() === 'glossary') route(true); else jump('glossary'); }, name: () => L(g[0]), path: '', d: () => L(g[1]), hay: norm(g[0].join(' ') + ' ' + g[1].join(' ')), sym: '', w: 1 }));
   const nm = h => typeof h.name === 'function' ? h.name() : h.name;
@@ -672,10 +839,10 @@ function setupSearch() {
 function route(keep) {
   const e = parseHash();
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  const ht = { points: T2.hAbout, glossary: T2.hGloss, imports: T2.hDep, storage: T2.hStore }[here()];
+  const ht = { points: T2.hAbout, glossary: T2.hGloss, imports: T2.hDep, storage: T2.hStore, notes: T2.hNotes }[here()];
   document.title = (e ? entName(e) + ' · ' : ht ? L(ht) + ' · ' : '') + L(TEXT.title);
   document.getElementById('t-title').textContent = L(TEXT.title);
-  document.getElementById('t-lede').textContent = L(TEXT.lede).replace('{v}', D.own.versions.version); etab = fresh ? (nextTab || 'rel') : (TAB[here()] || 'rel'); nextTab = null;
+  document.getElementById('t-lede').textContent = L(TEXT.lede).replace('{v}', D.own.versions.version); { const home = e && e.t === 'f' && CODE[e.i] ? 'code' : 'rel'; etab = fresh ? (nextTab || home) : (TAB[here()] || home); nextTab = null; }
   document.getElementById('foot').textContent = L(TEXT.foot).replace('{v}', D.own.versions.version) + (lang === 'zh' ? ' 计算进程、命令、公开接口、接口路由、数据包和页面名称直接取自软件自己的数据文件：closures.json、public-surface.json、openapi.json、packages.json、manifest.json、workspace-navigation.ts 及 i18n 词表。' : ' Workers, commands, public names, routes, data packages and page names are read from the software’s own data files: closures.json, public-surface.json, openapi.json, packages.json, manifest.json, workspace-navigation.ts and the i18n catalogs.');
   const q = document.getElementById('q'); q.placeholder = L(T2.search); q.title = L(T2.searchLong); q.setAttribute('aria-label', L(T2.searchLong)); q.value = ''; document.getElementById('qlist').hidden = true;
   document.getElementById('glink').textContent = L(T2.hGloss);
@@ -684,8 +851,11 @@ function route(keep) {
   document.getElementById('home').hidden = !!e; document.getElementById('entity').hidden = !e;
   if (e) { document.getElementById('stepbar').hidden = true; document.body.classList.remove('hasbar'); }
   const y = keep === true ? scrollY : fresh ? 0 : (SCROLL[here()] || 0); fresh = false;
+  const reads = !!(e && e.t === 'f' && CODE[e.i]);
+  if (!reads) nextSym = null;
+  pendingY = reads && etab === 'code' && !nextSym ? y : null;
   if (e) renderEntity(e); else renderHome();
-  scrollTo(0, y);
+  if (pendingY === null) scrollTo(0, y);
 }
 function snapshot() {
   const r = document.getElementById('entity'); if (r.hidden) return null;
@@ -712,5 +882,5 @@ const setBar = () => { const h = document.querySelector('header.top'); document.
 setBar(); addEventListener('resize', setBar);
 setupSearch();
 addEventListener('hashchange', () => route());
-addEventListener('scroll', () => { SCROLL[here()] = scrollY; }, { passive: true });
+addEventListener('scroll', () => { if (pendingY === null) SCROLL[here()] = scrollY; }, { passive: true });
 route();

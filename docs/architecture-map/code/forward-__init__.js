@@ -1,0 +1,1 @@
+archCode({"p":"src/eeglayoutlab/forward/__init__.py","s":"\"\"\"Forward-field backends and their geometry (design 0001, decision 5).\"\"\"\n","o":[],"r":{},"f":["前向场计算包的说明文件:该包包含前向场的各种后端及其几何处理。","The package file of the forward-field code: the package holds the forward-field backends and their geometry."],"g":[]});
