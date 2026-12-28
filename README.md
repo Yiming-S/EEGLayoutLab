@@ -113,7 +113,7 @@ For SoftwareX Figure 2 and Table 1, follow the [v1.0.0 reproduction guide](docs/
 | Plugins | [docs/plugins.md](docs/plugins.md) · [Example plugins](examples/plugins/README.md) |
 | Coordinate & BIDS formats | [docs/coordinate-file-interface.md](docs/coordinate-file-interface.md) |
 | SoftwareX reproduction | [docs/reproduce-softwarex.md](docs/reproduce-softwarex.md) · [Data packages](docs/data-packages.md) |
-| Architecture & contributing | [Architecture](docs/architecture.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) |
+| Architecture & contributing | [Architecture](docs/architecture.md) · [Architecture map](https://eeglayout.org/docs/architecture-map/) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) |
 
 ## Citation & license
 

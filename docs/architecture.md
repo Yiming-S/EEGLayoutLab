@@ -4,6 +4,8 @@ EEGLayoutLab is a browser application served locally by `eeglayoutlab serve` (Py
 
 ## Module boundaries
 
+The [architecture map](architecture-map/index.html) (online: <https://eeglayout.org/docs/architecture-map/>) shows the same structure as a page to walk through: the modules by layer and, inside each, its files, what uses them and what they use, down to a single file, with the flows through them and what the software's own data files say (`workers/closures.json`, `contracts/public-surface.json`, the OpenAPI document, the package index). [`scripts/architecture_map.py`](../scripts/architecture_map.py) builds it from the checkout; its written content is in `docs/architecture-map/source/`.
+
 ![Local-first system architecture across the browser workspaces, local Python service, durable FIFO queue and bounded scientific workers, and verified scientific root and workspace storage](images/system-architecture-overview.svg)
 
 ```text

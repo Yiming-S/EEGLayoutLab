@@ -586,6 +586,7 @@ A plugin may narrow these bounds in its `capabilities`, never widen them. A sele
    - `PYTHONPATH=src python -m eeglayoutlab.adapters.resources --write` after editing a resource source (`configs/`, `webapp/public/`, `data/manifest.json`, `data/packages.json`, `examples/`).
    - `python -m eeglayoutlab.server.openapi contracts/generated/openapi.json` and `npm run generate:api-types` (in `webapp/`) after a schema or route change.
    - `python scripts/public_surface.py --write` after a public-surface change, with a CHANGELOG entry.
+   - The architecture map (`docs/architecture-map/index.html`) is the exception: `python scripts/architecture_map.py --write` is run before a release only ([release checklist](release-checklist.md)), so between releases the page may trail the code. A new file gets its description in `docs/architecture-map/source/content.json` then.
 6. **Change the version string when behaviour changes.** Update `ALGORITHM_VERSION` in `core/search/local_radius.py` so records say which search made them, and add the new string to `jobs/integrity.py::MASK_CHECKED_VERSIONS`; otherwise hits of the new version skip the surface-admissibility check. `tests/service/test_radius_fallback.py` fails on a missing entry. Do not change `SEED_NAMESPACE` unless you intend to change every seed.
 7. **Never publish partial results.** Keep the rule that a deadline-limited result does not write `cache.json` (`jobs/radius.py::RadiusCache`, `jobs/kinds.py::deadline_flagged`). Respect the fixed work budget, so a result does not depend on machine speed.
 8. **Keep provenance honest.** A result's `provenance.code_sha256` must name exactly the closure the key holds (`check_provenance`). Use `adapters.code_identity.digests(root, worker)`; do not hand-list files.
@@ -656,7 +657,7 @@ The Native tier (SimNIBS, direct FEM) is manual on Apple Silicon macOS (`CONTRIB
 
 | Topic | File |
 | --- | --- |
-| Architecture and records | `docs/architecture.md` |
+| Architecture and records | `docs/architecture.md`, with the [architecture map](architecture-map/index.html) |
 | Stability promises | `docs/stability.md` |
 | Python API reference | `docs/python-api.md` |
 | Result and request formats | `contracts/api-formats.md` |

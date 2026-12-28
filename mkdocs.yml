@@ -17,6 +17,7 @@ exclude_docs: |
   /mkdocs_hooks.py
   /requirements.txt
   /release-checklist.md
+  /architecture-map/source/
 hooks:
   - docs/mkdocs_hooks.py
 watch:

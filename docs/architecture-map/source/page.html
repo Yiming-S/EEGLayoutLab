@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EEGLayoutLab architecture map</title>
+<meta name="description" content="Interactive architecture map of EEGLayoutLab {{VERSION}}: modules by layer, the files inside each, what uses them and what they use, flows, HTTP links and the software's own data. Chinese and English.">
+<style>/*CSS*/</style>
+</head>
+<body>
+<noscript><p style="padding:24px">This page needs JavaScript. The structure it shows is also described in docs/architecture.md of the repository.</p></noscript>
+<div class="wrap">
+  <header class="top">
+    <h1 class="brandh"><button type="button" class="brand" id="t-title"></button></h1>
+    <div class="tools">
+    <div class="search"><input id="q" type="search" autocomplete="off" spellcheck="false"><div class="qlist" id="qlist" hidden></div></div>
+    <button type="button" class="glink" id="glink"></button>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-zh" aria-pressed="true">中文</button>
+      <button type="button" id="lang-en" aria-pressed="false">English</button>
+    </div>
+    </div>
+  </header>
+  <div id="home">
+    <p class="lede" id="t-lede"></p>
+    <nav class="htabs" id="htabs"></nav>
+    <div data-tab="map">
+      <div class="flowbar" id="flowbar"></div>
+      <div class="main" id="mainmap">
+        <div><div id="layers"></div><h2 id="t-map" hidden></h2><p id="t-mapsub" hidden></p></div>
+        <aside class="panel homepanel" id="panel" hidden><div class="pbody" id="pbody"></div></aside>
+      </div>
+    </div>
+    <div data-tab="about" hidden><div class="scores" id="scores"></div><ul class="stats" id="stats"></ul><div class="ideas" id="ideas"></div></div>
+    <div data-tab="gloss" hidden><h2 id="t-gloss" hidden></h2><p class="sub" id="t-glosssub"></p><dl class="gloss" id="gloss"></dl></div>
+    <div data-tab="dep" hidden><h2 id="t-dep" hidden></h2><p class="sub" id="t-depsub"></p><div class="tablewrap"><table class="dep" id="dep"></table></div></div>
+    <div data-tab="store" hidden>
+      <h2 id="t-store"></h2><p class="sub" id="t-storesub"></p><div class="places" id="places"></div>
+      <h2 id="t-tiers" style="margin-top:28px"></h2><p class="sub" id="t-tierssub"></p><ul class="tiers" id="tiers"></ul>
+    </div>
+  </div>
+  <div id="entity" hidden></div>
+  <div class="stepbar" id="stepbar" hidden></div>
+  <footer id="foot"></footer>
+</div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
