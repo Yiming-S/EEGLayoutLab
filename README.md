@@ -2,7 +2,7 @@
 
 **Design, test, and compare 8–64 channel EEG electrode layouts on realistic 3D head models.**
 
-[Try Live Demo](https://eeglayout.org) · [Documentation](https://eeglayout.org/docs/) · [User Manual](docs/user-manual.md) · [简体中文指南](docs/getting-started.zh-CN.md) · [中文使用手册](docs/user-manual.zh-CN.md) · `v1.0.0` · `GPL-3.0-only`
+[Try Live Demo](https://eeglayout.org) · [Documentation](https://eeglayout.org/docs/) · [User Manual](docs/user-manual.md) · [简体中文指南](docs/getting-started.zh-CN.md) · [中文使用手册](docs/user-manual.zh-CN.md) · [SoftwareX reproduction](docs/reproduce-softwarex.md) · `GPL-3.0-only`
 
 ![EEGLayoutLab workspace home screen](docs/images/workspace-first-launch.svg)
 
@@ -20,7 +20,7 @@ EEGLayoutLab lets you design and test compact EEG layouts on 3D finite-element h
 
 ![Comparison of two 8-channel around-ear EEG layouts](docs/images/bilateral-ear-8-comparison.en.png)
 
-*Example: two 8-channel around-ear layouts covering the same scalp area (`41.78 cm²`), optimized for different trade-offs between field coverage and localization.*
+*Earlier example (v1.0.0). The [SoftwareX guide](docs/reproduce-softwarex.md) uses the corrected search, which changes two positions in layout B.*
 
 ## What you can do
 
@@ -98,7 +98,7 @@ See the [command-line reference](docs/command-line.md) and [`examples/`](example
 
 A local install downloads the public base data bundle automatically (`282.5 MiB`): [eeglayoutlab-data-v1.tar.gz](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz) ([SHA-256](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz.sha256)). The data packages `base`, `scalp-node-table` and `head-ernie_xh` are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0), and `eeglayoutlab data install` downloads them by name ([data packages](docs/data-packages.md)).
 
-For SoftwareX Figure 2 and Table 1, follow the [v1.0.0 reproduction guide](docs/reproduce-softwarex.md). On Apple Silicon macOS, the public Ernie base covers examples 1, 2 and 4. The article’s archive supplies both sets of ear-region coordinates and the scripts that check the results. The [optional cross-head example](docs/reproduce-softwarex.md#optional-cross-head-example) requires ten additional IXI head packages.
+To reproduce SoftwareX Figure 2 and Table 1, follow the [instructions for commit `72eb035`](docs/reproduce-softwarex.md). The search correction came after the v1.1.0 release. On Apple Silicon macOS, the public Ernie base is enough to search for both layouts and check Table 1. The article’s archive adds the saved coordinates and verification scripts. The [optional cross-head example](docs/reproduce-softwarex.md#optional-cross-head-example) requires ten additional IXI head packages.
 
 ## Documentation
 

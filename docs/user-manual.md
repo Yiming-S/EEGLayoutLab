@@ -237,7 +237,7 @@ A 10-minute hands-on walkthrough: place 4 electrodes around each ear, test two s
 1. In **Workspace**, click **View the 8-channel around-ear example** → **Create a layout with these settings** (Ernie, `AL + AR`, 8 channels, 35 mm radius).
 2. Open **Advanced settings** and keep 4 electrodes per side, seed `0`, and blank diameter/gap (`4 mm` spacing).
 3. Keep **Lower-tail minimax (default)** and click **Compute Layout** for **A**.
-4. Change only the objective to **Subspace-info composite** and compute **B** (or load the saved record). The two layouts share 4 positions.
+4. Change only the objective to **Subspace-info composite** and compute **B** (or load the saved record). With [the search used for Figure 2](reproduce-softwarex.md), the two layouts share five positions.
 
 #### 2. Evaluate the saved positions under the same conditions
 
@@ -247,21 +247,19 @@ A 10-minute hands-on walkthrough: place 4 electrodes around each ear, test two s
 
 #### 3. Read the side-by-side plots and scores
 
-[![Evaluated layouts A and B, with electrode labels, region area, and minimum spacing.](images/bilateral-ear-8-comparison.en.png)](images/bilateral-ear-8-comparison.en.png)
-
-Both plots share one scale (nose up; blue dots and orange squares show left and right ear patches).
+The table shows the corrected search at `72eb035`. Compared with the [earlier plots (v1.0.0)](images/bilateral-ear-8-comparison.en.png), A keeps all eight positions and B replaces two near the right ear.
 
 | Evaluation metric | A Default objective | B Composite objective |
 | --- | ---: | ---: |
 | Region area | 41.78 cm² | 41.78 cm² |
-| Minimum center-to-center spacing | 17.44 mm | 16.25 mm |
-| Model-based field reconstruction retention | 62.86% | 63.51% |
-| Amplitude retention (weakest 10%) | 19.11% | 19.02% |
+| Minimum center-to-center spacing | 17.44 mm | 27.97 mm |
+| Model-based field reconstruction retention | 62.86% | 63.94% |
+| Amplitude retention (weakest 10%) | 19.11% | 18.95% |
 | Localization utility retention | 20.10% | 19.49% |
-| Median localization error | 29.28 mm | 30.14 mm |
-| 90th-percentile localization error | 73.67 mm | 72.58 mm |
+| Median localization error | 29.28 mm | 29.36 mm |
+| 90th-percentile localization error | 73.67 mm | 68.04 mm |
 
-B gains `0.65` percentage points on `R_field`, while A leaves `1.19 mm` more physical clearance between its closest electrodes.
+B gains 1.08 percentage points on `R_field` and has 10.52 mm more clearance between its closest electrodes, calculated before rounding. A gains 0.16 percentage points on lower-tail sensitivity.
 
 #### 4. Save the project and reopen the comparison
 

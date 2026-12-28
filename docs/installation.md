@@ -32,7 +32,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-This sets up the base data, runs a quick check, and opens the app in your browser. The public `v0.2.0` base archive covers regional layout search on macOS. The coordinate table and the Ernie head are published as well and install by name (`.venv/bin/eeglayoutlab data install scalp-node-table`). The two skull-conductivity tables and the ten IXI heads are not published yet and need a maintainer-supplied model mirror (`--from`). For Linux x86_64, see the [Linux instructions](source-installation.md#linux-x86_64). To reproduce Figure 2 and Table 1, follow the [SoftwareX v1.0.0 guide](reproduce-softwarex.md).
+This sets up the base data, runs a quick check, and opens the app in your browser. The public `v0.2.0` base archive covers regional layout search on macOS. The coordinate table and the Ernie head are published as well and install by name (`.venv/bin/eeglayoutlab data install scalp-node-table`). The two skull-conductivity tables and the ten IXI heads are not published yet and need a maintainer-supplied model mirror (`--from`). For Linux x86_64, see the [Linux instructions](source-installation.md#linux-x86_64). To reproduce Figure 2 and Table 1, follow the [SoftwareX guide for commit `72eb035`](reproduce-softwarex.md).
 
 ## 1. Choose your installation route
 

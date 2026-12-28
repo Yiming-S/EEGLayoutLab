@@ -77,7 +77,7 @@ python3 scripts/architecture_map.py --check --strict
 - [`CITATION.cff`](../CITATION.cff)（`version: 1.1.0` 及发版日期 `YYYY-MM-DD`，发版当天核对）
 - [`.zenodo.json`](../.zenodo.json)（`"version": "1.1.0"`）
 
-同时核对以下各处：`packaging/conda-forge/eeglayoutlab/run_test.py` 的默认版本；[`SECURITY.md`](../SECURITY.md)（`1.1.x`）；`.github/workflows/release.yml` 的试运行标签与文档版本（`1.1`）；README 与[复现指南](reproduce-softwarex.md)里的 `v1.0.0` 是 SoftwareX 文章所用的版本，保持不变；[`CHANGELOG.md`](../CHANGELOG.md) 已将条目归入 `## 1.1.0 — YYYY-MM`（不留空的 `## Unreleased`）；`pyproject.toml` 的分类为 `Development Status :: 5 - Production/Stable`。
+同时核对以下各处：`packaging/conda-forge/eeglayoutlab/run_test.py` 的默认版本；[`SECURITY.md`](../SECURITY.md)（`1.1.x`）；`.github/workflows/release.yml` 的试运行标签与文档版本（`1.1`）；README 与[复现指南](reproduce-softwarex.md)中图 2 和表 1 的计算版本固定为 `72eb035`，发布新版时保留该提交号；[`CHANGELOG.md`](../CHANGELOG.md) 已将条目归入 `## 1.1.0 — YYYY-MM`（不留空的 `## Unreleased`）；`pyproject.toml` 的分类为 `Development Status :: 5 - Production/Stable`。
 
 随后复检：
 

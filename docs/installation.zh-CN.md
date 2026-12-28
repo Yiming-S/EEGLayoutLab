@@ -227,28 +227,63 @@ eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除�
 
 ### 复现论文中的四个示例
 
-**图 2 和表 1。** 使用 Apple 芯片的 Mac 按[源码安装说明](source-installation.zh-CN.md)准备环境。另开一个空目录，运行以下命令。
+**图 2 和表 1 使用提交 `72eb035`。** 软件显示 1.1.0，搜索修复在 `v1.1.0` 发布后完成。请在 Apple 芯片的 Mac 上按[源码安装说明](source-installation.zh-CN.md)准备好环境，包括 Node.js 22.18 或更高版本和 npm。请保留本页。切换提交后，源码目录里的说明仍指向旧版。从空目录开始运行。
 
 ```sh
-git clone --branch v1.0.0 --single-branch https://github.com/Yiming-S/EEGLayoutLab.git
+git clone https://github.com/Yiming-S/EEGLayoutLab.git
 cd EEGLayoutLab
+git checkout --detach 72eb035717cc4881adf722dc62a53d9c8d599f84
 git rev-parse HEAD
-python3 scripts/setup_local.py --smoke
 ```
 
-核对提交号 `628a9d8639ba593df9b3245a0e940f89c41fb677`。安装程序会下载公开的 Ernie 基础包，并核对示例 1、2、4 的 30 个数值。示例 1、2 对应表 1 的两套 64 导布局，示例 4 搜索图 2 的双耳周 8 导布局 A。
-
-将随稿压缩包解压到源码目录以外，把 `review_dir` 改成解压后的 `examples` 目录。继续在刚才的源码目录中运行以下命令。每次复跑都要指定新的输出目录。
+确认输出为 `72eb035717cc4881adf722dc62a53d9c8d599f84`，再在同一终端的源码目录中运行以下命令。每次复跑都用新的输出目录。
 
 ```sh
-review_dir=/absolute/path/to/EEGLayoutLab-reproduction-v1.0.0/examples
+python3 scripts/setup_local.py --rebuild-webapp --smoke
+.venv/bin/python scripts/data_bundle.py verify
+```
+
+安装程序会构建网页，运行示例 1、2、4。公开的 Ernie 基础包应有 21 个文件通过校验。用下面的命令保存示例结果，并按 `1e-6` 的绝对误差容限核对 30 个参考值。
+
+```sh
+.venv/bin/eeglayoutlab examples run --skip-cross-head --out-dir "$PWD/example-outputs"
+```
+
+**核对表 1。** 分别打开 `example-outputs/01-standard64` 和 `example-outputs/02-compact-search` 中的 `request.result.json`，读取 `result.nominal`。表 1 使用种子 42 固定坐标复评。紧凑布局的定位效用是 **0.3101**。搜索阶段的噪声种子不同，得到的是 0.3111。
+
+| 布局 | 场重建 | 低灵敏度尾部 | 定位效用 | 误差中位数（mm） | 误差第 90 百分位数（mm） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 标准 64 导 | 1.0000 | 1.0000 | 1.0000 | 10.75 | 20.80 |
+| 紧凑 64 导 | 0.7278 | 0.2085 | 0.3101 | 19.77 | 44.63 |
+
+**复跑图 2。** 示例 4 用默认目标搜索布局 A。左右耳周各放 4 颗电极，搜索半径为 35 mm，最小点距为 4 mm。搜索 B 时只把目标改为复合目标。两次搜索均用默认的 135 秒限时。
+
+```sh
+printf '%s\n' '{"region_count":2,"radius_mm":35,"mode":"preset","mask_codes":["AL","AR"],"electrode_count":8,"objective_mode":"composite"}' > example-outputs/search-B.json
+.venv/bin/eeglayoutlab search example-outputs/search-B.json --out-dir figure2-search
+.venv/bin/eeglayoutlab design figure2-search/search-B.result.json --out figure2-search/B.json
+.venv/bin/eeglayoutlab export figure2-search/B.json --format bids --out-dir figure2-search/files
+.venv/bin/eeglayoutlab evaluate --design figure2-search/B.json --action evaluate \
+  --radius 6 --seed 42 --min-spacing 4 --out-dir figure2-search/evaluation
+```
+
+在 `example-outputs/04-eight-channel` 和 `figure2-search/evaluation` 的 `request.result.json` 中读取 `result.nominal`。复评时关闭扰动，6 mm 的偏移半径不改变电极位置。两次搜索的最小点距可从 `search.result.json` 和 `search-B.result.json` 中的 `result.geometry.minimum_chord_distance_mm` 读取。A、B 共用 5 个位置，最小点距分别为 17.44 和 27.97 mm，场重建得分分别为 0.6286 和 0.6394，低灵敏度尾部得分分别为 0.1911 和 0.1895。
+
+**用随稿坐标复核。** 将 `EEGLayoutLab-reproduction-72eb035.zip` 解压到源码目录外，把下面的路径换成解压后的 `examples` 目录。
+
+```sh
+review_dir="/absolute/path/to/EEGLayoutLab-reproduction-72eb035/examples"
+(cd "$review_dir" && shasum -a 256 -c SHA256SUMS.txt)
+figure2_case="$review_dir/attachments/bilateral-ear-8-layouts"
 .venv/bin/python "$review_dir/attachments/table1/check_table1.py" \
   --out-dir "$PWD/table1-replay"
-.venv/bin/python "$review_dir/attachments/bilateral-ear-8-layouts/replay_figure2.py" \
+.venv/bin/python "$figure2_case/replay_figure2.py" \
   --checkout "$PWD" --out-dir "$PWD/figure2-outputs"
+cmp example-outputs/04-eight-channel/files/electrodes.tsv figure2-outputs/A/bids/electrodes.tsv
+cmp figure2-search/files/electrodes.tsv figure2-outputs/B/bids/electrodes.tsv
 ```
 
-第一条脚本命令核对表 1 的 10 个数值和布局 A 的坐标。第二条按随稿坐标复评 A、B 两套布局，并核对导出结果。真实脑电研究使用单独的脚本和固定版本，复跑入口见随稿压缩包里的 `README.md`。
+第一个脚本核对表 1 的 10 个数值和布局 A 的坐标。第二个脚本复评两套固定坐标并核对导出结果。两条 `cmp` 命令都没有输出，表示搜索得到的电极名称、坐标和区域编号与随稿记录一致。搜索若达到限时，仍可单独复评随稿坐标。随稿 CSV 没有区域边界，导入时网页把面积显示为“未提供”。复跑脚本用保存的区域顶点和 Ernie 头皮表面算出两套布局的区域面积均为 41.78 cm²。保存、重开与导出步骤见[双耳周 8 导案例](user-manual.zh-CN.md#双耳周-8-导图文案例)。真实脑电研究的复跑说明见随稿包内的 `tables/README.md`。
 
 **示例 3（可选）。** 跨头模比较涉及 11 个头模。完整运行四个示例需要 13 个数据包，约 15.1 GB。其中 10 套 IXI 头模尚未公开。已有镜像的用户需确认清单与当前版本的 `data/packages.json` 匹配。补充材料 S9 记录的是 `0.3.0` 版本（`bdabbff`）的历史运行，复跑时应另建源码目录并使用对应版本的清单。
 
