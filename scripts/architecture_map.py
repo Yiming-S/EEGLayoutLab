@@ -23,20 +23,26 @@ reader read the code. Each of their files gets a small file under ``docs/archite
 reader opens it: the source as it is in the checkout, its functions and classes with their lines, where each name it
 imports is defined, and which files import each of its names. Beside the code the page shows two kinds of written
 content, both by function or class and both open to contributions: ``source/notes.json``, what a function is for and
-how it works, and ``source/suggestions.json``, what could be improved. A note records the digest of the code it was
-written for (the function or class and the module-level constants it reads); when the code has changed since, the
-page says so and the run names the note. ``--stamp PATH::NAME`` records the present digest for the notes named, once
-they have been read again against the code; with no name it does so only for notes that have none yet.
+how it works, and ``source/suggestions.json``, what could be improved. A note, and a suggestion on a function or
+class, records the digest of the code it was written for (the function or class and the module-level constants it
+reads); when the code has changed since, the page says so and the run names it. ``--stamp PATH::NAME`` records the
+present digest for the note and the suggestions of the function or class named, once they have been read again
+against the code; with no name it does so only for those that have none yet. It takes one function or class at a
+time, never a whole file, fails when a name matches nothing, and writes the two JSON files only.
 
 ``--write`` writes the page and the code files; ``--check`` exits 1 when one differs from what this checkout gives or
-a note or suggestion names a file, function or class that is not there, and with ``--strict`` also when a function or
-class has no note or a note is out of date. The page holds
-the line count, the public names and the first sentence of every mapped file, so most edits change it: the check
-belongs to a release (``docs/release-checklist.md``), not to every push. The files are those git tracks or would
-track (untracked and not ignored), read as they are in the working tree. Both name on stderr the mapped files that have no written
-description yet (the page then shows the first sentence of the file's own docstring) and the content that names a
-file no longer there. A worker of ``closures.json`` that no
-row of ``SPAWN`` starts fails the run.
+the written content names something that is not there (a file, function or class; a mapped file in no module; a
+line count that the file does not have; a function a file does not export), and with ``--strict`` also when a
+function or class has no note or a note or suggestion is out of date. ``--check --sources`` judges the files of
+``source/`` alone and compares no page: it is the check after a change to ``source/`` only. The page holds the line
+count, the public names and the first sentence of every mapped file, so most edits change it: the documentation
+workflows build it again from the commit they publish, and the page committed here is the one of the last release
+(``docs/release-checklist.md``). The files are those git tracks or would track (untracked and not ignored), read as
+they are in the working tree; ``--committed`` reads the software from the last commit instead, which is what a
+checkout that holds unfinished work of others needs (``source/`` is read from the working tree either way). Every
+run names on stderr the mapped files that have no written description yet (the page then shows the first sentence
+of the file's own docstring) and the content that names a file no longer there. A worker of ``closures.json`` that
+no row of ``SPAWN`` starts fails the run.
 
 Standard library and ``git``; the script imports nothing of the package and reads no file outside the checkout.
 """
@@ -45,16 +51,24 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 import tomllib
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / 'docs' / 'architecture-map'
+# Where the software's files are read: the checkout, or with ``--committed`` a copy of the last commit.
+READ = ROOT
+# What the map reads of the software; ``--committed`` copies these from the last commit and nothing else.
+READS = ('src', 'webapp', 'scripts', 'contracts', 'tests', 'data/packages.json', 'data/manifest.json', 'pyproject.toml',
+         'CHANGELOG.md')
 SOURCE = MAP / 'source'
 PACKAGE = 'src/eeglayoutlab/'
 RESOURCES = PACKAGE + 'resources/'
@@ -122,17 +136,65 @@ PRIVATE = re.compile(r'(?<![\w.-])/(?:Users|home)/[A-Za-z0-9._-]+/|/private/(?:t
 
 
 def text(name: str) -> str:
-    return (ROOT / name).read_text(encoding='utf-8', errors='replace')
+    return (READ / name).read_text(encoding='utf-8', errors='replace')
 
 
-def tracked() -> list[str]:
-    """The files of the checkout that git tracks or would track (untracked and not ignored), sorted."""
-    command = ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard']
+def git(*command: str) -> bytes:
     try:
-        listed = subprocess.run(command, cwd=ROOT, capture_output=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError) as error:
+        return subprocess.run(['git', *command], cwd=ROOT, capture_output=True, check=True).stdout
+    except OSError as error:
         raise SystemExit('architecture_map: needs git and a git checkout') from error
-    return sorted(name for name in listed.decode('utf-8').split('\0') if name and (ROOT / name).is_file())
+    except subprocess.CalledProcessError as error:
+        said = error.stderr.decode('utf-8', errors='replace').strip().splitlines()
+        raise SystemExit(f'architecture_map: git {command[0]} failed (a git checkout is needed)'
+                         + (f': {said[-1]}' if said else '')) from error
+
+
+def tracked(committed: str = '') -> list[str]:
+    """The files git tracks or would track (untracked and not ignored), sorted; with ``committed``, those of the
+    commit named."""
+    listed = (git('ls-tree', '-r', '-z', '--name-only', committed) if committed
+              else git('ls-files', '-z', '--cached', '--others', '--exclude-standard'))
+    return sorted(name for name in listed.decode('utf-8').split('\0') if name and (READ / name).is_file())
+
+
+def committed_copy(folder: str, commit: str) -> None:
+    """Reads the software from a copy of a commit in ``folder``, not from the working tree."""
+    global READ
+    if commit.startswith('-'):
+        raise SystemExit(f'architecture_map: --committed: not a commit: {commit!r}')
+    with tarfile.open(fileobj=io.BytesIO(git('archive', '--format=tar', commit, '--', *READS))) as archive:
+        archive.extractall(folder, filter='data')
+    READ = Path(folder)
+
+
+def uncommitted() -> list[str]:
+    """The files the map reads that differ from the last commit or are not in it."""
+    records = git('status', '--porcelain', '-z', '--untracked-files=all', '--', *READS).decode('utf-8').split('\0')
+    names, skip = [], False
+    for record in records:
+        if skip or not record[3:]:
+            skip = False
+            continue
+        names.append(record[3:])
+        skip = record[0] in 'RC'  # the record after a rename or copy is the old name
+    return sorted(names)
+
+
+def load(path: Path) -> object:
+    """A JSON file of ``source/``, refused with its name when it is not JSON or holds a key twice."""
+    def pairs(items: list[tuple[str, object]]) -> dict:
+        twice = [key for key, count in Counter(key for key, _ in items).items() if count > 1]
+        if twice:
+            raise SystemExit(f'architecture_map: {path.name} holds the key {twice[0]!r} twice: the second would '
+                             'replace the first')
+        return dict(items)
+
+    try:
+        return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=pairs)
+    except json.JSONDecodeError as error:
+        raise SystemExit(f'architecture_map: {path.name} is not valid JSON: line {error.lineno}, column '
+                         f'{error.colno}: {error.msg}') from None
 
 
 def mapped(name: str) -> bool:
@@ -180,7 +242,8 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
 
     for name in files:
         source = text(name)
-        entry = {'lines': source.count('\n'), 'doc': '', 'names': [], 'route': '', 'imports': {}, 'defined': {}, 'uses': []}
+        entry = {'lines': source.count('\n'), 'doc': '', 'names': [], 'route': '', 'imports': {}, 'defined': {}, 'uses': [],
+                 'named': {}}
         if name.endswith('.py'):
             tree = ast.parse(source, name)
             entry['doc'] = first_sentence(ast.get_docstring(tree))
@@ -258,13 +321,14 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
                             else 'lazy' if lead.startswith('import') and '(' in lead else 'hard')
                 if wanted_name not in wanted or STRENGTH[strength] > STRENGTH[wanted[wanted_name]]:
                     wanted[wanted_name] = strength
-            for wanted_name, strength in wanted.items():
+
+            def resolve(wanted_name: str) -> str | None:
                 if wanted_name.startswith('@/'):
                     path = PurePosixPath('webapp') / wanted_name[2:]
                 elif wanted_name.startswith('.'):
                     path = folder / wanted_name
                 else:
-                    continue
+                    return None
                 parts: list[str] = []
                 for part in path.parts:
                     if part == '..':
@@ -275,9 +339,19 @@ def relations(names: list[str]) -> tuple[dict[str, dict], list[list[str]]]:
                 stem = re.sub(r'\.(js|mjs|ts|tsx)$', '', joined)
                 candidates = (joined, stem + '.ts', stem + '.tsx', stem + '.mjs', stem + '.d.ts', joined + '.ts',
                               joined + '.tsx', joined + '.mjs', joined + '/index.ts', joined + '/index.tsx')
-                target = next((candidate for candidate in candidates if candidate in known and candidate != name), None)
+                return next((candidate for candidate in candidates if candidate in known and candidate != name), None)
+
+            for wanted_name, strength in wanted.items():
+                target = resolve(wanted_name)
                 if target:
                     link(name, target, 'import', strength)
+            braces = r'''import\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]'''
+            for found in re.finditer(braces, source):
+                target = resolve(found.group(2))
+                if target:
+                    entry['named'].setdefault(target, set()).update(
+                        part.split(' as ')[0].strip() for part in found.group(1).split(',')
+                        if part.strip() and not part.strip().startswith('type '))
             page = re.match(r'webapp/app/(.*?)/?page\.tsx$', name)
             if page is not None:
                 entry['route'] = '/' + page.group(1)
@@ -414,8 +488,8 @@ KINDS = ('accuracy', 'robustness', 'simplicity', 'documentation')
 def written_content() -> tuple[dict, list]:
     """``notes.json`` and ``suggestions.json``, refused with the entry named when one is not of the form."""
     notes_path, suggestions_path = SOURCE / 'notes.json', SOURCE / 'suggestions.json'
-    notes = json.loads(notes_path.read_text(encoding='utf-8')) if notes_path.is_file() else {}
-    suggestions = json.loads(suggestions_path.read_text(encoding='utf-8')) if suggestions_path.is_file() else []
+    notes = load(notes_path) if notes_path.is_file() else {}
+    suggestions = load(suggestions_path) if suggestions_path.is_file() else []
 
     def pair(value: object) -> bool:
         return isinstance(value, list) and len(value) == 2 and all(isinstance(part, str) and part for part in value)
@@ -436,6 +510,10 @@ def written_content() -> tuple[dict, list]:
         if item.get('kind') not in KINDS or not pair(item.get('title')) or not pair(item.get('text')):
             raise SystemExit(f'{where} ({item["path"]}::{item["symbol"]}): "kind" is one of {", ".join(KINDS)}; '
                              '"title" and "text" are ["Chinese", "English"]')
+        if not isinstance(item.get('digest', ''), str) or set(item) - {'path', 'symbol', 'kind', 'title', 'text', 'keys',
+                                                                       'digest'}:
+            raise SystemExit(f'{where} ({item["path"]}::{item["symbol"]}): the members are "path", "symbol", "kind", '
+                             '"title", "text", "keys" and "digest"')
     private = PRIVATE.search(json.dumps([notes, suggestions], ensure_ascii=False))
     if private:
         raise SystemExit(f'architecture_map: a note or suggestion names a private path or address: {private.group(0)!r}')
@@ -464,19 +542,29 @@ def code_files(info: dict[str, dict], index: dict[str, int],
         named = [[target, original] for target, original in entry['imports'].values() if original] + entry['uses']
         for target, original in named:
             users.setdefault((defined_at(target, original)[0], original), set()).add(index[path])
-    unexplained, stale, lost, stamped = [], [], [], []
+    unexplained, stale, lost, stamped, doubtful = [], [], [], [], []
+    wanted, fresh = set(stamp or ()), stamp is not None and not stamp
     for path in readable:
         source = text(path)
         written = notes.get(path, {})
         outline = []
         present = set()
+        digests: dict[str, str] = {}
         for symbol in symbols(source, path):
             present.add(symbol['name'])
+            digests[symbol['name']] = symbol['digest']
             note = written.get(symbol['name'])
             label = f'{path}::{symbol["name"]}'
-            if note and stamp is not None and (label in stamp or path in stamp or (not stamp and len(note) < 3)):
+            about = [item for item in suggestions if item['path'] == path and item['symbol'] == symbol['name']]
+            if note and (label in wanted or (fresh and len(note) < 3)):
                 note[2:] = [symbol['digest']]
                 stamped.append(label)
+            for item in about:
+                if label in wanted or (fresh and 'digest' not in item):
+                    item['digest'] = symbol['digest']
+                    stamped.append(label + ' (suggestion)')
+                if item.get('digest') != symbol['digest']:
+                    doubtful.append(f'{label}: {item["title"][1]}')
             if not note:
                 unexplained.append(label)
             elif len(note) < 3 or note[2] != symbol['digest']:
@@ -496,7 +584,9 @@ def code_files(info: dict[str, dict], index: dict[str, int],
                 references[local] = [index[where], line, places]
         data = {'p': path, 's': source, 'o': outline, 'r': references, 'f': written.get('', ['', ''])[:2],
                 'g': [[item['symbol'], item['kind'], item['title'][0], item['title'][1], item['text'][0],
-                       item['text'][1], int(bool(item.get('keys')))] for item in mine]}
+                       item['text'][1], int(bool(item.get('keys'))),
+                       int(item['symbol'] in present and item.get('digest') != digests[item['symbol']])]
+                      for item in mine]}
         pages[f'code/{code_slug(path)}.js'] = 'archCode(' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ');\n'
         listed[str(index[path])] = [code_slug(path), len(outline), len(mine), ' '.join(row[0] for row in outline)]
     lost += [f'{path} (notes)' for path in notes if path not in readable]
@@ -504,14 +594,24 @@ def code_files(info: dict[str, dict], index: dict[str, int],
     remarks = [f'{len(items)} {label}: ' + ', '.join(items[:40]) + (' ...' if len(items) > 40 else '')
                for label, items in (('functions and classes have no written note', unexplained),
                                     ('notes were written for code that has changed since, or have no digest yet', stale),
+                                    ('suggestions were written for code that has changed since, or have no digest '
+                                     'yet (read each again: does it still hold?)', doubtful),
                                     ('notes or suggestions name a file, function or class that is not there', lost))
                if items]
     if stamp is not None:
-        with (SOURCE / 'notes.json').open('w', encoding='utf-8', newline='\n') as stream:
-            stream.write(json.dumps(notes, ensure_ascii=False, indent=1) + '\n')
-        remarks.append(f'recorded the digest of the present code for {len(stamped)} notes')
+        missed = sorted(wanted - {label.removesuffix(' (suggestion)') for label in stamped})
+        if missed:
+            raise SystemExit('architecture_map: --stamp names no note or suggestion of a function or class that is '
+                             'there (the form is src/eeglayoutlab/<file>.py::<function, class or Class.method>): '
+                             + ', '.join(missed))
+        for name, value in (('notes.json', notes), ('suggestions.json', suggestions)):
+            with (SOURCE / name).open('w', encoding='utf-8', newline='\n') as stream:
+                stream.write(json.dumps(value, ensure_ascii=False, indent=1) + '\n')
+        remarks.append(f'recorded the digest of the present code for {len(stamped)} notes and suggestions'
+                       + (': ' + ', '.join(stamped[:40]) + (' ...' if len(stamped) > 40 else '') if stamped else ''))
     counts = {'notes': sum(1 for path in readable for name in notes.get(path, {}) if name),
-              'stale': len(stale), 'missing': len(unexplained), 'lost': len(lost), 'suggestions': len(suggestions)}
+              'stale': len(stale), 'missing': len(unexplained), 'lost': len(lost), 'suggestions': len(suggestions),
+              'doubtful': len(doubtful)}
     return pages, listed, remarks, counts
 
 
@@ -521,7 +621,7 @@ def own_data(names: list[str]) -> dict:
 
     def closure_file(module: str) -> str:
         stem = 'src/' + module.replace('.', '/')
-        return stem + '.py' if (ROOT / (stem + '.py')).is_file() else stem + '/__init__.py'
+        return stem + '.py' if (READ / (stem + '.py')).is_file() else stem + '/__init__.py'
 
     surface = json.loads(text('contracts/public-surface.json'))
     commands = surface['command_line']['commands']
@@ -547,6 +647,9 @@ def own_data(names: list[str]) -> dict:
             if isinstance(entry, dict) and 'source' in entry and 'en' in entry:
                 english.setdefault(entry['source'], entry['en'])
     project = tomllib.loads(text('pyproject.toml'))['project']
+    newest = re.search(r'^## +(.+?)[ \t]*$(.*?)(?=^## |\Z)', text('CHANGELOG.md'), re.M | re.S)
+    unreleased = bool(newest and newest.group(1).lower().startswith('unreleased')
+                      and re.search(r'^\s*[-*] ', newest.group(2), re.M))
     interface = json.loads(text('webapp/package.json'))
     packages = {**interface.get('dependencies', {}), **interface.get('devDependencies', {})}
     if not (closures['workers'] and commands and openapi['paths'] and index['packages'] and groups
@@ -578,19 +681,46 @@ def own_data(names: list[str]) -> dict:
                 'tabs': {group: [[page, label, english.get(label, '')] for page, label in pages]
                          for group, pages in tabs.items()}},
         'urls': {'source': project['urls']['Source'], 'issues': project['urls']['Issues']},
-        'versions': {'version': project['version'], 'python': project['requires-python'],
+        'versions': {'version': project['version'], 'unreleased': unreleased, 'python': project['requires-python'],
                      'web': {name: packages[name] for name in ('react', 'three', 'typescript') if name in packages}},
     }
 
 
-def build(stamp: list[str] | None = None) -> tuple[dict[str, str], list[str], dict[str, int]]:
+def build(stamp: list[str] | None = None, committed: str = '') -> tuple[dict[str, str], list[str], dict[str, int]]:
     """The page and the code files by name, what the written content lacks or names in vain, and the counts."""
-    names = tracked()
+    names = tracked(committed)
     info, links = relations(names)
-    content = json.loads((SOURCE / 'content.json').read_text(encoding='utf-8'))
+    content = load(SOURCE / 'content.json')
     paths = sorted(info)
     index = {path: number for number, path in enumerate(paths)}
     notes: list[str] = []
+    faults: list[str] = []
+
+    # A mapped file belongs to the module with the longest ``prefix`` that holds it; one that belongs to none would
+    # be left off the page without a word, and so would a module no layer of the page names.
+    prefixes = [module['prefix'] for module in content['modules'].values() if module.get('prefix')]
+    homeless = [path for path in paths
+                if not any(path == prefix or path.startswith(prefix + '/') for prefix in prefixes)]
+    if homeless:
+        faults.append(f'{len(homeless)} mapped files are in no module of content.json ("prefix"): ' + ', '.join(homeless))
+    for identifier, module in content['modules'].items():
+        base = module.get('path', '').rstrip('/')
+        if not module.get('prefix') and any(path == base or path.startswith(base + '/') for path in paths):
+            faults.append(f'content.json, module {identifier}: has no "prefix" although mapped files are under {base}')
+    drawn = {name for found in re.findall(r'\bmods: \[([^\]]*)\]', (SOURCE / 'page.js').read_text(encoding='utf-8'))
+             for name in re.findall(r"'([^']+)'", found)}
+    if drawn != set(content['modules']):
+        faults.append('the layers of page.js (LAYERS) and the modules of content.json differ: '
+                      + ', '.join(sorted(drawn ^ set(content['modules']))))
+    # A line count written by hand beside a file name is held against the file.
+    stated = re.compile(r'([\w./-]+\.(?:py|tsx?|mjs))\s*[（(]\s*([\d,]+)\s*(?:lines|行)')
+    for identifier, module in content['modules'].items():
+        for name, count in stated.findall(json.dumps(module, ensure_ascii=False)):
+            holders = [path for path in paths if path == name or path.endswith('/' + name)]
+            inside = [path for path in holders if path.startswith(module.get('prefix') or '\0')] or holders
+            if len(inside) == 1 and info[inside[0]]['lines'] != int(count.replace(',', '')):
+                faults.append(f'content.json, module {identifier}: {name} is said to have {count} lines and has '
+                              f'{info[inside[0]]["lines"]}')
 
     described = content['files']
     missing = [path for path in paths if path not in described]
@@ -606,15 +736,30 @@ def build(stamp: list[str] | None = None) -> tuple[dict[str, str], list[str], di
                      ' '.join(entry['names'][:10]), entry['route'], ' '.join(entry['names']), len(entry['names'])])
     edges = [[index[start], index[end], CODES[(kind, strength)]] for start, end, kind, strength in links]
 
-    requests, joined = [], set()
-    for caller, answer, method, path, chinese, english in content['http']:
+    # A request is sent by the file that holds the call. Where that file wraps it in a function it exports (the
+    # seventh member of the row, or the ``name()`` its English description opens with), the files that import the
+    # function send the request through it: they are listed too, with the file they go through.
+    requests, joined, direct, through = [], set(), set(), []
+    for row in content['http']:
+        caller, answer, method, path, chinese, english = row[:6]
         if caller not in index or answer not in index:
             notes.append(f'an HTTP link names a file no longer mapped: {caller} -> {answer}')
             continue
         requests.append([index[caller], index[answer], method, path, chinese, english])
+        direct.add((caller, answer, method, path))
         if (index[caller], index[answer]) not in joined:
             joined.add((index[caller], index[answer]))
             edges.append([index[caller], index[answer], 'h'])
+        opening = re.match(r'\s*([A-Za-z_]\w*)\(\)', english)
+        function = row[6] if len(row) > 6 else opening.group(1) if opening else ''
+        if function and function in info[caller]['names']:
+            through += [(other, caller, answer, method, path, chinese, english) for other in paths
+                        if function in info[other]['named'].get(caller, ())]
+        elif len(row) > 6:
+            faults.append(f'an HTTP link names a function that {caller} does not export: {function}')
+    for other, caller, answer, method, path, chinese, english in through:
+        if (other, answer, method, path) not in direct:
+            requests.append([index[other], index[answer], method, path, chinese, english, index[caller]])
 
     flows = []
     for flow in content['flows']:
@@ -645,7 +790,9 @@ def build(stamp: list[str] | None = None) -> tuple[dict[str, str], list[str], di
                       if kind == 'import' and start.startswith(PACKAGE) and end.startswith(PACKAGE)
                       and unit(start) != unit(end))
     pages, readable, remarks, counts = code_files(info, index, stamp)
-    notes += remarks
+    faults = list(dict.fromkeys(faults))
+    notes += faults + remarks
+    counts['faults'] = len(faults)
     data = {'own': own_data(names), 'code': readable, 'groups': content['groups'], 'mods': modules,
             'edges': sorted([start, end, count] for (start, end), count in between.items()),
             'totals': totals, 'F': rows, 'E': edges, 'H': requests, 'flows': flows}
@@ -653,7 +800,9 @@ def build(stamp: list[str] | None = None) -> tuple[dict[str, str], list[str], di
     page = (SOURCE / 'page.html').read_text(encoding='utf-8')
     for mark, value in (('/*CSS*/', (SOURCE / 'page.css').read_text(encoding='utf-8')),
                         ('/*SCRIPT*/', (SOURCE / 'page.js').read_text(encoding='utf-8')),
-                        ('{{VERSION}}', data['own']['versions']['version']), ('/*DATA*/', blob)):
+                        ('{{VERSION}}', data['own']['versions']['version']
+                         + (' and the changes since' if data['own']['versions']['unreleased'] else '')),
+                        ('/*DATA*/', blob)):
         if page.count(mark) != 1:
             raise SystemExit(f'architecture_map: page.html must hold {mark} exactly once')
         page = page.replace(mark, value)
@@ -669,35 +818,67 @@ def main(argv: list[str] | None = None) -> int:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--write', action='store_true', help='write docs/architecture-map/index.html and code/')
     action.add_argument('--check', action='store_true', help='exit 1 when a file differs from what the checkout gives, '
-                        'or a note or suggestion names a file, function or class that is not there')
-    action.add_argument('--stamp', nargs='*', metavar='PATH[::NAME]',
-                        help='record in source/notes.json the digest of the present code for the notes named, after '
-                        'reading them again against the code; with no name, for the notes that have no digest yet')
+                        'or the written content names a file, function or class that is not there')
+    action.add_argument('--stamp', nargs='*', metavar='PATH::NAME',
+                        help='record in source/notes.json and source/suggestions.json the digest of the present code '
+                        'for the note and the suggestions of each function or class named, after reading them again '
+                        'against the code; with no name, for those that have no digest yet. Writes nothing else')
     parser.add_argument('--strict', action='store_true',
-                        help='with --check: also exit 1 when a function or class has no note or a note is out of date')
+                        help='with --check: also exit 1 when a function or class has no note, or a note or a suggestion '
+                        'was written for code that has changed since')
+    parser.add_argument('--sources', action='store_true',
+                        help='with --check: judge the files of source/ only (their form, and that what they name is '
+                        'there) and do not compare the page; for a change to source/ alone')
+    parser.add_argument('--committed', nargs='?', const='HEAD', default='', metavar='COMMIT',
+                        help='read the software from the last commit (or the commit named), not from the working tree '
+                        '(source/ is always read from the working tree)')
     arguments = parser.parse_args(argv)
     if arguments.strict and not arguments.check:
         parser.error('--strict goes with --check')
-    pages, notes, counts = build(stamp=arguments.stamp)
+    if arguments.sources and not arguments.check:
+        parser.error('--sources goes with --check')
+    for target in arguments.stamp or ():
+        if not re.fullmatch(r'[^:]+\.py::[\w.]+', target):
+            parser.error(f'--stamp takes <path>.py::<function, class or Class.method>, one note at a time: {target!r}')
+    with tempfile.TemporaryDirectory() as folder:
+        if arguments.committed:
+            committed_copy(folder, arguments.committed)
+        pages, notes, counts = build(stamp=arguments.stamp, committed=arguments.committed)
     for note in notes:
         print(f'architecture map: {note}', file=sys.stderr)
+    changed = [] if arguments.committed else uncommitted()
+    if changed:
+        print(f'architecture map: read from the working tree, where {len(changed)} files differ from the last commit '
+              f'or are not in it ({", ".join(changed[:6])}{" ..." if len(changed) > 6 else ""}); --committed reads the '
+              'last commit instead', file=sys.stderr)
     summary = (f'notes: {counts["notes"] - counts["stale"]} current, {counts["stale"]} out of date, {counts["missing"]} '
-               f'functions or classes without a note; suggestions: {counts["suggestions"]}; {counts["lost"]} entries '
-               'name something that is not there')
+               f'functions or classes without a note; suggestions: {counts["suggestions"]}, {counts["doubtful"]} to read '
+               f'again; {counts["lost"] + counts["faults"]} entries name something that is not there')
+    if arguments.stamp is not None:
+        print(summary)
+        return 0
     kept = {MAP / name for name in pages}
     surplus = sorted(path for path in (MAP / 'code').glob('*.js') if path not in kept) if (MAP / 'code').is_dir() else []
     if arguments.check:
-        differing = sorted(name for name, page in pages.items()
-                           if not (MAP / name).is_file() or (MAP / name).read_bytes() != page.encode('utf-8'))
-        differing += [path.relative_to(MAP).as_posix() + ' (no longer generated)' for path in surplus]
+        differing = [] if arguments.sources else sorted(
+            name for name, page in pages.items()
+            if not (MAP / name).is_file() or (MAP / name).read_bytes() != page.encode('utf-8'))
+        if not arguments.sources:
+            differing += [path.relative_to(MAP).as_posix() + ' (no longer generated)' for path in surplus]
         print(summary)
-        failed = bool(counts['lost']) or (arguments.strict and bool(counts['stale'] or counts['missing']))
+        failed = bool(counts['lost'] or counts['faults']) or (
+            arguments.strict and bool(counts['stale'] or counts['missing'] or counts['doubtful']))
+        again = '' if not arguments.committed else ' --committed' + (
+            '' if arguments.committed == 'HEAD' else ' ' + arguments.committed)
         if differing:
             print(f'docs/architecture-map differs from what this checkout gives in {len(differing)} files '
                   f'({", ".join(differing[:8])}{" ..." if len(differing) > 8 else ""}); run '
-                  'python scripts/architecture_map.py --write', file=sys.stderr)
+                  f'python scripts/architecture_map.py --write{again} (after a change to source/ alone, '
+                  '--check --sources is the check: the page is built again with the documentation)', file=sys.stderr)
         elif not failed:
-            print(f'docs/architecture-map matches this checkout ({len(pages)} files)')
+            print('the files of docs/architecture-map/source are in order (but for what is named above, if anything)'
+                  if arguments.sources
+                  else f'docs/architecture-map matches this checkout ({len(pages)} files)')
         return 1 if differing or failed else 0
     (MAP / 'code').mkdir(exist_ok=True)
     for name, page in pages.items():

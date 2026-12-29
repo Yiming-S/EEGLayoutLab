@@ -26,13 +26,13 @@
 
 脚本按 `data/packages.json` 核对每个清单（`<名>-1.0.0.json`）的 SHA-256，再按清单核对其归档的大小与 SHA-256。`base` 与 `scalp-node-table` 必须齐全，其余包有则核验，缺则列出。两个颅骨电导率表包没有归档，会列为"清单已核验、归档不在"。
 
-结构图（`docs/architecture-map/index.html`）只在发版前核对，推送时不查。发版前在仓库根目录运行：
+结构图（`docs/architecture-map/index.html`）由文档的三个工作流在每次构建时按所发布的提交重新生成（`--write --committed`；生成失败只给出警告，改用已提交的页面），所以网站上的页面不会落后于代码；仓库里已提交的那一份只在发版前核对并更新，推送时不查。发版前在仓库根目录运行：
 
 ```bash
-python3 scripts/architecture_map.py --check --strict
+python3 scripts/architecture_map.py --check --strict --committed
 ```
 
-在改完版本字段、工作区没有未提交改动时运行。它按当前检出重新生成页面并与已提交的页面逐字节比较；不一致时退出码为 1，运行 `python3 scripts/architecture_map.py --write` 重新生成并提交。标准错误里列出的“没有书面说明的文件”和“已不存在的文件”，在 `docs/architecture-map/source/content.json` 里补上或删去后再生成。它还会列出核心算法（`core`、`forward`、`workflows`）里“讲解写于代码改动之前”的函数和类：对照新代码重读 `source/notes.json` 里对应的讲解并改好，再运行 `python3 scripts/architecture_map.py --stamp src/eeglayoutlab/<文件>.py::<函数>`，它只为这一条记下指纹，没有重读过的讲解不要记指纹。它还会列出“指向已不存在的文件、函数或类”的讲解和建议（函数改名或删除后留下的）：把讲解移到新名字下或删去；以及“没有讲解”的函数和类：补写讲解。`source/suggestions.json` 里已经做完或不再成立的建议一并删去。带 `--strict` 时，有过期或缺失的讲解也算不通过。
+在改完版本字段并提交之后运行。`--committed` 让脚本读最近一次提交里的软件文件，而不是工作区：工作区里别人未提交或未跟踪的文件不会被写进页面（`source/` 下的内容始终取自工作区）。脚本按该提交重新生成页面并与已提交的页面逐字节比较；不一致时退出码为 1，运行 `python3 scripts/architecture_map.py --write --committed` 重新生成并提交。标准错误里列出的“没有书面说明的文件”和“已不存在的文件”，在 `docs/architecture-map/source/content.json` 里补上或删去后再生成。它还会列出核心算法（`core`、`forward`、`workflows`）里“讲解写于代码改动之前”的函数和类：对照新代码重读 `source/notes.json` 里对应的讲解并改好，再运行 `python3 scripts/architecture_map.py --stamp src/eeglayoutlab/<文件>.py::<函数>`，它只为这一个函数或类的讲解和建议记下指纹（一次一个，不接受整个文件；名字对不上时报错），没有重读过的不要记指纹。它同样会列出“建议写于代码改动之前”的条目：对照新代码确认每条建议是否仍然成立，不成立的删去，仍成立的用同一条 `--stamp` 命令记下指纹。它还会报出不属于任何模块的新文件（在 `content.json` 的 `modules` 里给它所属的模块写上 `prefix`，或新增模块并在 `page.js` 的 `LAYERS` 里列出）和手写行数与文件不符的地方。它还会列出“指向已不存在的文件、函数或类”的讲解和建议（函数改名或删除后留下的）：把讲解移到新名字下或删去；以及“没有讲解”的函数和类：补写讲解。`source/suggestions.json` 里已经做完或不再成立的建议一并删去。带 `--strict` 时，有过期或缺失的讲解、需要重读的建议也算不通过。
 
 ## 2. 数据包：沿用 `0.4.0` 的清单与归档
 
@@ -122,7 +122,7 @@ PYTHONPATH=src .venv/bin/python -m pytest -m 'not data_bundle and not native_run
 4. **写出两个颅骨表的归档**（若要随 `1.1.0` 一起发布）：按第 2 节用 `data build --only <名> --archive <名>` 写到新的空目录，大小与 SHA-256 须与表中一致。
 5. **发布由 Ernie 构建的数据包**（Q9）：已完成（2026-12-16）。`base`、`scalp-node-table`、`head-ernie_xh` 的 `0.4.0` 清单与 `0.3.0` 镜像的归档作为 GitHub Release `data-1.0.0` 的 6 个资产上传（不标为 Latest），上传后按 API 返回的 SHA-256 逐个核对。每个 `<名>-1.0.0.json` 旁边是 `<名>-1.0.0.tar`，即 `eeglayoutlab data install --from` 期望的布局。颅骨表若要发布，先按第 2 节写出归档，作为新资产加入。
 6. **把地址写入索引**（单独提交）：在 `data/packages.json` 中给已发布的包写上清单的 https 地址（逐项填写 `urls`；或用 `data build --url-base <记录的文件地址> --unpublished <未发布的包> ...` 重写索引，再核对清单指纹未变），然后运行 `python -m eeglayoutlab.adapters.resources --write` 更新资源副本，`prepare_release.py --check` 不再为数据包输出 `[NEXT]`。索引中的地址不进入任何缓存键。
-7. **打标签**：`prepare_release.py --check` 输出 `[READY]`、且 `python3 scripts/architecture_map.py --check --strict` 通过后，`git tag -a v1.1.0` 并推送。`release.yml` 会构建 Conda 包、客户端/展示站归档与校验文件，用 `mike` 发布 `1.1`（`latest`）文档，并创建 **Draft GitHub Release**。标签上的 `install.yml`（Install routes）在 Release 发布之前会失败：标签对应的检出要下载这个版本发布的网页界面，而草稿的资产不公开（`setup_local: HTTP Error 404`）。发布后重跑这次运行。标签推送之后的改动记入 `CHANGELOG.md` 的 `## Unreleased`，此后第 1 节的预检输出 `[NEXT]` 属正常。
+7. **打标签**：`prepare_release.py --check` 输出 `[READY]`、且 `python3 scripts/architecture_map.py --check --strict --committed` 通过后，`git tag -a v1.1.0` 并推送。`release.yml` 会构建 Conda 包、客户端/展示站归档与校验文件，用 `mike` 发布 `1.1`（`latest`）文档，并创建 **Draft GitHub Release**。标签上的 `install.yml`（Install routes）在 Release 发布之前会失败：标签对应的检出要下载这个版本发布的网页界面，而草稿的资产不公开（`setup_local: HTTP Error 404`）。发布后重跑这次运行。标签推送之后的改动记入 `CHANGELOG.md` 的 `## Unreleased`，此后第 1 节的预检输出 `[NEXT]` 属正常。
 8. **Zenodo**：不使用（维护者 2026-12-16 决定）。代码与数据只经 GitHub Release 发布；`.zenodo.json` 只作为版本字段之一保留，不启用 Zenodo 集成。
 9. **最终人工核验**：在干净的 Mac 或 Linux 环境中安装构建产物：把草稿里的 `.conda` 包放进一个目录，用 `scripts/conda_channel.py --packages <该目录>` 生成本地通道并在本机提供（做法同 `application.yml` 的第一个作业），再让 `EEGLAYOUTLAB_CHANNEL` 指向它运行 `scripts/install.sh`；标签上的 `package.yml` 也会在干净环境里装一遍。随后跑通 `eeglayoutlab quickstart` 与 `eeglayoutlab doctor --smoke`（数据包已发布后无需 `--from`），并装一个[示例插件](../examples/plugins/README.md)跑通 `eeglayoutlab plugins enable` 与 `plugins check` 后，再发布 Release。
 10. **更新网站的 Conda 通道**：Release 公开后（不再是草稿），运行 `gh workflow run pages.yml`。它把所有已公开版本的 `.conda` 包放到 `https://eeglayout.org/conda`，并重新生成 `install.sh`、`environment.yml` 和每个版本的 `environment-X.Y.Z.yml`（都按 `main` 上的脚本生成，所以脚本的改动对旧版本的文件同样生效）。`.conda` 包的同名文件始终取最早公开的那一份，所以旧版本的包不会变；改了配方而版本号没变时，须先增加 `build.number`。部署后手动运行 `gh workflow run application.yml`，其中 “The public site” 两个作业会从网站真实安装一遍。

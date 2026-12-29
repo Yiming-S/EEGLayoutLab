@@ -2,24 +2,25 @@
  "modules": {
   "core.metrics": {
    "path": "src/eeglayoutlab/core/metrics",
+   "prefix": "src/eeglayoutlab/core/metrics",
    "rz": "给电极布局打三项分数",
    "re": "Scores a layout: field, sensitivity and localization",
-   "dz": "计算三项相对分数 R_field、R_sens、R_loc，全部以 64 导 standard64 参考布局为 1。R_field 看用这套电极能重建出多少干净的 standard64 头皮电场；R_sens（敏感度）看幅度保留得最差的那 10% 皮层（按面积计）平均还剩多少双极幅度；R_loc 看单个源的定位效用相对参考还剩多少。这里还有电极噪声模型，以及搜索用的快速增量打分引擎。",
+   "dz": "计算三项相对分数 R_field、R_sens、R_loc，全部以 64 导 standard64 参考布局为 1。R_field 看用这套电极能重建出多少干净的 standard64 头皮电场；R_sens（敏感度）看幅度保留得最差的那 10% 皮层（按面积计）平均还剩多少双极幅度；R_loc 看单个源的定位效用相对参考还剩多少。这里还有电极噪声模型，以及搜索用的快速增量评分引擎。",
    "de": "Computes the three relative scores R_field, R_sens and R_loc, each normalized so the 64-channel standard64 reference equals 1. R_field asks how much of the clean standard64 scalp field the layout can reconstruct, R_sens how much bipolar amplitude survives, on average, over the 10% of cortex (by area) where it is retained worst, and R_loc how well single-source localization holds up. It also holds the electrode-noise models and the fast incremental scoring engine a search uses.",
    "parts": [
     [
      "metrics.py",
-     "基础公式：Helmert 去参考对比、LMMSE 解释能量、加权下尾均值、定位效用 u(d)=max(0,1-d/50mm)、AR 阈值判断 passes_ar",
-     "Basic formulas: Helmert reference-free contrast, LMMSE explained energy, weighted lower-tail mean, localization utility u(d)=max(0,1-d/50 mm), the AR threshold test passes_ar"
+     "基础公式：Helmert 去参考对比、LMMSE 解释能量、加权下尾均值、定位效用 u(d)=max(0,1-d/50mm)、参考线 τ 的判断 passes_ar（代码里把 τ 写作 ar）",
+     "Basic formulas: Helmert reference-free contrast, LMMSE explained energy, weighted lower-tail mean, localization utility u(d)=max(0,1-d/50 mm), the reference-line τ test passes_ar (the code writes τ as ar)"
     ],
     [
      "layout_search_metrics.py",
-     "打分引擎 LayoutSearchMetrics：缓存协方差，换一个电极时用秩一 Schur 更新快速重算电场和敏感度分数；evaluate 给出固定布局的最终分数",
+     "评分引擎 LayoutSearchMetrics：缓存协方差，换一个电极时用秩一 Schur 更新快速重算电场和敏感度分数；evaluate 给出固定布局的最终分数",
      "The scoring engine LayoutSearchMetrics: cached covariances and rank-one Schur updates that rescore field and sensitivity after a one-electrode change; evaluate gives a fixed layout's final scores"
     ],
     [
      "scoring.py",
-     "打分引擎的三级接口（LayoutScorer、IncrementalScorer、PrunedScorer）和各目标已证明的剪枝上界",
+     "评分引擎的三级接口（LayoutScorer、IncrementalScorer、PrunedScorer）和各目标已证明的剪枝上界",
      "The three levels an engine offers (LayoutScorer, IncrementalScorer, PrunedScorer) and the proved pruning bound of each objective"
     ],
     [
@@ -45,8 +46,8 @@
    ],
    "facts": [
     [
-     "7 个代码文件加 __init__.py；最大的是 layout_search_metrics.py（930 行）",
-     "7 code files plus __init__.py; layout_search_metrics.py is the largest (930 lines)"
+     "最大的文件是 layout_search_metrics.py",
+     "layout_search_metrics.py is the largest file"
     ],
     [
      "R_field = E_X / E_64，E 为 LMMSE 估计器在 20 dB 参考信噪比下恢复的干净 standard64 场能量的份额（docs/model-and-metrics.md）",
@@ -61,8 +62,8 @@
      "R_loc = U_X / U_64, U the lower-10% mean of the utility u(d) = max(0, 1 - d/50 mm) over 256 held-out sources, 16 noise draws each, located in a 4,096-source dictionary (docs/model-and-metrics.md; noise_repetitions = 16 in the code)"
     ],
     [
-     "G = min(R_field, R_sens, R_loc)，与用户设定的阈值 AR 比较（docs/model-and-metrics.md）",
-     "G = min(R_field, R_sens, R_loc), compared with the user's threshold AR (docs/model-and-metrics.md)"
+     "G = min(R_field, R_sens, R_loc)，与用户设定的场景参考线 τ 比较（该文档和代码里也写作 AR；docs/model-and-metrics.md）",
+     "G = min(R_field, R_sens, R_loc), compared with the scenario reference line τ the user sets (AR in that document and in the code; docs/model-and-metrics.md)"
     ],
     [
      "scoring.py 中的搜索目标：OBJECTIVES = (\"min\", \"composite\", \"field\")；只有 min 和 composite 有剪枝界",
@@ -76,6 +77,7 @@
   },
   "core.evaluation": {
    "path": "src/eeglayoutlab/core/evaluation",
+   "prefix": "src/eeglayoutlab/core/evaluation",
    "rz": "固定布局在失配条件下的评分",
    "re": "Scores a fixed layout when the model or cap is off",
    "dz": "估计器先在名义模型上定好，再放到别的观测条件下算误差：电极被挪动或扰动，或换成另一个头。布局可以有 8 到 64 个电极，一律和 standard64 的 63 个去参考对比量比较。只收数组、只返回数字，不读文件。",
@@ -93,27 +95,28 @@
     ],
     [
      "lmmse.py · mismatch_field_retention",
-     "按名义头建模、实际数据来自另一个头时的电场保留率",
+     "按名义头建模、实际数据来自另一个头时的场重建保留率",
      "Field retention when the estimator is trained on the nominal head and the data come from another head"
     ]
    ],
    "facts": [
     [
-     "1 个代码文件：lmmse.py（108 行），3 个公开函数",
-     "1 code file: lmmse.py (108 lines), 3 public functions"
+     "代码都在 lmmse.py 一个文件里，有 3 个公开函数",
+     "All the code is in one file, lmmse.py, with 3 public functions"
     ],
     [
      "每个函数的默认 snr_db 都是 20",
      "Default snr_db = 20 in every function"
     ],
     [
-     "只被 workflows 导入（2 行导入：design_evaluation.py 和 design_robustness.py）",
-     "Imported by workflows only (2 import lines: design_evaluation.py and design_robustness.py)"
+     "只被 workflows 导入（design_evaluation.py 和 design_robustness.py）",
+     "Imported by workflows only (design_evaluation.py and design_robustness.py)"
     ]
    ]
   },
   "core.geometry": {
    "path": "src/eeglayoutlab/core/geometry",
+   "prefix": "src/eeglayoutlab/core/geometry",
    "rz": "头皮曲面、电极间距与坐标换算",
    "re": "Scalp surface, electrode spacing and coordinate conversion",
    "dz": "管所有和空间有关的规则：头皮网格、电极可以放在哪些区域、电极之间至少隔多远、区域面积怎么算。也负责把外部头部的测点配准到 Ernie 头模、在 Ernie 与 MNI 坐标之间换算、按受试者头围缩放布局，以及估算可穿戴硬件的 S/M/L 尺寸。只处理数字和已解析的数据，不读文件。",
@@ -162,8 +165,8 @@
    ],
    "facts": [
     [
-     "11 个代码文件加 __init__.py；最大的是 multiregion_geometry.py（1,147 行）",
-     "11 code files plus __init__.py; multiregion_geometry.py is the largest (1,147 lines)"
+     "最大的文件是 multiregion_geometry.py",
+     "multiregion_geometry.py is the largest file"
     ],
     [
      "radius_domain.py 导入 core.search.area_budget_study（union_area_cm2），因此 geometry 与 search 互相导入",
@@ -193,9 +196,10 @@
   },
   "core.search": {
    "path": "src/eeglayoutlab/core/search",
+   "prefix": "src/eeglayoutlab/core/search",
    "rz": "在限定区域内自动找出好布局",
    "re": "Finds a good electrode layout inside the allowed regions",
-   "dz": "给定可放电极的头皮区域、半径上限、最小间距和电极数，搜索反复尝试不同的区域中心和电极位置，每次换一个电极并用打分引擎重新评分，保留更好的方案。默认目标是让 min(R_field, R_sens) 尽量大，到达固定的工作量预算就停止。它是有界的探索式搜索，不保证全局最优，R_loc 在坐标定下来之后另行计算。",
+   "dz": "给定可放电极的头皮区域、半径上限、最小间距和电极数，搜索反复尝试不同的区域中心和电极位置，每次换一个电极并用评分引擎重新评分，保留更好的方案。默认目标是让 min(R_field, R_sens) 尽量大，到达固定的计算量预算就停止。它是有界的探索式搜索，不保证全局最优，R_loc 在坐标定下来之后另行计算。",
    "de": "Given the scalp regions where electrodes may sit, a radius cap, a minimum spacing and an electrode count, the search tries many region centres and electrode positions, exchanging one electrode at a time, rescoring and keeping what is better. By default it maximizes min(R_field, R_sens) and stops at a fixed work budget. It is a bounded exploratory search with no proof of a global optimum, and R_loc is computed afterwards on the frozen coordinates.",
    "parts": [
     [
@@ -226,15 +230,15 @@
    ],
    "facts": [
     [
-     "3 个代码文件加 __init__.py；local_radius.py 是 core 中最大的文件（1,471 行）",
-     "3 code files plus __init__.py; local_radius.py is the largest file of core (1,471 lines)"
+     "local_radius.py 是 core 中最大的文件",
+     "local_radius.py is the largest file of core"
     ],
     [
      "ALGORITHM_VERSION = \"strict-radius-local/13-own-stage-merit\"",
      "ALGORITHM_VERSION = \"strict-radius-local/13-own-stage-merit\""
     ],
     [
-     "工作量预算：12,000,000 个单位，W = 交换候选数 + 30 × 精确尾部评价次数 + 800 × 已评分布局数",
+     "计算量预算：12,000,000 个单位，W = 交换候选数 + 30 × 精确下尾评价次数 + 800 × 已评分布局数",
      "Work budget: 12,000,000 units, W = exchange candidates + 30 x exact tail evaluations + 800 x scored layouts"
     ],
     [
@@ -257,6 +261,7 @@
   },
   "core.simulation": {
    "path": "src/eeglayoutlab/core/simulation",
+   "prefix": "src/eeglayoutlab/core/simulation",
    "rz": "模拟两套布局接收同一脑信号",
    "re": "Simulates what two layouts receive from the same sources",
    "dz": "让候选布局和 64 导 standard64 同时接收同一组皮层源、心电与眼电伪迹和传感器噪声，再比较两者重建出的信号。版本 2 增加了单个源的选择和跨脑区的源组合。这里只做计算，不做 FEM 求解，也不优化布局。",
@@ -264,7 +269,7 @@
    "parts": [
     [
      "source_reception.py",
-     "版本 1：生成波形、伪迹和噪声，拟合两个解码器，在 clean、ecg、eog、mixed 四种条件下打分",
+     "版本 1：生成波形、伪迹和噪声，拟合两个解码器，在 clean、ecg、eog、mixed 四种条件下评分",
      "Version 1: generates waveforms, artifacts and noise, fits the two decoders and scores the conditions clean, ecg, eog and mixed"
     ],
     [
@@ -280,8 +285,8 @@
    ],
    "facts": [
     [
-     "3 个代码文件加 __init__.py",
-     "3 code files plus __init__.py"
+     "代码文件：source_reception.py、source_reception_v2.py、source_roi.py，另有 __init__.py",
+     "Code files: source_reception.py, source_reception_v2.py and source_roi.py, plus __init__.py"
     ],
     [
      "结果版本：\"source-reception-v1/2\" 和 \"source-reception-v2/2\"",
@@ -311,6 +316,7 @@
   },
   "core.decision": {
    "path": "src/eeglayoutlab/core/decision",
+   "prefix": "src/eeglayoutlab/core/decision",
    "rz": "决定哪些结果可比并排出名次",
    "re": "Decides which results are comparable and ranks them",
    "dz": "这里定下比较的规则（同一噪声模型、电导率情景、头和数据先验下的结果才是同一个量），再做 Pareto 多目标排序。只差随机种子的搜索合并成一个方案，缺少某个目标值的结果不参加排名，也不会被当成零分。运算顺序与网页端 webapp/lib/pareto.ts 一致，所以命令行和界面给出同样的名次。",
@@ -334,8 +340,8 @@
    ],
    "facts": [
     [
-     "3 个代码文件加 __init__.py",
-     "3 code files plus __init__.py"
+     "代码文件：eligibility.py、ranking.py、analysis.py，另有 __init__.py",
+     "Code files: eligibility.py, ranking.py and analysis.py, plus __init__.py"
     ],
     [
      "PARETO_OBJECTIVES 中有 10 个目标：field、sensitivity、localization、p90、area、electrode_count、dropout、dropout_eighth、impedance、replacement",
@@ -365,6 +371,7 @@
   },
   "core.models": {
    "path": "src/eeglayoutlab/core/models",
+   "prefix": "src/eeglayoutlab/core/models",
    "rz": "设定脑源强弱分布的先验",
    "re": "Sets how strong each brain region's sources are assumed",
    "dz": "默认每个皮层源的功率与其面积成正比；这里提供改变这一假设的办法。可以用认知场景预设或 fMRI 激活证据给各脑区设增益，也可以从实际录制的 EEG 协方差拟合出脑区增益和电极噪声的相关结构。只做计算，不读文件。",
@@ -383,8 +390,8 @@
    ],
    "facts": [
     [
-     "2 个代码文件加 __init__.py",
-     "2 code files plus __init__.py"
+     "代码文件：cortical_prior.py 和 data_prior.py，另有 __init__.py",
+     "Code files: cortical_prior.py and data_prior.py, plus __init__.py"
     ],
     [
      "一个先验为 {region_gain, rho, length_mm}；增益限制在 0.1 到 10",
@@ -414,6 +421,7 @@
   },
   "core.recordings": {
    "path": "src/eeglayoutlab/core/recordings",
+   "prefix": "src/eeglayoutlab/core/recordings",
    "rz": "从实录脑电中挑选通道子集",
    "re": "Picks channel subsets from recorded EEG",
    "dz": "根据实际录制的 EEG 协方差，贪心地选出最能重建其余通道的一小组通道，并在测试数据上报告重建误差。计算按 V8 的运算顺序用纯 Python 完成，对应网页端的 webapp/lib/channel-subset.ts。",
@@ -442,8 +450,8 @@
    ],
    "facts": [
     [
-     "1 个代码文件：channel_subset.py（650 行）",
-     "1 code file: channel_subset.py (650 lines)"
+     "代码都在 channel_subset.py 一个文件里",
+     "All the code is in one file, channel_subset.py"
     ],
     [
      "不用 numpy，也不用标准库的 json；数值按 toPrecision(6) 舍入",
@@ -465,10 +473,11 @@
   },
   "core.base": {
    "path": "src/eeglayoutlab/core",
+   "prefix": "src/eeglayoutlab/core",
    "rz": "核心共用的数据类型和小工具",
    "re": "Shared value types and helpers of the science core",
-   "dz": "core 目录顶层有四个文件，供各子包和上层共用：用例与内核之间传递的数据类型、多目标比较的报告、坐标来源记录的校验，以及与浏览器 JavaScript 逐位一致的数学函数。整个 core 的原则是数字进、数字出，不读写文件。",
-   "de": "Four files at the top of core serve the subpackages and the layers above: the value types passed between a use case and the kernels, the report of a multi-objective comparison, the check of a coordinate-source record, and mathematics that equals the browser's JavaScript bit for bit. The rule of all of core is numbers in and numbers out, with no file read or written.",
+   "dz": "core 目录顶层的几个文件供各子包和上层共用：用例与内核之间传递的数据类型、多目标比较的报告、坐标来源记录的校验，以及与浏览器 JavaScript 逐位一致的数学函数。整个 core 的原则是数字进、数字出，不读写文件。",
+   "de": "The files at the top of core serve the subpackages and the layers above: the value types passed between a use case and the kernels, the report of a multi-objective comparison, the check of a coordinate-source record, and mathematics that equals the browser's JavaScript bit for bit. The rule of all of core is numbers in and numbers out, with no file read or written.",
    "parts": [
     [
      "types.py",
@@ -493,8 +502,8 @@
    ],
    "facts": [
     [
-     "8 个子包：metrics、evaluation、geometry、search、simulation、decision、models、recordings",
-     "8 subpackages: metrics, evaluation, geometry, search, simulation, decision, models, recordings"
+     "子包：metrics、evaluation、geometry、search、simulation、decision、models、recordings",
+     "Subpackages: metrics, evaluation, geometry, search, simulation, decision, models, recordings"
     ],
     [
      "server、jobs、workers、plugins 中没有任何模块含导入 core 的语句；workers 经 workflows 使用它",
@@ -509,8 +518,8 @@
      "core was the package compact_eeg until phase 4"
     ],
     [
-     "jsmath.py 移植了 V8 的 FDLIBM 5.3 例程（754 行）",
-     "jsmath.py ports V8's FDLIBM 5.3 routines (754 lines)"
+     "jsmath.py 移植了 V8 的 FDLIBM 5.3 例程",
+     "jsmath.py ports V8's FDLIBM 5.3 routines"
     ],
     [
      "types.py 导入 numpy，不导入本项目的任何模块",
@@ -520,6 +529,7 @@
   },
   "compat": {
    "path": "src/eeglayoutlab/compat",
+   "prefix": "src/eeglayoutlab/compat",
    "rz": "让结果与 JavaScript 完全一致",
    "re": "Makes Python give exactly what JavaScript gives",
    "dz": "软件的界面和早期服务是 JavaScript 写的，Python 端必须给出同样的排序和同样的取值判断。这里逐句移植了 V8 的数组排序，并提供 JavaScript 的 undefined 和真假值规则。只依赖 Python 标准库，位于 core 之下。",
@@ -543,8 +553,8 @@
    ],
    "facts": [
     [
-     "2 个代码文件加 __init__.py：jssort.py（388 行）、jsvalues.py（40 行）",
-     "2 code files plus __init__.py: jssort.py (388 lines), jsvalues.py (40 lines)"
+     "代码文件：jssort.py 和 jsvalues.py，另有 __init__.py",
+     "Code files: jssort.py and jsvalues.py, plus __init__.py"
     ],
     [
      "只用标准库：导入的是 math 和 typing",
@@ -555,8 +565,8 @@
      "INSERTION_LIMIT = 7, measured on Node 26 (V8 14.6)"
     ],
     [
-     "导入行数：adapters 3 行（jsvalues），jobs 4 行（3 行 jssort、1 行 jsvalues），core 4 行（jssort）",
-     "Import lines: adapters 3 (jsvalues), jobs 4 (3 jssort, 1 jsvalues), core 4 (jssort)"
+     "导入它的包：adapters（jsvalues）、jobs（jssort 和 jsvalues）、core（jssort）",
+     "Imported by: adapters (jsvalues), jobs (jssort and jsvalues), core (jssort)"
     ],
     [
      "jobs.identity 以自己的名字提供 UNDEFINED 和 js_truthy；schemas.projects 另有一个自己的 UNDEFINED",
@@ -566,9 +576,10 @@
   },
   "adapters.formats": {
    "path": "src/eeglayoutlab/adapters/formats",
+   "prefix": "src/eeglayoutlab/adapters/formats",
    "rz": "读写各种外部文件格式",
    "re": "Reads and writes the outside file formats",
-   "dz": "把外部文件的文本或字节解析成普通数值，再把结果写回文件。电极设计的合法性、头面配准等规则都调用 core，不在这里重复；其中几个导出（硬件 CAD、个体化电极位置、数据先验）要求与浏览器界面逐字节一致。唯一的例外是 eeg_recording.py：它在读取脑电记录时还做滤波、剔除坏通道和坏时段，并算出协方差汇总。",
+   "dz": "把外部文件的文本或字节解析成普通数值，再把结果写回文件。电极设计的合法性、头面配准等规则都调用 core，不在这里重复；其中几个导出（硬件 CAD、个体化电极位置、数据先验）要求与网页端逐字节一致。唯一的例外是 eeg_recording.py：它在读取脑电记录时还做滤波、剔除坏通道和坏时段，并算出协方差汇总。",
    "de": "Parses the text or bytes of outside files into plain values and writes results back. Rules such as design validation and head registration are called from core, not repeated here; several exporters (hardware CAD, personalized montage, data prior) must match the browser interface byte for byte. The one exception is eeg_recording.py, which also filters a recording, rejects bad channels and epochs and computes a covariance summary.",
    "parts": [
     [
@@ -614,8 +625,8 @@
    ],
    "facts": [
     [
-     "9 个格式文件（另有只有一行的 __init__.py），共 2,590 行",
-     "9 format files (plus a one-line __init__.py), 2,590 lines"
+     "除各格式文件外，只有一个仅含说明的 __init__.py",
+     "Beside the format files there is only an __init__.py that holds a description"
     ],
     [
      "读取器中的大小限制：一次 BIDS 选择为 2 或 3 个文件，每个至多 65,536 个 UTF-8 字节（消息 PAIR_ERROR）；montage 文件和标签列表同样有 64 KB 的限制；标签列表必须以 .tsv、.csv 或 .txt 结尾",
@@ -645,6 +656,7 @@
   },
   "adapters.extensions": {
    "path": "src/eeglayoutlab/adapters/extensions",
+   "prefix": "src/eeglayoutlab/adapters/extensions",
    "rz": "宿主侧的插件发现、核验与运行",
    "re": "Host side of plugins: discover, verify, load and run",
    "dz": "这是软件自己处理第三方插件的私有代码：从已安装文件读出插件运行什么（模块、资源、导入、依赖），检查它的声明和选项，算出它在结果身份里的条目，并在计算进程里加载、调用和检查插件。插件本身不导入这里的任何东西，它只依赖公开接口 eeglayoutlab.plugins；本机服务只导入其中的 options。",
@@ -693,8 +705,8 @@
    ],
    "facts": [
     [
-     "8 个文件加 __init__.py，共 6,174 行（含 __init__.py 为 6,194 行）；最大的是 running.py（1,585 行）、resolver.py（1,493 行）和 options.py（1,095 行）",
-     "8 files plus __init__.py, 6,174 lines (6,194 with __init__.py); the largest are running.py (1,585), resolver.py (1,493) and options.py (1,095)"
+     "最大的文件是 running.py、resolver.py 和 options.py",
+     "The largest files are running.py, resolver.py and options.py"
     ],
     [
      "三个插件组：noise_models、metrics、coordinate_formats（entry-point 组名为 eeglayoutlab.<group>）",
@@ -724,6 +736,7 @@
   },
   "adapters.base": {
    "path": "src/eeglayoutlab/adapters (top-level files)",
+   "prefix": "src/eeglayoutlab/adapters",
    "rz": "定位数据、资源并给代码和环境留指纹",
    "re": "Finds data and resources; fingerprints code and runtime",
    "dz": "这些文件回答“文件在哪里、是不是原来那份”：把相对路径解析到所属的数据包，找到随软件发布的资源文件，读取并校验网页也在用的头模数据。同时提供结果来源信息用的基础工具：规范 JSON、SHA-256、原子写入，以及计算进程所用代码和数值运行环境的摘要。",
@@ -772,12 +785,12 @@
    ],
    "facts": [
     [
-     "10 个顶层文件加只有一行的 __init__.py，共 1,521 行",
-     "10 top-level files plus a one-line __init__.py, 1,521 lines"
+     "这里是 adapters 顶层的文件，子包 formats 和 extensions 另列为模块；__init__.py 只有包的说明",
+     "These are the files at the top of adapters; the subpackages formats and extensions are modules of their own, and __init__.py holds only the package description"
     ],
     [
-     "resources.NAMES 列出 20 个资源文件（6 个配置、2 个数据索引文件、6 个示例文件、6 个网页模型文件），存放在 eeglayoutlab/resources 下",
-     "resources.NAMES lists 20 resource files (6 configs, 2 data index files, 6 example files, 6 web model files), kept under eeglayoutlab/resources"
+     "resources.NAMES 列出全部资源文件（配置、数据索引文件、示例文件、网页模型文件），存放在 eeglayoutlab/resources 下",
+     "resources.NAMES lists every resource file (configs, data index files, example files, web model files), kept under eeglayoutlab/resources"
     ],
     [
      "命令：python -m eeglayoutlab.adapters.resources --check（以及 --write）",
@@ -803,6 +816,7 @@
   },
   "forward": {
    "path": "src/eeglayoutlab/forward",
+   "prefix": "src/eeglayoutlab/forward",
    "rz": "计算并缓存电极的前向场",
    "re": "Computes and caches the forward fields of electrodes",
    "dz": "给定头皮上的电极位置，算出皮层各个源在这些电极上产生的信号（前向场）。优先用现成结果：候选前向库里已有的行、预先算好的头皮节点表；都没有时才调用 SimNIBS 做直接 FEM 求解，并把核验过的 64 点结果存入共享缓存供信号仿真复用。",
@@ -851,8 +865,8 @@
    ],
    "facts": [
     [
-     "11 个文件加一个只有一行的 __init__.py，共 3,451 行",
-     "11 files plus a one-line __init__.py, 3,451 lines"
+     "__init__.py 只有包的说明，代码都在其余文件里",
+     "__init__.py holds only the package description; all the code is in the other files"
     ],
     [
      "头皮节点表：4,352 个源（SOURCE_COUNT），规范节点 122743，schema 为 scalp-node-superposition/1，两种构建方法（节点载荷法与互易法）；互易法构建还会直接求解 64 个抽样行，并要求两者在 1e-9 以内一致",
@@ -882,9 +896,10 @@
   },
   "figures": {
    "path": "src/eeglayoutlab/figures",
+   "prefix": "src/eeglayoutlab/figures",
    "rz": "把布局和误差曲线画成 SVG 图",
    "re": "Draws layouts and error curves as SVG figures",
-   "dz": "生成静态 SVG 图：一张是电极布局的二维俯视图，各区域用不同颜色和标记形状；另一张是通道子集的误差曲线。两者都对应浏览器界面里的同名绘图代码（layout-figure.ts、channel-subset-figure.ts）。",
+   "dz": "生成静态 SVG 图：一张是电极布局的二维俯视图，各区域用不同颜色和标记形状；另一张是通道子集的误差曲线。两者都对应网页端里的同名绘图代码（layout-figure.ts、channel-subset-figure.ts）。",
    "de": "Produces static SVG figures: a 2D top view of an electrode layout, each region with its own colour and marker shape, and the error curves of channel subsets. Both mirror the browser interface's own drawing code (layout-figure.ts, channel-subset-figure.ts).",
    "parts": [
     [
@@ -900,8 +915,8 @@
    ],
    "facts": [
     [
-     "2 个文件加只有一行的 __init__.py，共 724 行",
-     "2 files plus a one-line __init__.py, 724 lines"
+     "代码文件：layout.py 和 channel_subset.py，另有 __init__.py",
+     "Code files: layout.py and channel_subset.py, plus __init__.py"
     ],
     [
      "FIGURE_REGION_COLORS 中有 6 种区域颜色，另有 6 种标记形状（circle、square、triangle、diamond、triangle-down、hexagon）；图宽 640",
@@ -927,6 +942,7 @@
   },
   "layout_files": {
    "path": "src/eeglayoutlab/layout_files.py",
+   "prefix": "src/eeglayoutlab/layout_files.py",
    "rz": "布局文件的统一读入与导出",
    "re": "One place to read and export layout files",
    "dz": "命令行的 design、export 和 Python 接口共用的一层：把坐标文件读成一个电极设计，再把设计或搜索结果导出成各种格式。它站在科学分层之上，调用坐标用例、格式读写和 SVG 绘图，也负责格式插件的输入输出检查；本机服务的坐标路由和任务层也用它。",
@@ -960,8 +976,8 @@
    ],
    "facts": [
     [
-     "1 个文件，506 行",
-     "1 file, 506 lines"
+     "整个模块就是 layout_files.py 一个文件",
+     "The whole module is the one file layout_files.py"
     ],
     [
      "EXPORT_FORMATS = ('bids', 'mni', 'mne', 'eeglab', 'svg')",
@@ -991,6 +1007,7 @@
   },
   "workflows": {
    "path": "src/eeglayoutlab/workflows",
+   "prefix": "src/eeglayoutlab/workflows",
    "rz": "把数据、计算和结果串成完整用例",
    "re": "Use cases: join model data, the science and the result",
    "dz": "workflows 是“科学用例”层：每个文件对应一件用户想做的事（评价一组电极坐标、搜索布局、编辑电极、信号仿真、生成先验等）。它从科学根目录读入模型数据，调用 core 的纯计算和 forward 的前向场，再把结果连同来源信息（provenance）拼好返回。包的说明写明这里没有 HTTP、没有队列；计算进程、Python API（api.py）和布局文件读写（layout_files.py）都直接调用这些用例。",
@@ -998,12 +1015,12 @@
    "parts": [
     [
      "design_evaluation.py",
-     "固定坐标评价：校验请求，给 8 到 64 个电极的布局打分，做位置偏移诊断，并提供插件噪声与指标的挂接点；进程入口 main 也在这里",
+     "固定坐标评价：校验请求，给 8 到 64 个电极的布局评分，做位置偏移诊断，并提供插件噪声与指标的挂接点；进程入口 main 也在这里",
      "Fixed-coordinate evaluation: validates the request, scores a layout of 8 to 64 electrodes, runs position-offset diagnostics and hosts the plugin noise and metric hooks; the process entry main is here too"
     ],
     [
      "radius_search.py + local_radius_compute.py",
-     "半径搜索：local_radius_compute 只定请求规则（校验、时间上限、种子）；radius_search 的 LocalRadiusComputer 载入候选前向库、搜索、给胜出布局打分并附上来源信息",
+     "半径搜索：local_radius_compute 只定请求规则（校验、时间上限、种子）；radius_search 的 LocalRadiusComputer 载入候选前向库、搜索、给胜出布局评分并附上来源信息",
      "Radius search: local_radius_compute holds only the request rules (validation, time limit, seed); LocalRadiusComputer in radius_search loads the candidate bank, searches, scores the winner and adds provenance"
     ],
     [
@@ -1013,7 +1030,7 @@
     ],
     [
      "electrode_editor.py",
-     "电极编辑：在父布局（8 到 64 个电极）各自的区域内移动、停用或恢复电极，并按固定协议重新打分；至少保留两个启用的电极",
+     "电极编辑：在父布局（8 到 64 个电极）各自的区域内移动、停用或恢复电极，并按固定协议重新评分；至少保留两个启用的电极",
      "Electrode editor: move, disable or re-enable electrodes inside the regions of a parent layout (8 to 64 electrodes) and rescore with the fixed protocol; at least two stay active"
     ],
     [
@@ -1039,16 +1056,16 @@
    ],
    "facts": [
     [
-     "15 个用例模块加 __init__.py（仅一行说明），共 3301 行",
-     "15 use-case modules plus __init__.py (a one-line description only), 3301 lines"
+     "每个用例一个模块；__init__.py 只有包的说明",
+     "One module per use case; __init__.py holds only the package description"
     ],
     [
      "相对导入只指向三个顶层包：adapters、core、forward；workflows 不导入 jobs、server、cli、plugins",
      "Relative imports point at three top-level packages only: adapters, core, forward; workflows does not import jobs, server, cli or plugins"
     ],
     [
-     "导入它的模块：9 个 worker 模块、api.py（函数内延迟导入 design_evaluation、local_radius_compute、radius_search、head_search、shared_radius_search、coordinates、data_prior、fmri_prior）、layout_files.py（workflows.coordinates）、jobs/studies.py（仅 default_electrode_names）",
-     "Importers: 9 worker modules, api.py (lazy imports inside functions of design_evaluation, local_radius_compute, radius_search, head_search, shared_radius_search, coordinates, data_prior, fmri_prior), layout_files.py (workflows.coordinates), jobs/studies.py (default_electrode_names only)"
+     "导入它的模块：运行用例的计算进程模块、api.py（函数内延迟导入 design_evaluation、local_radius_compute、radius_search、head_search、shared_radius_search、coordinates、data_prior、fmri_prior）、layout_files.py（workflows.coordinates）、jobs/studies.py（仅 default_electrode_names）",
+     "Importers: the worker modules that run a use case, api.py (lazy imports inside functions of design_evaluation, local_radius_compute, radius_search, head_search, shared_radius_search, coordinates, data_prior, fmri_prior), layout_files.py (workflows.coordinates), jobs/studies.py (default_electrode_names only)"
     ],
     [
      "五处声明所属的计算进程：design_evaluation.WORKER='design_evaluation'、personal_head.WORKER='personal_head_evaluation'、shared_radius_search.WORKER='run_shared_radius_compute'，以及类属性 LocalRadiusComputer.worker='run_local_radius_compute'、HeadRadiusComputer.worker='run_head_radius_compute'；结果的 provenance.code_sha256 即取自该计算进程的导入闭包",
@@ -1070,6 +1087,7 @@
   },
   "workers": {
    "path": "src/eeglayoutlab/workers",
+   "prefix": "src/eeglayoutlab/workers",
    "rz": "真正执行计算的独立计算进程",
    "re": "The separate processes that actually run each calculation",
    "dz": "workers 里的每个模块就是一个可单独启动的计算进程，由服务或命令行通过 jobs.launch 启动：在检出目录中是 python -u -m eeglayoutlab.workers.<name>，安装形式下是 python -u -c LOADER eeglayoutlab.workers.<name>。它只负责进程层面的事：读参数和请求、限制线程数、把进度和结果按 JSON 行写出；计算本身交给 workflows、forward、adapters 和 core。closures.json 记录每个计算进程用到本项目的哪些模块和资源文件，这些文件的 SHA-256 构成缓存键里的“代码”部分，所以代码一改就是新的键，旧结果不会被误用。",
@@ -1133,6 +1151,7 @@
   },
   "jobs": {
    "path": "src/eeglayoutlab/jobs",
+   "prefix": "src/eeglayoutlab/jobs",
    "rz": "排队、启动计算并保存可复用的结果",
    "re": "Queues calculations, runs workers, and stores reusable verified results",
    "dz": "jobs 是本机服务的“调度与档案室”，自身不含 HTTP 也不做科学计算。它为每个请求算出一个由请求、计算进程的代码、数据包和运行环境决定的 SHA-256 键，先查已有结果；没有才排入工作区的先进先出队列，在两条车道里各运行至多一个任务的计算进程，校验结果后把 cache.json 一次性发布到数据目录。它还负责结果库的只读列表与导出、电极名称标注与记录标签、稳健性研究的规则、个人头模记录，以及插件的发现、启用和选择。",
@@ -1181,8 +1200,8 @@
    ],
    "facts": [
     [
-     "37 个 Python 文件，共 19,395 行（含 __init__.py）；最大的是 extensions.py（1,958 行）、queue.py（1,409 行）、library.py（1,230 行）、radius.py（1,203 行）。",
-     "37 Python files, 19,395 lines (including __init__.py); the largest are extensions.py (1,958 lines), queue.py (1,409 lines), library.py (1,230 lines) and radius.py (1,203 lines)."
+     "最大的文件依次是 extensions.py、queue.py、library.py、radius.py。",
+     "The largest files are, in order, extensions.py, queue.py, library.py and radius.py."
     ],
     [
      "__init__.py 说明：本包是本机服务的科学身份、记录存储和任务队列，不含 HTTP；所有被哈希或保存的 JSON 都经 eeglayoutlab.schemas.jsjson，不用 Python 的 json。",
@@ -1212,9 +1231,10 @@
   },
   "server": {
    "path": "src/eeglayoutlab/server",
+   "prefix": "src/eeglayoutlab/server",
    "rz": "本机网页服务，接收浏览器请求",
    "re": "Local web service that answers the browser's requests",
-   "dz": "用 FastAPI 搭建的本机 HTTP 服务，只监听 127.0.0.1，由 eeglayoutlab serve 启动。每个请求先过访问检查（回环来源、会话 cookie、写操作的写入令牌（防 CSRF，请求头 X-EEG-Compute-Token）），然后 /api/ 路径交给各组路由，/docs 交给文档站点，其余路径返回静态网页界面。它还保管工作区里的研究项目、稳健性研究、参数扫描和个人头模，计算本身交给 jobs 的队列和计算进程。",
+   "dz": "用 FastAPI 搭建的本机 HTTP 服务，只监听 127.0.0.1，由 eeglayoutlab serve 启动。每个请求先过访问检查（回环来源、会话 cookie、写操作的写入令牌（防 CSRF，请求头 X-EEG-Compute-Token）），然后 /api/ 路径交给各组路由，/docs 交给文档站点，其余路径返回网页端的静态文件。它还保管工作区里的研究项目、稳健性研究、参数扫描和个人头模，计算本身交给 jobs 的队列和计算进程。",
    "de": "A FastAPI HTTP service bound to 127.0.0.1 and started by eeglayoutlab serve. Every request first passes the access checks (loopback origin, session cookie, the write token against CSRF, header X-EEG-Compute-Token, on writes); paths under /api/ go to the route groups, /docs to the documentation site and every other path to the static web interface. It also keeps the workspace's research projects, robustness studies, radius sweeps and personal heads, and hands the calculations to the queue and workers of jobs.",
    "parts": [
     [
@@ -1229,12 +1249,12 @@
     ],
     [
      "routes/",
-     "12 个路由模块，每组 API 一个（计算任务、结果库、项目、研究、参数扫描、个人头模、插件等）",
-     "12 route modules, one per API group (jobs, library, projects, studies, sweeps, personal heads, plugins and more)"
+     "路由模块，每组 API 一个（计算任务、结果库、项目、研究、参数扫描、个人头模、插件等）",
+     "The route modules, one per API group (jobs, library, projects, studies, sweeps, personal heads, plugins and more)"
     ],
     [
      "static.py",
-     "提供构建好的网页界面（webapp/dist/client 的导出）和 /docs 下的文档站点",
+     "提供构建好的网页端（webapp/dist/client 的导出）和 /docs 下的文档站点",
      "Serves the built web interface (the export in webapp/dist/client) and the documentation site under /docs"
     ],
     [
@@ -1260,8 +1280,8 @@
    ],
    "facts": [
     [
-     "HTTP 路由组（server/routes 中 12 个模块）：health、library、compute、coordinates、community、data_status、extensions、record_labels、studies、projects、sweeps、personal_heads",
-     "HTTP route groups (12 modules in server/routes): health, library, compute, coordinates, community, data_status, extensions, record_labels, studies, projects, sweeps, personal_heads"
+     "HTTP 路由组（server/routes 中每组一个模块）：health、library、compute、coordinates、community、data_status、extensions、record_labels、studies、projects、sweeps、personal_heads",
+     "HTTP route groups (one module each in server/routes): health, library, compute, coordinates, community, data_status, extensions, record_labels, studies, projects, sweeps, personal_heads"
     ],
     [
      "四类任务共用一套任务路由：local-compute（半径搜索）、design-evaluation、source-reception、electrode-editor；每类都有 POST /api/{kind}/lookup、POST /api/{kind}/jobs、GET /api/{kind}/jobs/{id}、POST /api/{kind}/jobs/{id}/cancel 和 GET /api/{kind}/health",
@@ -1280,8 +1300,8 @@
      "Prefix-claimed groups, routed before the other API routes in this order: /api/robustness-studies, /api/projects, /api/radius-sweeps, /api/personal-heads"
     ],
     [
-     "其他路由：GET /api/community/status、/api/community/records、/api/community/records/{id}/result；POST /api/coordinates/read 和 /api/coordinates/export；GET /api/data-status；GET /api/extensions；GET /api/record-labels 和 PATCH /api/record-labels/{id}；13 种请求格式各有一个 POST /api/normalize/{format}；GET /api/openapi.json",
-     "Other routes: GET /api/community/status, /api/community/records, /api/community/records/{id}/result; POST /api/coordinates/read and /api/coordinates/export; GET /api/data-status; GET /api/extensions; GET /api/record-labels and PATCH /api/record-labels/{id}; POST /api/normalize/{format} for each of the 13 request formats; GET /api/openapi.json"
+     "其他路由：GET /api/community/status、/api/community/records、/api/community/records/{id}/result；POST /api/coordinates/read 和 /api/coordinates/export；GET /api/data-status；GET /api/extensions；GET /api/record-labels 和 PATCH /api/record-labels/{id}；每种请求格式各有一个 POST /api/normalize/{format}；GET /api/openapi.json",
+     "Other routes: GET /api/community/status, /api/community/records, /api/community/records/{id}/result; POST /api/coordinates/read and /api/coordinates/export; GET /api/data-status; GET /api/extensions; GET /api/record-labels and PATCH /api/record-labels/{id}; POST /api/normalize/{format} for each request format; GET /api/openapi.json"
     ],
     [
      "JSON 应答带有 X-EEG-API-Version: 1；错误为 {error, code}；请求体必须是 application/json，大小上限按任务类别而定（design-evaluation 65536 字节、electrode-editor 32768、local-compute 4096、source-reception 4096）",
@@ -1291,6 +1311,7 @@
   },
   "cli": {
    "path": "src/eeglayoutlab/cli",
+   "prefix": "src/eeglayoutlab/cli",
    "rz": "eeglayoutlab 命令行入口",
    "re": "The eeglayoutlab command line: start the app or compute directly",
    "dz": "安装后得到的 eeglayoutlab 命令（pyproject 的入口 eeglayoutlab.cli.main:main）。它既能启动本机网页服务（serve、quickstart），也能不经服务直接在终端做科学计算（evaluate、search、study 等），还负责体检、数据包和插件的管理。直接计算的命令不写服务记录、队列文件或工作区状态。",
@@ -1333,7 +1354,7 @@
     ],
     [
      "english.py",
-     "把服务端的中文拒绝信息按网页应用的词表译成英文后在终端显示",
+     "把服务端的中文拒绝信息按网页端的词表译成英文后在终端显示",
      "Prints the service's Chinese refusals in English, using the web app's own translation catalogs"
     ]
    ],
@@ -1346,6 +1367,7 @@
   },
   "api": {
    "path": "src/eeglayoutlab/api.py",
+   "prefix": "src/eeglayoutlab/api.py",
    "rz": "供脚本和笔记本调用的 Python 接口",
    "re": "Python functions for scripts and notebooks, same calculations as the CLI",
    "dz": "把命令行的各个用例做成 Python 函数：在调用者自己的进程里同步计算，返回字典，不启动进程、不写记录、不查缓存。需要 FEM 求解的计算会在开始前被拒绝（NeedsFEM），缺数据包时抛出 MissingDataPackage。从 1.0.0 起接口冻结，1.x 只增不改。",
@@ -1353,7 +1375,7 @@
    "parts": [
     [
      "evaluate_design / search_layout",
-     "给固定电极坐标打分；按区域数和半径搜索紧凑布局",
+     "给固定电极坐标评分；按区域数和半径搜索紧凑布局",
      "Score fixed electrode coordinates; search a compact layout for a region count and radius"
     ],
     [
@@ -1389,8 +1411,8 @@
    ],
    "facts": [
     [
-     "一个文件，1519 行；导入它时只导入标准库，项目内的每个导入都在函数内部",
-     "One file, 1519 lines; importing it imports only the standard library, every project import is inside a function"
+     "一个文件；导入它时只导入标准库，项目内的每个导入都在函数内部",
+     "One file; importing it imports only the standard library, every project import is inside a function"
     ],
     [
      "四种计算（evaluate_design、search_layout、summarize_recording、fit_data_prior）由同一把可重入锁串行执行；代码中的线程数上限：评价 1、搜索 2、摘要 1、先验 4",
@@ -1412,6 +1434,7 @@
   },
   "plugins": {
    "path": "src/eeglayoutlab/plugins",
+   "prefix": "src/eeglayoutlab/plugins",
    "rz": "第三方插件的公开接口与检查套件",
    "re": "Public interface for third-party plugins and their conformance kit",
    "dz": "第三方可以单独发布一个 Python 包，通过入口点给软件增加三种东西：噪声模型、布局指标、坐标文件格式。接口文件 __init__.py 是插件作者唯一能依赖的公开部分，只用标准库和 NumPy；插件的发现、加载和身份计算属于宿主（adapters/extensions、jobs/extensions），不在这里。testing.py 是一致性套件，插件自己的测试和 eeglayoutlab plugins check 都调用它，它运行时会借用宿主的检查代码。",
@@ -1459,8 +1482,8 @@
      "3 kinds of plugin a third party can write: noise model (eeglayoutlab.noise_models; methods covariance(scene), describe()), layout metric (eeglayoutlab.metrics; compute(layout), describe()), coordinate format (eeglayoutlab.coordinate_formats; read(files) and/or write(design))"
     ],
     [
-     "2 个文件：__init__.py（接口，632 行）和 testing.py（测试工具包，1800 行）",
-     "2 files: __init__.py (the interface, 632 lines) and testing.py (the kit, 1800 lines)"
+     "__init__.py 是接口，testing.py 是测试工具包",
+     "__init__.py is the interface and testing.py the kit"
     ],
     [
      "API_VERSION = '1.0.0'（0.5 版用的是临时的 0.1.0），与 HTTP 接口的版本线相互独立",
@@ -1486,15 +1509,16 @@
   },
   "schemas": {
    "path": "src/eeglayoutlab/schemas",
+   "prefix": "src/eeglayoutlab/schemas",
    "rz": "所有请求格式的统一定义与校验",
    "re": "One definition and validation of every request format",
-   "dz": "每一种请求（半径搜索、坐标评价、电极编辑、信号仿真、项目、研究等）的格式只在这里定义一次，服务、OpenAPI 文档和对照测试都读同一张注册表。它按 JavaScript 的数字和字符串规则解析并写出 JSON，使规范化后的请求和由它算出的缓存键与旧 Node 主机逐字节相同。其中 jsjson（按 JavaScript 规则读写 JSON 和数字）也被 core 使用，所以 schemas 在依赖上位于 core 之下，尽管它的主要用户是服务。",
+   "dz": "每一种请求（半径搜索、坐标评价、电极编辑、信号仿真、项目、研究等）的格式只在这里定义一次，服务、OpenAPI 文档和对照测试都读同一张登记表。它按 JavaScript 的数字和字符串规则解析并写出 JSON，使规范化后的请求和由它算出的缓存键与旧 Node 主机逐字节相同。其中 jsjson（按 JavaScript 规则读写 JSON 和数字）也被 core 使用，所以 schemas 在依赖上位于 core 之下，尽管它的主要用户是服务。",
    "de": "Each request (radius search, coordinate evaluation, electrode editor, signal simulation, projects, studies and so on) has its format defined once here, and the service, the OpenAPI document and the parity tests all read the same registry. It parses and writes JSON by JavaScript's number and string rules, so a canonical request and the cache key derived from it are byte-identical to the legacy Node host's. Its jsjson (JSON and numbers by JavaScript's rules) is also used by core, so in the import order schemas stands below core although its main user is the service.",
    "parts": [
     [
      "registry.py",
-     "请求格式总表：REQUEST_FORMATS（11 种）和仅 Python 服务有的 SERVICE_FORMATS（2 种）",
-     "The table of request formats: REQUEST_FORMATS (11) and the Python-only SERVICE_FORMATS (2)"
+     "请求格式总表：REQUEST_FORMATS 和仅 Python 服务有的 SERVICE_FORMATS",
+     "The table of request formats: REQUEST_FORMATS and the Python-only SERVICE_FORMATS"
     ],
     [
      "jsjson.py",
@@ -1534,15 +1558,15 @@
    ],
    "facts": [
     [
-     "16 个文件（15 个模块和 __init__.py）；其中 12 个导入 pydantic；jsjson.py、layout_key.py、study_options.py 和 __init__.py 不导入",
-     "16 files (15 modules and __init__.py); 12 of them import pydantic; jsjson.py, layout_key.py, study_options.py and __init__.py do not"
+     "除 jsjson.py、layout_key.py、study_options.py 和 __init__.py 外，每个文件都导入 pydantic",
+     "Every file imports pydantic except jsjson.py, layout_key.py, study_options.py and __init__.py"
     ],
     [
-     "这 13 种格式各在 server/app.py 中得到一个诊断端点 POST /api/normalize/{name}",
-     "Each of the 13 formats gets a diagnostic endpoint POST /api/normalize/{name} in server/app.py"
+     "登记表里的每种格式各在 server/app.py 中得到一个诊断端点 POST /api/normalize/{name}",
+     "Each registered format gets a diagnostic endpoint POST /api/normalize/{name} in server/app.py"
     ],
     [
-     "OpenAPI 文档 contracts/generated/openapi.json 由 server/openapi.py 根据这个注册表写出，网页应用的 TypeScript 类型再由该文档生成",
+     "OpenAPI 文档 contracts/generated/openapi.json 由 server/openapi.py 根据这个登记表写出，网页端的 TypeScript 类型再由该文档生成",
      "The OpenAPI document contracts/generated/openapi.json is written from this registry by server/openapi.py, and the web app's TypeScript types are generated from that document"
     ],
     [
@@ -1550,13 +1574,14 @@
      "Limits read in code: 12 cases per robustness study, 500 runs per radius sweep, a radius search's time limit 30 to 900 seconds (default 135)"
     ],
     [
-     "被 jobs 的 30 个文件、core 的 12 个、server 的 11 个、adapters 的 9 个、cli 的 6 个、figures 的 2 个导入，另有 api.py 和 layout_files.py",
-     "Imported by 30 files of jobs, 12 of core, 11 of server, 9 of adapters, 6 of cli, 2 of figures, plus api.py and layout_files.py"
+     "被 jobs、core、server、adapters、cli、figures 导入，另有 api.py 和 layout_files.py",
+     "Imported by jobs, core, server, adapters, cli and figures, plus api.py and layout_files.py"
     ]
    ]
   },
   "data-tools": {
    "path": "src/eeglayoutlab/data",
+   "prefix": "src/eeglayoutlab/data",
    "rz": "模型数据包的安装、校验与发布",
    "re": "Installs, verifies and publishes the model data packages",
    "dz": "软件计算所需的模型数据（候选前向库、头皮节点表、各个头模）以带版本和 SHA-256 校验的数据包形式分发。这个模块负责用户一侧的安装、列出、校验、删除，以及作者一侧的打包和清单生成，也就是 eeglayoutlab data 命令背后的代码。服务和计算进程如何找到已装数据由 jobs/data_packages.py 负责，不在这里。",
@@ -1600,8 +1625,8 @@
    ],
    "facts": [
     [
-     "8 个文件（7 个模块和 __init__.py），共 2748 行",
-     "8 files (7 modules and __init__.py), 2748 lines"
+     "模块：archive、catalog、cli、compose、index、manifest、store，另有 __init__.py",
+     "Modules: archive, catalog, cli, compose, index, manifest and store, plus __init__.py"
     ],
     [
      "缺省安装 base 和 scalp-node-table；--examples 再加上示例 3 的 11 个头模",
@@ -1627,6 +1652,7 @@
   },
   "webapp-app": {
    "path": "webapp/app",
+   "prefix": "webapp/app",
    "rz": "网页地址入口，一页一个文件",
    "re": "Page addresses: one small entry file per screen",
    "dz": "每个地址对应一个 page.tsx，绝大多数只有两三行，把页面交给 webapp/features 里的工作区。layout.tsx 是所有页面共用的外壳，放语言环境（LanguageProvider）、深浅色主题、只读展示版横幅和页脚；使用指南和建模与原理两页直接写在这里。",
@@ -1683,8 +1709,8 @@
      "Built with vinext 1.0.1 (vinext dev / vinext build) on React 19.2.9"
     ],
     [
-     "此文件夹内的导入行数：webapp/components 15 行、webapp/features 15 行、webapp/lib 7 行；没有导入 webapp/client、webapp/viewer 或 contracts",
-     "Import lines in this folder: 15 of webapp/components, 15 of webapp/features, 7 of webapp/lib; none of webapp/client, webapp/viewer or contracts"
+     "此文件夹导入 webapp/components、webapp/features 和 webapp/lib；没有导入 webapp/client、webapp/viewer 或 contracts",
+     "This folder imports webapp/components, webapp/features and webapp/lib; none of webapp/client, webapp/viewer or contracts"
     ],
     [
      "指南的七个步骤分别打开 /、/findings、/design、/library、/decision、/reception、/projects",
@@ -1694,10 +1720,11 @@
   },
   "webapp-features": {
    "path": "webapp/features",
+   "prefix": "webapp/features",
    "rz": "用户看到的各个工作页面",
    "re": "The working pages a user sees and operates",
-   "dz": "14 个子文件夹，每个是一块功能：*-workspace.tsx 负责画面；其中七块另有 use-*-controller.ts 管状态并向本机服务发请求，其余页面直接调用 webapp/client。顶栏把页面分成五组：工作区、布局、分析、研究结果、文档。",
-   "de": "Fourteen subfolders, one per function: a *-workspace.tsx draws the screen; seven of them also have a use-*-controller.ts that holds state and talks to the local service, and the other pages call webapp/client directly. The header groups the pages into five areas: workspace, layouts, analysis, findings, documentation.",
+   "dz": "每个子文件夹是一块功能：*-workspace.tsx 负责画面；其中一部分另有 use-*-controller.ts 管状态并向本机服务发请求，其余页面直接调用 webapp/client。顶栏把页面分成五组：工作区、布局、分析、研究结果、文档。",
+   "de": "One subfolder per function: a *-workspace.tsx draws the screen; some of them also have a use-*-controller.ts that holds state and talks to the local service, and the other pages call webapp/client directly. The header groups the pages into five areas: workspace, layouts, analysis, findings, documentation.",
    "parts": [
     [
      "workspace/home-workspace.tsx  ( / )",
@@ -1777,16 +1804,16 @@
    ],
    "facts": [
     [
-     "14 个子文件夹中共 106 个文件：conditions 1、data 5、decision 22、design 14、electrodes 4、layout 4、library 3、overview 2、personalize 2、projects 17、reception 11、results 5、robustness 14、workspace 2",
-     "106 files in 14 subfolders: conditions 1, data 5, decision 22, design 14, electrodes 4, layout 4, library 3, overview 2, personalize 2, projects 17, reception 11, results 5, robustness 14, workspace 2"
+     "子文件夹：conditions、data、decision、design、electrodes、layout、library、overview、personalize、projects、reception、results、robustness、workspace",
+     "Subfolders: conditions, data, decision, design, electrodes, layout, library, overview, personalize, projects, reception, results, robustness, workspace"
     ],
     [
      "webapp/lib/workspace-navigation.ts 中的导航分组：workspace（home、projects）、layouts（library、design、coordinates、electrodes）、analysis（decision、robustness、reception、channels）、findings（findings、results）、docs（guide、method）",
      "Navigation groups in webapp/lib/workspace-navigation.ts: workspace (home, projects), layouts (library, design, coordinates, electrodes), analysis (decision, robustness, reception, channels), findings (findings, results), docs (guide, method)"
     ],
     [
-     "7 个控制器：use-decision-controller、use-design-controller、use-electrodes-controller、use-library-controller、use-overview-controller、use-reception-controller、use-robustness-controller",
-     "7 controllers: use-decision-controller, use-design-controller, use-electrodes-controller, use-library-controller, use-overview-controller, use-reception-controller, use-robustness-controller"
+     "控制器：use-decision-controller、use-design-controller、use-electrodes-controller、use-library-controller、use-overview-controller、use-reception-controller、use-robustness-controller",
+     "Controllers: use-decision-controller, use-design-controller, use-electrodes-controller, use-library-controller, use-overview-controller, use-reception-controller, use-robustness-controller"
     ],
     [
      "稳健性研究协议：noise_seeds、grid_displacements、heads",
@@ -1808,6 +1835,7 @@
   },
   "webapp-client": {
    "path": "webapp/client",
+   "prefix": "webapp/client",
    "rz": "浏览器与本机服务之间的通信",
    "re": "Talks to the local service and follows running tasks",
    "dz": "task-client.ts 是所有请求的出口：带写入令牌（X-EEG-Compute-Token）提交任务、取消任务、按先快后慢的节奏查询进度（前 3 秒每 250 毫秒，之后每 900 毫秒），读取失败时有限次重试；会话失效或连不上服务时提示重新运行命令并使用它打开的页面。其余文件各管一类接口，如项目、参数扫描、稳健性研究、个人头模、坐标格式。",
@@ -1856,8 +1884,8 @@
    ],
    "facts": [
     [
-     "10 个文件，1110 行；task-client.ts 为 202 行",
-     "10 files, 1110 lines; task-client.ts is 202 lines"
+     "最大的文件是 layout-recommendation.ts",
+     "The largest file is layout-recommendation.ts"
     ],
     [
      "任务路由：POST /api/<service>/jobs、GET /api/<service>/jobs/<id>、POST /api/<service>/jobs/<id>/cancel",
@@ -1887,6 +1915,7 @@
   },
   "webapp-viewer": {
    "path": "webapp/viewer",
+   "prefix": "webapp/viewer",
    "rz": "三维头模与电极的显示引擎",
    "re": "3D head and electrode display engine",
    "dz": "用 Three.js 画头皮、皮层、脑内信号源和电极触点，管理相机视角、悬停与点选、电极编辑时的拖动，以及最近邻间距辅助线。模型文件下载后校验 SHA-256 并缓存，多个场景共用下载但各有自己的缓冲。",
@@ -1935,8 +1964,8 @@
    ],
    "facts": [
     [
-     "8 个文件，共 2221 行；head-scene.ts 有 819 行；three 版本 0.185.1",
-     "8 files, 2221 lines; head-scene.ts is 819 lines; three 0.185.1"
+     "最大的文件是 head-scene.ts；three 版本 0.185.1",
+     "head-scene.ts is the largest file; three 0.185.1"
     ],
     [
      "资源缓存的缺省值：32 MiB 和 4 个条目（asset-cache.ts）",
@@ -1951,8 +1980,8 @@
      "The only importer is webapp/lib/anatomical-head-scene.ts, which re-exports the viewer; components/cluster-head-viewer.tsx (the React wrapper) imports that file, not webapp/viewer directly"
     ],
     [
-     "有 5 行导入 contracts/layout.ts（XYZ、RecordedLayout、DomainMode）；有 12 行导入 webapp/lib（fixed64-results、source-regions、demand-renderer、layout-figure、surface-patches、head-measurements、biosemi64-reference.json）",
-     "Imports contracts/layout.ts (XYZ, RecordedLayout, DomainMode) on 5 lines; 12 import lines of webapp/lib (fixed64-results, source-regions, demand-renderer, layout-figure, surface-patches, head-measurements, biosemi64-reference.json)"
+     "导入 contracts/layout.ts（XYZ、RecordedLayout、DomainMode）；也导入 webapp/lib（fixed64-results、source-regions、demand-renderer、layout-figure、surface-patches、head-measurements、biosemi64-reference.json）",
+     "Imports contracts/layout.ts (XYZ, RecordedLayout, DomainMode) and webapp/lib (fixed64-results, source-regions, demand-renderer, layout-figure, surface-patches, head-measurements, biosemi64-reference.json)"
     ],
     [
      "头模文件从 /models/ernie 获取（webapp/public/models/ernie）；helper-layer.ts 还读取 public/data/ernie-mni-mapping.json",
@@ -1966,6 +1995,7 @@
   },
   "webapp-components": {
    "path": "webapp/components",
+   "prefix": "webapp/components",
    "rz": "各页面共用的界面部件",
    "re": "Interface pieces shared by every page",
    "dz": "顶栏、页脚、语言切换、三维头模的 React 外壳、半径搜索的计算面板、导出菜单、阈值滑块等都在这里，各工作页面拿来拼装。ui/ 子文件夹是按钮、表格、对话框这类基础控件。",
@@ -2008,18 +2038,18 @@
     ],
     [
      "ui/",
-     "13 个基础控件：button、card、select、table、sheet 等",
-     "13 basic controls: button, card, select, table, sheet and others"
+     "基础控件：button、card、select、table、sheet 等",
+     "Basic controls: button, card, select, table, sheet and others"
     ]
    ],
    "facts": [
     [
-     "47 个文件，其中 13 个在 ui/ 中（badge、button、card、checkbox、confirm-dialog、file-picker、radio-group、select、sheet、switch、table、toggle-group、toggle）",
-     "47 files, 13 of them in ui/ (badge, button, card, checkbox, confirm-dialog, file-picker, radio-group, select, sheet, switch, table, toggle-group, toggle)"
+     "ui/ 中的控件：badge、button、card、checkbox、confirm-dialog、file-picker、radio-group、select、sheet、switch、table、toggle-group、toggle",
+     "The controls in ui/: badge, button, card, checkbox, confirm-dialog, file-picker, radio-group, select, sheet, switch, table, toggle-group, toggle"
     ],
     [
-     "导入行数：webapp/lib 95 行；webapp/client 11 行；webapp/features 1 行（site-header.tsx 导入 features/projects/project-context）",
-     "Import lines of webapp/lib: 95; of webapp/client: 11; of webapp/features: 1 (site-header.tsx imports features/projects/project-context)"
+     "导入 webapp/lib 和 webapp/client；对 webapp/features 只有一处导入（site-header.tsx 导入 features/projects/project-context）",
+     "Imports webapp/lib and webapp/client; its only import of webapp/features is site-header.tsx importing features/projects/project-context"
     ],
     [
      "3D 查看器的封装组件被 design、electrodes、decision（位置评价）、reception 和两个存档页面直接使用，也被 saved-layout-details.tsx 和 experiment-history.tsx 使用",
@@ -2033,6 +2063,7 @@
   },
   "webapp-lib": {
    "path": "webapp/lib",
+   "prefix": "webapp/lib",
    "rz": "浏览器端的计算、翻译与导出工具",
    "re": "Browser-side math, translations, URL state and exports",
    "dz": "不画界面，只做事：在浏览器里算先验、头型配准、硬件尺码、Pareto 前沿和通道子集，解析和导出坐标文件，把页面状态写进网址，并提供中英文词库。只读展示版也在这里把 /api 请求换成静态文件。",
@@ -2040,8 +2071,8 @@
    "parts": [
     [
      "i18n/",
-     "中英文词库（9 个 catalog JSON）、翻译核心 core.ts 和记录标题 records.ts",
-     "English/Chinese catalogs (9 JSON files), the translation core and record title wording"
+     "中英文词库（catalog JSON 文件）、翻译核心 core.ts 和记录标题 records.ts",
+     "English/Chinese catalogs (JSON files), the translation core and record title wording"
     ],
     [
      "local-compute.ts, local-library.ts, design-decision.ts, source-reception.ts, electrode-editor.ts",
@@ -2081,8 +2112,8 @@
    ],
    "facts": [
     [
-     "86 个文件，其中 11 个在 i18n/ 下（9 个词条目录 JSON 文件、core.ts、records.ts）",
-     "86 files, 11 of them in i18n/ (9 catalog JSON files, core.ts, records.ts)"
+     "i18n/ 下是词条目录 JSON 文件、core.ts 和 records.ts",
+     "i18n/ holds the catalog JSON files, core.ts and records.ts"
     ],
     [
      "两种语言：en 和 zh-CN（lib/i18n/core.ts）；源字符串用中文书写，经 tx() 翻译",
@@ -2097,8 +2128,8 @@
      "Showcase build (EEG_SHOWCASE=1): GET paths listed in /showcase-api/index.json read static JSON; every other /api or /open request gets 403 with code showcase_read_only"
     ],
     [
-     "只在 anatomical-head-scene.ts 中导入 webapp/viewer（5 行）；不导入 client、components、features 或 app",
-     "Imports webapp/viewer only in anatomical-head-scene.ts (5 lines); no import of client, components, features or app"
+     "只在 anatomical-head-scene.ts 中导入 webapp/viewer；不导入 client、components、features 或 app",
+     "Imports webapp/viewer only in anatomical-head-scene.ts; no import of client, components, features or app"
     ],
     [
      "在 local-compute.ts、fixed64-results.ts、electrode-editor.ts 中导入顶层 contracts（layout.ts），在 api-types.ts 中导入 generated/openapi",
@@ -2112,6 +2143,7 @@
   },
   "webapp-contracts": {
    "path": "webapp/contracts",
+   "prefix": "webapp/contracts",
    "rz": "界面与服务共同遵守的选项和格式规则",
    "re": "Option lists and format rules the interface shares with the service",
    "dz": "纯数据规则，不依赖界面框架：可选的噪声模型、电导率情景、电极数与间距范围，坐标来源文件的声明，信号仿真请求与结果的校验，以及稳健性研究的数据类型。部分文件注明了 Python 一侧的对应实现。",
@@ -2145,8 +2177,8 @@
    ],
    "facts": [
     [
-     "6 个文件，825 行",
-     "6 files, 825 lines"
+     "文件：coordinate-source.mjs、coordinate-source.ts、layout-key.mjs、robustness-study.ts、scientific-options.mjs、source-reception.mjs",
+     "Files: coordinate-source.mjs, coordinate-source.ts, layout-key.mjs, robustness-study.ts, scientific-options.mjs, source-reception.mjs"
     ],
     [
      "噪声预设：iid、spatial_10、spatial_20、spatial_40、brain_background；电导率情景：matched、skull_x0.5、skull_x2；电极数 8、12、16、24、32、48、64",
@@ -2176,6 +2208,7 @@
   },
   "contracts": {
    "path": "contracts",
+   "prefix": "contracts",
    "rz": "前后端共用的数据格式约定与样例",
    "re": "Shared data formats, generated API types and test fixtures",
    "dz": "这里写明浏览器和 Python 服务之间传什么样的数据：布局的基本类型、接口格式说明、由 Python 请求模式自动生成的 OpenAPI 文档和 TypeScript 类型，以及两边测试共用的样例。它不依赖界面框架、Three.js 或 Python 工作流；public-surface.json 记录软件对外公开的命令行、Python 接口和格式清单。",
@@ -2219,16 +2252,16 @@
    ],
    "facts": [
     [
-     "共 16 个文件；public-surface.json 有 2588 行，schema 为 eeglayoutlab-public-surface/1，分节为 command_line、declaration、environment、format_values、formats、plugin_groups、python、reasons",
-     "16 files in all; public-surface.json is 2588 lines with schema eeglayoutlab-public-surface/1 and sections command_line, declaration, environment, format_values, formats, plugin_groups, python, reasons"
+     "public-surface.json 的 schema 为 eeglayoutlab-public-surface/1，分节为 command_line、declaration、environment、format_values、formats、plugin_groups、python、reasons",
+     "public-surface.json has schema eeglayoutlab-public-surface/1 and sections command_line, declaration, environment, format_values, formats, plugin_groups, python, reasons"
     ],
     [
      "重新生成的命令：python -m eeglayoutlab.server.openapi contracts/generated/openapi.json，然后在 webapp 中运行 npm run generate:api-types",
      "Regenerated with: python -m eeglayoutlab.server.openapi contracts/generated/openapi.json, then npm run generate:api-types in webapp"
     ],
     [
-     "layout.ts 有 15 行；DomainMode 为 whole_surface、low_hair 或 preset",
-     "layout.ts is 15 lines; DomainMode is whole_surface, low_hair or preset"
+     "layout.ts 里的 DomainMode 为 whole_surface、low_hair 或 preset",
+     "In layout.ts, DomainMode is whole_surface, low_hair or preset"
     ],
     [
      "插件记录的样例：noise、metrics 和 both，顶层为 0.5 形式，另有 1.0/ 形式",
@@ -2248,31 +2281,31 @@
    "path": "tests/",
    "rz": "自动测试，守住结果与接口不变",
    "re": "Automated tests guarding numbers, keys, routes and public interfaces",
-   "dz": "pytest 测试集共 211 个测试文件、约 2830 个测试函数：顶层 82 个文件测科学计算和数据工具，另有 service、cli、plugins、regression 四个子目录。conftest.py 在任何导入之前把 EEGLAYOUTLAB_DATA_DIR 指向临时目录，所以测试不读写本机的数据目录；与已冻结 Node 主机的比较改为回放录制的答案。需要真实模型数据或原生运行时的测试带 data_bundle、native_runtime 标记，快速层用 not data_bundle and not native_runtime 把它们排除；real_bank 标记与 data_bundle 一起使用，由数据层运行。",
-   "de": "A pytest suite of 211 test files and about 2,830 test functions: 82 top-level files for the science and data tools, plus the service, cli, plugins and regression folders. conftest.py points EEGLAYOUTLAB_DATA_DIR at a temporary directory before any import, so no test touches the machine's data directory, and comparisons with the frozen Node host replay recorded answers. Tests that need real model data or the native runtime carry the markers data_bundle and native_runtime, which the fast tier excludes; real_bank is given together with data_bundle and is run by the data tier.",
+   "dz": "pytest 测试集：顶层的测试文件测科学计算和数据工具，另有 service、cli、plugins、regression 这几个子目录。conftest.py 在任何导入之前把 EEGLAYOUTLAB_DATA_DIR 指向临时目录，所以测试不读写本机的数据目录；与已冻结 Node 主机的比较改为回放录制的答案。需要真实模型数据或原生运行时的测试带 data_bundle、native_runtime 标记，快速层用 not data_bundle and not native_runtime 把它们排除；real_bank 标记与 data_bundle 一起使用，由数据层运行。",
+   "de": "A pytest suite: top-level files for the science and data tools, plus the service, cli, plugins and regression folders. conftest.py points EEGLAYOUTLAB_DATA_DIR at a temporary directory before any import, so no test touches the machine's data directory, and comparisons with the frozen Node host replay recorded answers. Tests that need real model data or the native runtime carry the markers data_bundle and native_runtime, which the fast tier excludes; real_bank is given together with data_bundle and is run by the data tier.",
    "parts": [
     [
-     "tests/test_*.py (82 files)",
+     "tests/test_*.py",
      "顶层测试：指标、搜索、噪声模型、前向场、数据包、资源副本、Python API、公共接口面、计算进程的闭包等",
      "Top-level tests: metrics, searches, noise models, forward fields, data packages, resource copies, the Python API, the public surface, worker closures"
     ],
     [
-     "tests/service/ (75 test files)",
+     "tests/service/",
      "本机服务测试：队列、两条车道、缓存键矩阵、路由、结果库、项目、研究、个人头模、旧记录读取",
      "Local service tests: queue, the two lanes, the key matrix, routes, library, projects, studies, personal heads, legacy records"
     ],
     [
-     "tests/cli/ (28 test files)",
+     "tests/cli/",
      "命令行测试：命令参数、示例、导出、许可证与配方，以及包内导入方向（test_package_layers.py）",
      "Command-line tests: arguments, examples, exports, licences and recipe, and the import direction inside the package (test_package_layers.py)"
     ],
     [
-     "tests/plugins/ (24 test files)",
+     "tests/plugins/",
      "插件测试：声明、解析器、加载边界、启用、探测、一致性工具包、示例插件",
      "Plugin tests: declarations, resolver, loading boundary, enablement, probe, conformance kit, example plugins"
     ],
     [
-     "tests/regression/ (2 test files)",
+     "tests/regression/",
      "数值基线：k64-baseline.json 与 phase4-baseline.json，保证旧版本的分数在新版本不变",
      "Numerical baselines: k64-baseline.json and phase4-baseline.json keep earlier versions' scores unchanged"
     ],
@@ -2288,18 +2321,18 @@
     ],
     [
      "tests/node_recording.py",
-     "回放已移出仓库的 Node 主机的录制答案（tests/service/recorded 与 tests/cli/recorded，共 76 个文件）",
-     "Replays recorded answers of the Node host that left the repository (76 files under tests/service/recorded and tests/cli/recorded)"
+     "回放已移出仓库的 Node 主机的录制答案（在 tests/service/recorded 与 tests/cli/recorded 下）",
+     "Replays recorded answers of the Node host that left the repository (under tests/service/recorded and tests/cli/recorded)"
     ]
    ],
    "facts": [
     [
-     "共 211 个测试文件：顶层 82 个、tests/service 75 个、tests/cli 28 个、tests/plugins 24 个、tests/regression 2 个",
-     "211 test files in all: 82 top-level, 75 in tests/service, 28 in tests/cli, 24 in tests/plugins, 2 in tests/regression"
+     "测试文件分在顶层和 tests/service、tests/cli、tests/plugins、tests/regression 中",
+     "Test files are at the top level and in tests/service, tests/cli, tests/plugins and tests/regression"
     ],
     [
-     "约 2,830 个测试函数",
-     "about 2,830 test functions"
+     "在 Node 身份规则下运行的测试列在 tests/conftest.py 的 NODE_COMPARISONS 中",
+     "The tests that run under Node's identity rules are listed in NODE_COMPARISONS of tests/conftest.py"
     ],
     [
      "标记 data_bundle 和 native_runtime 在 pyproject.toml 中声明；real_bank 在 tests/conftest.py 中注册",
@@ -2310,8 +2343,8 @@
      "pytest settings: testpaths tests, pythonpath src and scripts, so tests import scripts as modules (setup_local, conda_channel, docs_links, plugin_examples, release_manifest, verify_native_release, backup_service)"
     ],
     [
-     "测试中按包统计的导入行数：eeglayoutlab.jobs 686、schemas 203、core 161、adapters 130、server 106、workflows 96、cli 89",
-     "import lines in tests by package: eeglayoutlab.jobs 686, schemas 203, core 161, adapters 130, server 106, workflows 96, cli 89"
+     "测试导入最多的包是 eeglayoutlab.jobs，其次是 schemas 和 core",
+     "Tests import eeglayoutlab.jobs most, then schemas and core"
     ],
     [
      "schema 一致性语料：11 种请求格式的 10,342 个变体（tests/schema_parity/README.md）；它录自 Node 主机，在本仓库中无法重新生成",
@@ -2325,10 +2358,11 @@
   },
   "scripts": {
    "path": "scripts/",
+   "prefix": "scripts",
    "rz": "安装、离线构建与发布检查脚本",
    "re": "Setup, offline build and release-check scripts for maintainers",
-   "dz": "共 19 个 Python 脚本和一个 install.sh。它们负责源码检出的一键配置、按锁文件安装科学运行时、基础数据归档的校验与安装、模型辅助数据的构建、发布前检查，以及给网站加上 Conda 频道和文档跳转、生成结构图。日常计算都走 eeglayoutlab 命令行；计算进程的入口自第 4 阶段起已移到 src/eeglayoutlab/workers/，不在这里。",
-   "de": "Nineteen Python scripts and install.sh. They set up a source checkout, install the locked scientific runtime, verify and install the base data bundle, build model side data, check a release before it ships, and add the Conda channel and documentation forwarding to the website, and build the architecture map. Everyday calculations go through the eeglayoutlab command line; the worker entry points moved to src/eeglayoutlab/workers/ in phase 4 and are no longer here.",
+   "dz": "这里的 Python 脚本和一个 install.sh 负责源码检出的一键配置、按锁文件安装科学运行时、基础数据归档的校验与安装、模型辅助数据的构建、发布前检查，以及给网站加上 Conda 频道和文档跳转、生成结构图。日常计算都走 eeglayoutlab 命令行；计算进程的入口自第 4 阶段起已移到 src/eeglayoutlab/workers/，不在这里。",
+   "de": "The Python scripts here and install.sh set up a source checkout, install the locked scientific runtime, verify and install the base data bundle, build model side data, check a release before it ships, and add the Conda channel and documentation forwarding to the website, and build the architecture map. Everyday calculations go through the eeglayoutlab command line; the worker entry points moved to src/eeglayoutlab/workers/ in phase 4 and are no longer here.",
    "parts": [
     [
      "setup_local.py",
@@ -2342,8 +2376,8 @@
     ],
     [
      "data_bundle.py",
-     "只用标准库、不联网，校验、导出、安装 21 个文件的基础数据归档（以 data/manifest.json 为信任锚）",
-     "Standard library only, no network: verifies, exports and installs the 21-file base data archive (data/manifest.json is the trust anchor)"
+     "只用标准库、不联网，校验、导出、安装基础数据归档（以 data/manifest.json 为信任锚）",
+     "Standard library only, no network: verifies, exports and installs the base data archive (data/manifest.json is the trust anchor)"
     ],
     [
      "install.sh",
@@ -2357,8 +2391,8 @@
     ],
     [
      "prepare_release.py / release_manifest.py / verify_native_release.py",
-     "发布检查：七处版本号一致并核对 15 个数据包；记录提交、数据清单摘要和运行时身份；原生 FEM 发布门",
-     "Release checks: seven version fields and the 15 data packages; a record of commit, data manifest digest and runtime identity; the native FEM release gate"
+     "发布检查：七处版本号一致并核对各数据包；记录提交、数据清单摘要和运行时身份；原生 FEM 发布门",
+     "Release checks: seven version fields and the data packages; a record of commit, data manifest digest and runtime identity; the native FEM release gate"
     ],
     [
      "public_surface.py",
@@ -2373,8 +2407,8 @@
    ],
    "facts": [
     [
-     "7 个脚本导入 eeglayoutlab（forward、core、workflows、adapters、api）：build_ernie_mni_mapping、build_radius_capacity、check_environment、inspect_ernie_cortical_forward、plugin_examples、run_area_budget_study、verify_native_release",
-     "7 scripts import eeglayoutlab (forward, core, workflows, adapters, api): build_ernie_mni_mapping, build_radius_capacity, check_environment, inspect_ernie_cortical_forward, plugin_examples, run_area_budget_study, verify_native_release"
+     "导入 eeglayoutlab（forward、core、workflows、adapters、api）的脚本：build_ernie_mni_mapping、build_radius_capacity、check_environment、inspect_ernie_cortical_forward、plugin_examples、run_area_budget_study、verify_native_release",
+     "Scripts that import eeglayoutlab (forward, core, workflows, adapters, api): build_ernie_mni_mapping, build_radius_capacity, check_environment, inspect_ernie_cortical_forward, plugin_examples, run_area_budget_study, verify_native_release"
     ],
     [
      "install.sh 固定使用 micromamba 2.10.0-1，并从 channel https://eeglayout.org/conda 安装",
@@ -2424,8 +2458,8 @@
    ],
    "facts": [
     [
-     "8 个文件：eeglayoutlab 和 cortech 各有 recipe.yaml、build.sh、run_test.py 和 README.md",
-     "8 files: recipe.yaml, build.sh, run_test.py and README.md for each of eeglayoutlab and cortech"
+     "eeglayoutlab 和 cortech 各有 recipe.yaml、build.sh、run_test.py 和 README.md",
+     "recipe.yaml, build.sh, run_test.py and README.md for each of eeglayoutlab and cortech"
     ],
     [
      "Conda recipe 只为 Python 3.11 构建（>=3.11,<3.12）；pyproject.toml 声明支持 >=3.11,<3.14；许可证 GPL-3.0-only",
@@ -2455,40 +2489,41 @@
   },
   "data-packages": {
    "path": "data/ and docs/data-packages.md",
+   "prefix": "data",
    "rz": "模型数据包：头模、前向场与表",
    "re": "Model data packages: head model, forward fields and tables",
-   "dz": "模型数据不在 Git 里，而是拆成带 SHA-256 清单的版本化数据包，用 eeglayoutlab data 命令安装、校验、组合、删除。Git 只跟踪 data/ 下的四个文件：manifest.json 钉住基础包的 21 个文件，packages.json 钉住全部 15 个包的版本、依赖、大小、内容摘要和下载地址，另有 README.md 和 SOURCES.md。每个请求的缓存键按内容摘要点名它用到的包，所以同样的字节在任何位置得到同样的键；包内文件只读，从不被写入。",
-   "de": "Model data is not in Git: it is split into versioned packages, each with a SHA-256 manifest, that eeglayoutlab data installs, verifies, composes and removes. Git tracks only four files under data/: manifest.json pins the base package's 21 files, packages.json pins all 15 packages with version, requirements, sizes, content digest and download URLs, beside README.md and SOURCES.md. Every request key names the packages it uses by content digest, so the same bytes give the same key anywhere; package files are read-only and never written.",
+   "dz": "模型数据不在 Git 里，而是拆成带 SHA-256 清单的版本化数据包，用 eeglayoutlab data 命令安装、校验、组合、删除。Git 在 data/ 下只跟踪这几个文件：manifest.json 钉住基础包的每个文件，packages.json 钉住全部数据包的版本、依赖、大小、内容摘要和下载地址，另有 README.md 和 SOURCES.md。每个请求的缓存键按内容摘要点名它用到的包，所以同样的字节在任何位置得到同样的键；包内文件只读，从不被写入。",
+   "de": "Model data is not in Git: it is split into versioned packages, each with a SHA-256 manifest, that eeglayoutlab data installs, verifies, composes and removes. Git tracks only these files under data/: manifest.json pins every file of the base package, packages.json pins every package with version, requirements, sizes, content digest and download URLs, beside README.md and SOURCES.md. Every request key names the packages it uses by content digest, so the same bytes give the same key anywhere; package files are read-only and never written.",
    "parts": [
     [
      "base",
-     "基础包（0.41 GB，21 个文件）：Ernie FEM 网格、候选前向库、候选点几何、头皮映射、源阵列和随附记录",
-     "Base package (0.41 GB, 21 files): Ernie FEM mesh, candidate bank, candidate geometry, scalp mappings, source arrays, supplied records"
+     "基础包：Ernie FEM 网格、候选前向库、候选点几何、头皮映射、源阵列和随附记录",
+     "Base package: Ernie FEM mesh, candidate bank, candidate geometry, scalp mappings, source arrays, supplied records"
     ],
     [
      "scalp-node-table",
-     "头皮节点表（1.40 GB）：任意新坐标只读每个电极的三行重心权重即可评价，不必重新分解 FEM 网格；依赖 base",
-     "Scalp-node table (1.40 GB): new coordinates are evaluated from three barycentric rows per electrode without factorizing the FEM mesh; requires base"
+     "头皮节点表：任意新坐标只读每个电极的三行重心权重即可评价，不必重新分解 FEM 网格；依赖 base",
+     "Scalp-node table: new coordinates are evaluated from three barycentric rows per electrode without factorizing the FEM mesh; requires base"
     ],
     [
      "scalp-node-table-<scenario>",
-     "电导率情景表：skull_x0.5 与 skull_x2 两个（各 1.40 GB），用于模型失配评价；依赖 base 和 scalp-node-table",
-     "Conductivity scenario tables: skull_x0.5 and skull_x2 (1.40 GB each), for model-mismatch evaluation; require base and scalp-node-table"
+     "电导率情景表：skull_x0.5 与 skull_x2，用于模型失配评价；依赖 base 和 scalp-node-table",
+     "Conductivity scenario tables: skull_x0.5 and skull_x2, for model-mismatch evaluation; require base and scalp-node-table"
     ],
     [
      "head-<id>",
-     "其他头模包：head-ernie_xh 和 10 个 IXI 头（共 13.34 GB），用于跨头评价（示例 3）",
-     "Other heads: head-ernie_xh and 10 IXI heads (13.34 GB together), for cross-head evaluation (Example 3)"
+     "其他头模包：head-ernie_xh 和 10 个 IXI 头，用于跨头评价（示例 3）",
+     "Other heads: head-ernie_xh and 10 IXI heads, for cross-head evaluation (Example 3)"
     ],
     [
      "data/manifest.json",
-     "基础数据归档的信任锚（eeglayoutlab-data-bundle/1）：21 个冻结输入文件及其 SHA-256",
-     "Trust anchor of the base bundle (eeglayoutlab-data-bundle/1): 21 frozen input files with their SHA-256"
+     "基础数据归档的信任锚（eeglayoutlab-data-bundle/1）：冻结的输入文件及其 SHA-256",
+     "Trust anchor of the base bundle (eeglayoutlab-data-bundle/1): the frozen input files with their SHA-256"
     ],
     [
      "data/packages.json",
-     "发布索引（eeglayoutlab-data-index/1）：15 个包的版本、依赖、大小、摘要和下载地址",
-     "Release index (eeglayoutlab-data-index/1): the 15 packages with version, requirements, sizes, digests and URLs"
+     "发布索引（eeglayoutlab-data-index/1）：每个包的版本、依赖、大小、摘要和下载地址",
+     "Release index (eeglayoutlab-data-index/1): every package with version, requirements, sizes, digests and URLs"
     ],
     [
      "data/SOURCES.md / data/README.md",
@@ -2516,7 +2551,7 @@
    "path": "examples/",
    "rz": "四个可复现示例和三个示例插件",
    "re": "Four reproducible examples and three example plugins",
-   "dz": "四个端到端示例通过 Python 命令行运行（eeglayoutlab examples run），不需要 Node，使用与网页应用相同的校验器、计算进程和科学身份，并把 39 个分数与 expected.json 在 1e-6 内比对。examples/plugins 下有三个 MIT 许可的小插件，每个插件组一个，各带自己的测试和期望结果，可作为编写插件的起点。",
+   "dz": "四个端到端示例通过 Python 命令行运行（eeglayoutlab examples run），不需要 Node，使用与网页端相同的校验器、计算进程和科学身份，并把 39 个分数与 expected.json 在 1e-6 内比对。examples/plugins 下有三个 MIT 许可的小插件，每个插件组一个，各带自己的测试和期望结果，可作为编写插件的起点。",
    "de": "Four end-to-end examples run through the Python command line (eeglayoutlab examples run) without Node, with the same validators, workers and scientific identities as the web app, checking 39 scores against expected.json within 1e-6. Under examples/plugins are three small MIT-licensed plugins, one per plugin group, each with its own tests and expected results, as a starting point for writing a plugin.",
    "parts": [
     [
@@ -2586,8 +2621,8 @@
      "plugin distributions: eeglayoutlab-example-distance-noise, eeglayoutlab-example-nearest-spacing, eeglayoutlab-example-bvef, each version 1.0.0, requires-python >=3.11"
     ],
     [
-     "四个示例输入、README.md 和 expected.json 被复制到 src/eeglayoutlab/resources/examples/（6 个文件），供已安装的环境使用；插件不在这些资源之中",
-     "the four example inputs, README.md and expected.json are copied into src/eeglayoutlab/resources/examples/ (6 files) for installed environments; the plugins are not among the resources"
+     "四个示例输入、README.md 和 expected.json 被复制到 src/eeglayoutlab/resources/examples/，供已安装的环境使用；插件不在这些资源之中",
+     "the four example inputs, README.md and expected.json are copied into src/eeglayoutlab/resources/examples/ for installed environments; the plugins are not among the resources"
     ]
    ]
   },
@@ -2595,8 +2630,8 @@
    "path": "configs/",
    "rz": "模型参数、运行时锁和部署模板",
    "re": "Model settings, runtime locks and deployment templates",
-   "dz": "存放计算要读的配置：FEM 试点配置、电导率情景、半径搜索的区域容量上下界、单头优化与面积预算研究的设置。configs/runtime 是两个平台科学运行时的锁文件，configs/deploy 是旧 Node 主机的部署模板。其中六个文件作为资源被复制进安装包；被计算进程的模块声明的资源会进入该计算进程的每个缓存键。",
-   "de": "Holds the configurations the calculations read: the FEM pilot configuration, conductivity scenarios, the radius search's region capacity bounds, and the settings of the single-head optimization and area-budget studies. configs/runtime holds the locks of the scientific runtime for both platforms and configs/deploy the deployment templates of the legacy Node host. Six of these files are copied into the installed package as resources, and a resource a worker's modules declare enters every cache key of that worker.",
+   "dz": "存放计算要读的配置：FEM 试点配置、电导率情景、半径搜索的区域容量上下界、单头优化与面积预算研究的设置。configs/runtime 是两个平台科学运行时的锁文件，configs/deploy 是旧 Node 主机的部署模板。其中一部分文件作为资源被复制进安装包；被计算进程的模块声明的资源会进入该计算进程的每个缓存键。",
+   "de": "Holds the configurations the calculations read: the FEM pilot configuration, conductivity scenarios, the radius search's region capacity bounds, and the settings of the single-head optimization and area-budget studies. configs/runtime holds the locks of the scientific runtime for both platforms and configs/deploy the deployment templates of the legacy Node host. Some of these files are copied into the installed package as resources, and a resource a worker's modules declare enters every cache key of that worker.",
    "parts": [
     [
      "ernie_fem_point_pilot.json",
@@ -2636,12 +2671,12 @@
    ],
    "facts": [
     [
-     "16 个文件：顶层 6 个 JSON，runtime/ 下 8 个，deploy/ 下 2 个",
-     "16 files: 6 JSON at the top, 8 under runtime/, 2 under deploy/"
+     "顶层是 JSON 配置文件，另有 runtime/ 和 deploy/ 两个子文件夹",
+     "JSON configuration files at the top, with the subfolders runtime/ and deploy/"
     ],
     [
-     "其中 6 个是包内资源（src/eeglayoutlab/resources/configs/）：conductivity_scenarios.json、ernie_fem_point_pilot.json、radius_capacity.json、single_head_optimization.json、runtime/manifest.json、runtime/manifest-linux-64.json",
-     "6 are package resources (src/eeglayoutlab/resources/configs/): conductivity_scenarios.json, ernie_fem_point_pilot.json, radius_capacity.json, single_head_optimization.json, runtime/manifest.json, runtime/manifest-linux-64.json"
+     "包内资源（src/eeglayoutlab/resources/configs/）有：conductivity_scenarios.json、ernie_fem_point_pilot.json、radius_capacity.json、single_head_optimization.json、runtime/manifest.json、runtime/manifest-linux-64.json",
+     "Package resources (src/eeglayoutlab/resources/configs/): conductivity_scenarios.json, ernie_fem_point_pilot.json, radius_capacity.json, single_head_optimization.json, runtime/manifest.json, runtime/manifest-linux-64.json"
     ],
     [
      "两个运行时锁文件都指定 Python 3.11.14 和 schema eeglayoutlab-runtime-lock/1；Linux 锁文件中 simnibs 为 null",
@@ -2667,10 +2702,10 @@
   },
   "ci": {
    "path": ".github/workflows/",
-   "rz": "九条自动检查与发布流水线",
-   "re": "Nine automated check, build and release pipelines",
-   "dz": "九个 GitHub Actions 工作流按层分工：快速层不需要科学数据，数据层和浏览器层用真实数据包，另有安装路线、Conda 包、文档、网站和发布。数据包按 data/packages.json 里的清单摘要缓存，缓存未命中时从已发布地址安装并逐一校验 SHA-256。发布只生成草稿 Release，由维护者审阅后再公开。",
-   "de": "Nine GitHub Actions workflows split the work into tiers: the fast tier needs no scientific data, the data and browser tiers use the real data packages, and others cover install routes, the Conda package, documentation, the website and releases. Data packages are cached by the manifest digests in data/packages.json and, on a miss, installed from their published URLs with every SHA-256 checked. A release only creates a draft, which the maintainer reviews and publishes.",
+   "rz": "自动检查与发布流水线",
+   "re": "Automated check, build and release pipelines",
+   "dz": "GitHub Actions 工作流按层分工：快速层不需要科学数据，数据层和浏览器层用真实数据包，另有安装路线、Conda 包、文档、网站和发布。数据包按 data/packages.json 里的清单摘要缓存，缓存未命中时从已发布地址安装并逐一校验 SHA-256。发布只生成草稿 Release，由维护者审阅后再公开。",
+   "de": "The GitHub Actions workflows split the work into tiers: the fast tier needs no scientific data, the data and browser tiers use the real data packages, and others cover install routes, the Conda package, documentation, the website and releases. Data packages are cached by the manifest digests in data/packages.json and, on a miss, installed from their published URLs with every SHA-256 checked. A release only creates a draft, which the maintainer reviews and publishes.",
    "parts": [
     [
      "checks.yml (Fast checks)",
@@ -2720,12 +2755,12 @@
    ],
    "facts": [
     [
-     "9 个工作流：application、browser、checks、data、docs、install、package、pages、release",
-     "9 workflows: application, browser, checks, data, docs, install, package, pages, release"
+     "工作流：application、browser、checks、data、docs、install、package、pages、release",
+     "Workflows: application, browser, checks, data, docs, install, package, pages, release"
     ],
     [
-     ".github/scripts 中有 2 个辅助脚本：application-install.sh 和 linux-install.sh",
-     "2 helper scripts in .github/scripts: application-install.sh and linux-install.sh"
+     ".github/scripts 中的辅助脚本：application-install.sh 和 linux-install.sh",
+     "Helper scripts in .github/scripts: application-install.sh and linux-install.sh"
     ],
     [
      "运行器：ubuntu-24.04 和 macos-15（Linux x86_64 和 macOS arm64）；checks.yml 的 Python 作业还在 macos-26 上运行，Pages 部署作业在 ubuntu-latest 上运行",
@@ -2821,12 +2856,12 @@
      "Build hooks: keep repository paths, turn Markdown outside docs/ into pages, point source links to GitHub, build the Chinese site too"
     ],
     [
-     "docs/*.md (34 files)",
+     "docs/*.md",
      "手册正文：安装、用户手册、模型与指标、命令行、Python API、插件、数据包、架构、安全、验证等",
      "The manual pages: installation, user manual, model and metrics, command line, Python API, plugins, data packages, architecture, security, validation and more"
     ],
     [
-     "docs/images/ (27 files)",
+     "docs/images/",
      "图示：系统架构、存储架构、安装流程、研究流程等，多数有中英文两版",
      "Figures: system architecture, storage architecture, install flow, research workflow and others, most in English and Chinese"
     ],
@@ -2848,8 +2883,8 @@
    ],
    "facts": [
     [
-     "docs/ 下直接有 34 个 Markdown 文件，其中 5 个是 *.zh-CN.md；release-checklist.md 是这 34 个之一，不收入站点",
-     "34 Markdown files directly under docs/, 5 of them *.zh-CN.md; release-checklist.md is one of the 34 and is excluded from the site"
+     "docs/ 下直接放着各页的 Markdown 文件，中文页以 .zh-CN.md 结尾；release-checklist.md 也在其中，但不收入站点",
+     "The Markdown pages sit directly under docs/, the Chinese ones ending in .zh-CN.md; release-checklist.md is among them and is excluded from the site"
     ],
     [
      "中文站点有 5 个页面：getting-started、installation、source-installation、user-manual、stability（docs.yml 断言恰好是这几个）",
@@ -2881,8 +2916,8 @@
    "path": "docs/design/",
    "rz": "编号的设计决策记录",
    "re": "Numbered records of design decisions and phase plans",
-   "dz": "12 份编号文档记录了软件为什么是现在的样子：从“本地优先 + Python 服务”的总设计，到各阶段分片计划、身份（缓存键）规则、界面结构、8–64 通道流程、插件 API 和 1.0 版本计划。每份文档开头的状态行写明是否被接受、实现到哪一步；现行结构以 docs/architecture.md 为准。",
-   "de": "Twelve numbered documents record why the software is built as it is: from the overall local-first design with a Python service, through the phase plans in slices, the identity (cache key) rules, the structure of the interface, the 8–64-channel workflow, the plugin API and the plan for 1.0. Each opens with a status line saying whether it was accepted and how far it was implemented; docs/architecture.md describes the current structure.",
+   "dz": "这里的编号文档记录了软件为什么是现在的样子：从“本地优先 + Python 服务”的总设计，到各阶段分片计划、身份（缓存键）规则、界面结构、8–64 通道流程、插件 API 和 1.0 版本计划。每份文档开头的状态行写明是否被接受、实现到哪一步；现行结构以 docs/architecture.md 为准。",
+   "de": "The numbered documents here record why the software is built as it is: from the overall local-first design with a Python service, through the phase plans in slices, the identity (cache key) rules, the structure of the interface, the 8–64-channel workflow, the plugin API and the plan for 1.0. Each opens with a status line saying whether it was accepted and how far it was implemented; docs/architecture.md describes the current structure.",
    "parts": [
     [
      "0001-local-first-architecture.md",
@@ -2927,8 +2962,8 @@
    ],
    "facts": [
     [
-     "12 个文件，编号 0001 到 0007（五个共用 0001，两个共用 0006）",
-     "12 files, numbered 0001 to 0007 (five share 0001, two share 0006)"
+     "文件编号 0001 到 0007，其中 0001 和 0006 各有不止一份",
+     "Files are numbered 0001 to 0007; 0001 and 0006 each have more than one"
     ],
     [
      "0001-local-first-architecture.md：已实现，日期 2026-11-22",
@@ -2958,19 +2993,21 @@
   },
   "webapp-public": {
    "path": "webapp/public",
+   "prefix": "webapp/public",
    "rz": "界面与 Python 共用的静态数据",
    "re": "Static data the interface and Python share",
-   "dz": "随界面一起发布的静态文件：Ernie 头模的网格与图谱、离线结果数据。这里只列出被源码直接读取的两个索引文件；它们同时作为资源打进 Python 包，所以界面和科学代码读的是同一份。",
-   "de": "Static files shipped with the interface: the Ernie head meshes and atlas, offline result data. Only the two index files that source code reads directly are listed here; they are also packaged as resources of the Python package, so the interface and the science read the same file.",
+   "dz": "随界面一起发布的静态文件：Ernie 头模的网格与图谱、离线结果数据。这里只列出被源码直接读取的索引文件；它们同时作为资源打进 Python 包，所以界面和科学代码读的是同一份。",
+   "de": "Static files shipped with the interface: the Ernie head meshes and atlas, offline result data. Only the index files that source code reads directly are listed here; they are also packaged as resources of the Python package, so the interface and the science read the same file.",
    "parts": [],
    "facts": []
   },
   "webapp-build": {
    "path": "webapp/ (config, scripts)",
+   "prefix": "webapp",
    "rz": "界面的构建与开发配置",
    "re": "Build and development setup of the interface",
-   "dz": "界面怎样变成可以运行的东西：开发时由 vite 把 /api 和 /open 转发给本机的 Python 服务；发布时导出为静态文件，由服务直接提供；只读展示版另由脚本生成。webapp/scripts 里另有约一百个检查脚本，这里只列出与结构有关的几个。",
-   "de": "How the interface becomes something that runs: in development vite forwards /api and /open to the local Python service; for release it is exported as static files the service serves; the read-only showcase is built by its own scripts. webapp/scripts also holds about a hundred check scripts; only the few that matter for the structure are listed.",
+   "dz": "界面怎样变成可以运行的东西：开发时由 vite 把 /api 和 /open 转发给本机的 Python 服务；发布时导出为静态文件，由服务直接提供；只读展示版另由脚本生成。webapp/scripts 里另有许多检查脚本，这里只列出与结构有关的几个。",
+   "de": "How the interface becomes something that runs: in development vite forwards /api and /open to the local Python service; for release it is exported as static files the service serves; the read-only showcase is built by its own scripts. webapp/scripts also holds many check scripts; only the few that matter for the structure are listed.",
    "parts": [],
    "facts": []
   }
@@ -2997,7 +3034,7 @@
    "Manifest of the base data bundle: size, SHA-256, source and licence of every file"
   ],
   "data/packages.json": [
-   "数据包索引：15 个数据包的名称、版本、大小、依赖和下载地址",
+   "数据包索引：各数据包的名称、版本、大小、依赖和下载地址",
    "Index of the data packages: name, version, size, requirements and download addresses"
   ],
   "scripts/backup_service.py": [
@@ -3273,7 +3310,7 @@
    "Marks the package of fixed-layout evaluations; numerical kernels only."
   ],
   "src/eeglayoutlab/core/evaluation/lmmse.py": [
-   "用冻结的LMMSE估计器评价布局在位移或换头时的场保留率",
+   "用冻结的LMMSE估计器评价布局在位移或换头时的场重建保留率",
    "Scores a fixed layout with a frozen LMMSE estimator under displaced observations or a different head."
   ],
   "src/eeglayoutlab/core/geometry/__init__.py": [
@@ -3309,7 +3346,7 @@
    "Defines a radius search's region patches and spacing rules and checks whether a layout is legal."
   ],
   "src/eeglayoutlab/core/geometry/ranking.py": [
-   "计算布局到标准64点的覆盖距离，并给同一批布局按场保留率和覆盖距离各排一次名",
+   "计算布局到标准64点的覆盖距离，并给同一批布局按场重建保留率和覆盖距离各排一次名",
    "Computes a layout's coverage distance to the standard64 positions and ranks one pool by field retention and by that distance."
   ],
   "src/eeglayoutlab/core/geometry/registration.py": [
@@ -3569,7 +3606,7 @@
    "Builds the identity of a radius search on another head and its refusal messages."
   ],
   "src/eeglayoutlab/jobs/identity.py": [
-   "构建坐标评价的科学身份并算出请求键（代码、数据、运行时）",
+   "构建坐标评价的科学身份并算出缓存键（代码、数据、运行时）",
    "Builds the design-evaluation identity (code, data, runtime) and computes the request key."
   ],
   "src/eeglayoutlab/jobs/integrity.py": [
@@ -3597,11 +3634,11 @@
    "Says which data packages a request lacks and gives the command that installs or repairs them."
   ],
   "src/eeglayoutlab/jobs/nodefs.py": [
-   "按 Node 的 fs 规则处理路径字节、目录名和真实路径，供请求键使用",
+   "按 Node 的 fs 规则处理路径字节、目录名和真实路径，供缓存键使用",
    "Reproduces Node's fs handling of path bytes, directory names and real paths for files entering request keys."
   ],
   "src/eeglayoutlab/jobs/nodepath.py": [
-   "移植 Node 的 path.posix，用于所有进入请求键的路径字符串",
+   "移植 Node 的 path.posix，用于所有进入缓存键的路径字符串",
    "Ports Node's path.posix for every path string that enters a request key."
   ],
   "src/eeglayoutlab/jobs/personal_heads.py": [
@@ -3633,7 +3670,7 @@
    "Reads and writes record labels (scenario preset and user-given name), which never enter a key."
   ],
   "src/eeglayoutlab/jobs/records.py": [
-   "记录库 RecordStore：按请求键定位目录，检查包含关系并原子写入",
+   "记录库 RecordStore：按缓存键定位目录，检查包含关系并原子写入",
    "Implements the record store: key-named directories, containment checks and atomic JSON writes."
   ],
   "src/eeglayoutlab/jobs/runtime.py": [
@@ -3705,7 +3742,7 @@
    "Checks the five request bodies of research projects (create, patch, entry add, patch and delete)."
   ],
   "src/eeglayoutlab/schemas/radius_search.py": [
-   "校验布局搜索请求并给出规范形式，另拆出运行时限",
+   "校验布局搜索请求并给出规范形式，另拆出运行时间上限",
    "Checks a radius-search request, returns its canonical form, and splits off the run's time limit."
   ],
   "src/eeglayoutlab/schemas/radius_sweep.py": [
@@ -3757,7 +3794,7 @@
    "Copies the old Node host's projects, studies and signal simulation records into a workspace, reading the source read-only."
   ],
   "src/eeglayoutlab/server/openapi.py": [
-   "从请求格式注册表生成OpenAPI文档，供界面生成类型",
+   "从请求格式登记表生成OpenAPI文档，供界面生成类型",
    "Builds the OpenAPI document from the request format registry; the interface's TypeScript types are generated from it."
   ],
   "src/eeglayoutlab/server/personal_heads.py": [
@@ -4229,8 +4266,8 @@
    "Puts a question beside a term that opens a short definition with a link to the method chapter."
   ],
   "webapp/components/threshold-slider.tsx": [
-   "各页通用的场景目标参考线 τ（AR）滑块，带三档场景预设",
-   "The shared slider for the scenario reference line tau (AR) on every page, with three scenario presets."
+   "各页通用的场景目标参考线 τ（代码里写作 ar）滑块，带三档场景预设",
+   "The shared slider for the scenario reference line τ (ar in the code) on every page, with three scenario presets."
   ],
   "webapp/components/ui/badge.tsx": [
    "基础小标签（徽章）组件及其样式变体",
@@ -4337,7 +4374,7 @@
    "Lets the user pick a data prior from scenario presets, an fMRI map or peak table, or an eeg-data-prior file."
   ],
   "webapp/features/decision/comparison-conclusion.tsx": [
-   "显示两个方案对比的结论：各项是否达标及场保留率差距",
+   "显示两个方案对比的结论：各项是否达标及场重建保留率差距",
    "Shows the verdict of an A/B comparison: which criteria each layout passes and the score gap."
   ],
   "webapp/features/decision/comparison-records-panel.tsx": [
@@ -4389,7 +4426,7 @@
    "Gives an evaluation result's heading and the label of its forward-computation origin."
   ],
   "webapp/features/decision/geometry-comparison-panel.tsx": [
-   "读取同组布局，按场保留率和几何各排名，并可对比两项的第一名",
+   "读取同组布局，按场重建保留率和几何各排名，并可对比两项的第一名",
    "Reads the layouts of the anchor's group, ranks them by field retention and by geometry, and offers comparing the two winners."
   ],
   "webapp/features/decision/layout-figure-export.tsx": [
@@ -4449,7 +4486,7 @@
    "Form and results of automatic layout recommendation: candidates compared by electrode count, spacing and heads."
   ],
   "webapp/features/design/recommendation-comparison.ts": [
-   "按电极数整理单头模推荐结果及相邻数量间的场保留率变化",
+   "按电极数整理单头模推荐结果及相邻数量间的场重建保留率变化",
    "Orders single-head recommendation results by electrode count with the field change between counts."
   ],
   "webapp/features/design/seed-control.tsx": [
@@ -4813,7 +4850,7 @@
    "Reads plugin noise models and plugin metrics out of saved records for display, with no plugin installed."
   ],
   "webapp/lib/field-retention-copy.ts": [
-   "从文案目录取出“场保留率”的名称和说明文字供各处共用",
+   "从文案目录取出“模型场重建保留率”的名称和说明文字供各处共用",
    "Exposes the shared field-retention label and explanatory text from the export text catalog."
   ],
   "webapp/lib/first-layout-example.ts": [
@@ -5106,7 +5143,7 @@
   ],
   "webapp/scripts/precompress-models.mjs": [
    "构建后为模型二进制和文本资源生成无损 .br/.gz 压缩副本",
-   "After the build, writes lossless .br/.gz sidecars for model binaries and text assets, which the service serves."
+   "After the build, writes lossless .br/.gz sidecars for model binaries and text assets."
   ],
   "webapp/viewer/asset-cache.ts": [
    "下载模型字节并核对 SHA-256，在内存中有上限地共享缓存",
@@ -5117,7 +5154,7 @@
    "Reads the Ernie model indexes and decodes the scalp and cortex meshes into three.js geometries."
   ],
   "webapp/viewer/contacts.ts": [
-   "在头皮上绘制参考 64 导、区域贴片和布局电极触点",
+   "在头皮上绘制标准 64 导、区域贴片和布局电极触点",
    "Draws the 64-channel reference, the region patches and the layout's electrode contacts on the scalp."
   ],
   "webapp/viewer/head-scene.ts": [
@@ -5425,7 +5462,7 @@
       "src/eeglayoutlab/workflows/head_fit.py",
       "src/eeglayoutlab/core/geometry/ranking.py"
      ],
-     "同一用例的rank_layouts调用ranking，按场保留率和对标准64点的覆盖距离给布局各排一次名。",
+     "同一用例的rank_layouts调用ranking，按场重建保留率和对标准64点的覆盖距离给布局各排一次名。",
      "The same use case's rank_layouts calls ranking, which ranks layouts once by field retention and once by coverage distance to standard64."
     ]
    ]
@@ -5578,7 +5615,7 @@
       "src/eeglayoutlab/core/search/local_radius.py",
       "src/eeglayoutlab/core/metrics/layout_search_metrics.py"
      ],
-     "换点时field目标调score_exchanges逐个打分，其余目标调best_pruned_exchange按上界剪枝。",
+     "换点时field目标调score_exchanges逐个评分，其余目标调best_pruned_exchange按上界剪枝。",
      "For an exchange, the field objective calls score_exchanges; other objectives call best_pruned_exchange with bound pruning."
     ],
     [
@@ -5586,7 +5623,7 @@
       "src/eeglayoutlab/core/metrics/layout_search_metrics.py",
       "src/eeglayoutlab/core/search/local_radius.py"
      ],
-     "目标值由 combine_search_objective 合成：默认是 min(场保留率, 敏感度下尾)；可选的 composite 模式是 0.55·min + 0.30·场 + 0.15·信息保留率（R_info，63 维子空间的互信息）。",
+     "目标值由 combine_search_objective 合成：默认是 min(场重建保留率, 敏感度下尾)；可选的 composite 模式是 0.55·min + 0.30·场 + 0.15·信息保留率（R_info，63 维子空间的互信息）。",
      "combine_search_objective forms the objective: by default min(field retention, sensitivity tail); the optional composite mode is 0.55·min + 0.30·field + 0.15·information retention (R_info, mutual information of the 63-dimensional subspace)."
     ],
     [
@@ -5702,7 +5739,7 @@
       "src/eeglayoutlab/core/search/local_radius.py",
       "src/eeglayoutlab/core/metrics/scoring.py"
      ],
-     "bounded_radius_search先用require_scoring确认引擎能为所选目标打分。",
+     "bounded_radius_search先用require_scoring确认引擎能为所选目标评分。",
      "bounded_radius_search first confirms with require_scoring that the engine scores the chosen objective."
     ],
     [
@@ -5736,7 +5773,7 @@
       "src/eeglayoutlab/core/search/local_radius.py",
       "src/eeglayoutlab/core/types.py"
      ],
-     "工作量预算或时限用尽即停，返回含BankLayout、停止原因和诊断的SearchOutcome。",
+     "计算量预算用尽或到达时间上限即停，返回含BankLayout、停止原因和诊断的SearchOutcome。",
      "It stops at the work budget or deadline and returns a SearchOutcome with the BankLayout, stop reason and diagnostics."
     ]
    ]
@@ -9004,7 +9041,7 @@
   },
   {
    "scope": "webapp/features/library",
-   "zh": "打开结果库并搜索",
+   "zh": "打开布局列表页面并搜索",
    "en": "Opening the library and searching",
    "steps": [
     [
@@ -9493,8 +9530,8 @@
       "webapp/components/site-header.tsx",
       "webapp/lib/workspace-navigation.ts"
      ],
-     "各工作区页面渲染 SiteHeader，它从当前地址推算所选布局和 AR，并算出每个工作区与标签页的链接。",
-     "Each workspace page renders SiteHeader, which derives the selected layout and AR from the address and computes the link of every area and tab."
+     "各工作区页面渲染 SiteHeader，它从当前地址推算所选布局和参考线 τ（地址参数 ar），并算出每个工作区与标签页的链接。",
+     "Each workspace page renders SiteHeader, which derives the selected layout and the reference line τ (address parameter ar) from the address and computes the link of every area and tab."
     ],
     [
      [
@@ -9946,8 +9983,8 @@
       "webapp/components/placement-options.tsx",
       "webapp/lib/placement-options.ts"
      ],
-     "placementChoices 给出每种组合，placementDesignLink 生成带着该组合和 AR 的区域设计页链接。",
-     "placementChoices gives each combination, and placementDesignLink builds the link to the Region Design page carrying that combination and AR."
+     "placementChoices 给出每种组合，placementDesignLink 生成带着该组合和参考线 τ（地址参数 ar）的区域设计页链接。",
+     "placementChoices gives each combination, and placementDesignLink builds the link to the Region Design page carrying that combination and the reference line τ (address parameter ar)."
     ],
     [
      [
@@ -10612,7 +10649,7 @@
       "src/eeglayoutlab/jobs/radius.py",
       "src/eeglayoutlab/schemas/radius_search.py"
      ],
-     "搜索任务用 split_submission 从提交里拆出运行时限，用 submitted_request 得到掩码按目录顺序排列的规范请求。",
+     "搜索任务用 split_submission 从提交里拆出运行时间上限，用 submitted_request 得到掩码按目录顺序排列的规范请求。",
      "The search job takes the time limit off a submission with split_submission and gets the canonical request, masks in catalog order, from submitted_request."
     ],
     [
@@ -11001,7 +11038,7 @@
       "src/eeglayoutlab/api.py",
       "src/eeglayoutlab/workflows/local_radius_compute.py"
      ],
-     "_search_request 组装请求，再用工作流的 check_time_limit 和 validate_request 校验时限和请求。",
+     "_search_request 组装请求，再用工作流的 check_time_limit 和 validate_request 校验时间上限和请求。",
      "_search_request assembles the request, and the workflow's check_time_limit and validate_request check the time limit and the request."
     ],
     [
@@ -12327,7 +12364,7 @@
      [
       "scripts/setup_local.py"
      ],
-     "安装网页界面:未改动的发布版检出下载该发布构建好的界面并核对 SHA-256;否则在 webapp/ 中执行 npm ci 和 npm run build。",
+     "安装网页端:未改动的发布版检出下载该发布构建好的界面并核对 SHA-256;否则在 webapp/ 中执行 npm ci 和 npm run build。",
      "It installs the web interface: an unmodified release checkout downloads that release's built interface and checks its SHA-256; otherwise it runs npm ci and npm run build in webapp/."
     ],
     [
@@ -12492,6 +12529,158 @@
      "pages.yml runs npm run build:showcase in CI, adds the documentation, runs scripts/docs_links.py to forward and check the /docs/ links and scripts/conda_channel.py to add the Conda channel and the installer, then deploys showcase-dist."
     ]
    ]
+  },
+  {
+   "scope": "webapp/public",
+   "zh": "两个索引文件从生成到被界面和 Python 读取",
+   "en": "The two index files, from the scripts that write them to their readers",
+   "steps": [
+    [
+     [
+      "scripts/build_ernie_mni_mapping.py",
+      "webapp/public/data/ernie-mni-mapping.json"
+     ],
+     "scripts/build_ernie_mni_mapping.py 写出 ernie-mni-mapping.json：两个二进制缓冲（头皮网格和各顶点的 MNI 坐标）的文件名与 SHA-256、Ernie 与 MNI 两套标志点、10-05 电极帽标签在 Ernie 上的位置，以及方法和核对数字。",
+     "scripts/build_ernie_mni_mapping.py writes ernie-mni-mapping.json: the names and SHA-256 of the two binary buffers (the scalp mesh and the MNI coordinates of its vertices), the landmarks in Ernie and MNI space, the 10-05 cap labels placed on Ernie, the method and the verification numbers."
+    ],
+    [
+     [
+      "scripts/export_source_roi.py",
+      "webapp/public/models/ernie/source-roi.json"
+     ],
+     "scripts/export_source_roi.py 写出 source-roi.json：六个研究区的定义（由 Desikan-Killiany 图谱的分区组成）、256 个生成源各自所属的研究区，以及皮层网格文件的摘要。",
+     "scripts/export_source_roi.py writes source-roi.json: the definition of the six ROIs (built from parcels of the Desikan-Killiany atlas), the ROI of each of the 256 generation sources, and the digest of the cortex mesh file."
+    ],
+    [
+     [
+      "src/eeglayoutlab/adapters/resources.py"
+     ],
+     "resources.py 的 NAMES 把这两个文件列为 Python 包的资源；python -m eeglayoutlab.adapters.resources --check 用 stale 核对包内副本与这里的文件逐字节相同，所以界面和科学代码读的是同一份。",
+     "NAMES in resources.py lists both files as resources of the Python package; python -m eeglayoutlab.adapters.resources --check uses stale to hold each packaged copy byte-equal to the file here, so the interface and the science read the same content."
+    ],
+    [
+     [
+      "src/eeglayoutlab/adapters/model_data.py",
+      "src/eeglayoutlab/adapters/source_roi.py"
+     ],
+     "Python 一侧：model_data.py 的 load_mapping 读映射，verified_surface 按映射里的 SHA-256 核对两个缓冲；source_roi.py 的 load_atlas 读图谱，核对它的定义、摘要，以及 256 个生成源的位置和法向与前向场的源几何一致。",
+     "On the Python side: load_mapping of model_data.py reads the mapping and verified_surface checks both buffers against the SHA-256 it names; load_atlas of source_roi.py reads the atlas and checks its definition, its digests, and that the positions and normals of the 256 generation sources equal the source geometry of the forward fields."
+    ],
+    [
+     [
+      "webapp/lib/ernie-mni.ts",
+      "webapp/viewer/assets.ts"
+     ],
+     "界面一侧：lib/ernie-mni.ts 在构建时直接导入映射，verifiedSurface 同样按 SHA-256 核对两个缓冲；viewer/assets.ts 的 loadHeadAssets 在运行时请求 /models/ernie/source-roi.json，核对 definition_id 后再取皮层网格。",
+     "On the interface side: lib/ernie-mni.ts imports the mapping at build time and verifiedSurface checks the two buffers by SHA-256 in the same way; loadHeadAssets of viewer/assets.ts fetches /models/ernie/source-roi.json at run time and checks definition_id before it loads the cortex mesh."
+    ],
+    [
+     [
+      "src/eeglayoutlab/workflows/coordinates.py",
+      "src/eeglayoutlab/workflows/data_prior.py",
+      "webapp/lib/fmri-prior.ts"
+     ],
+     "使用它们的地方：workflows/coordinates.py 用 mapping_of 给电极起默认名称并读写坐标文件；workflows/data_prior.py 读图谱（ATLAS_PATH）；界面的 lib/fmri-prior.ts 同时导入这两个文件。",
+     "Where they are used: workflows/coordinates.py names electrodes and reads and writes coordinate files with mapping_of; workflows/data_prior.py reads the atlas (ATLAS_PATH); lib/fmri-prior.ts of the interface imports both files."
+    ]
+   ]
+  },
+  {
+   "scope": "data",
+   "zh": "Git 里的两个清单怎样决定装哪些数据、是否原样",
+   "en": "How the two files in Git decide which data are installed and whether they are intact",
+   "steps": [
+    [
+     [
+      "data/packages.json",
+      "data/manifest.json"
+     ],
+     "packages.json 是数据包索引：每个数据包的版本、依赖、大小、内容摘要、清单摘要和下载地址；manifest.json 列出基础数据包的每个文件，各有大小、SHA-256、来源与许可。",
+     "packages.json is the index of the data packages: for each, its version, requirements, size, content digest, manifest digest and download addresses; manifest.json lists every file of the base bundle, each with size, SHA-256, source and licence."
+    ],
+    [
+     [
+      "src/eeglayoutlab/adapters/resources.py",
+      "src/eeglayoutlab/data/index.py"
+     ],
+     "两个文件都作为资源随 Python 包发布（resources.py 的 NAMES），所以安装后的软件不需要仓库也能读到。index.py 的 load_index 读入索引，DataIndex.resolve 把要装的包连同依赖排成安装顺序。",
+     "Both files ship with the Python package as resources (NAMES in resources.py), so an installed copy reads them without a checkout. load_index of index.py reads the index, and DataIndex.resolve puts the requested packages and what they require in installation order."
+    ],
+    [
+     [
+      "src/eeglayoutlab/data/cli.py",
+      "src/eeglayoutlab/data/index.py"
+     ],
+     "eeglayoutlab data install（data/cli.py）默认安装 base 和 scalp-node-table：下载到的包清单由 index.py 的 verify_manifest_against_index 对照索引里的 SHA-256，base 再由 verify_base_against_bundle 对照 manifest.json。",
+     "eeglayoutlab data install (data/cli.py) installs base and scalp-node-table by default: verify_manifest_against_index of index.py checks a downloaded package manifest against the SHA-256 in the index, and verify_base_against_bundle checks base against manifest.json."
+    ],
+    [
+     [
+      "src/eeglayoutlab/data/store.py"
+     ],
+     "Store.install 把数据包放到数据目录的 packages/<名称>/<版本>/ 下，并把文件设为只读（read_only）；Store.verify（即 eeglayoutlab data verify）重新核对每个已安装文件的大小和 SHA-256，并报告清单之外的文件。",
+     "Store.install places the package under packages/<name>/<version>/ in the data directory and makes its files read-only (read_only); Store.verify (the code of eeglayoutlab data verify) checks the size and SHA-256 of every installed file again and reports files the manifest does not list."
+    ],
+    [
+     [
+      "src/eeglayoutlab/jobs/data_packages.py"
+     ],
+     "算键时，jobs/data_packages.py 的 PackageIdentities.from_store 在 Store.verify 通过之后，按内容摘要点名请求用到的数据包；所以同样的数据在任何位置得到同样的键。",
+     "When a key is formed, PackageIdentities.from_store of jobs/data_packages.py names the packages a request uses by content digest, after Store.verify has passed; the same data therefore give the same key wherever they are."
+    ],
+    [
+     [
+      "src/eeglayoutlab/server/routes/data_status.py",
+      "src/eeglayoutlab/cli/quickstart.py",
+      "src/eeglayoutlab/jobs/missing_data.py"
+     ],
+     "界面通过 GET /api/data-status 得知数据是否就绪：build_data_status 用 cli/quickstart.py 的 inspect_data_readiness 检查基础数据包和头皮节点表，用 missing_data.py 的 damaged_packages 找出损坏的包，并按索引说明哪些包可以下载。",
+     "The interface learns whether the data are ready from GET /api/data-status: build_data_status checks the base package and the scalp-node table with inspect_data_readiness of cli/quickstart.py, finds damaged packages with damaged_packages of missing_data.py, and says from the index which packages can be downloaded."
+    ]
+   ]
+  },
+  {
+   "scope": "webapp",
+   "zh": "界面怎样变成能打开的页面：开发时与发布时",
+   "en": "From source to pages you can open: in development and for release",
+   "steps": [
+    [
+     [
+      "webapp/vite.config.ts",
+      "webapp/scripts/helpers/service-session.mjs"
+     ],
+     "开发时（npm run dev）：vite.config.ts 让开发服务器只监听 127.0.0.1，并把 /api 和 /open 转发给本机的 Python 服务。服务的地址来自 EEG_API_TARGET，或来自 EEG_WORKSPACE 所指工作区的 .eeglayoutlab/runtime.json（由 service-session.mjs 的 checkedRuntime 检查，每个请求重新读取）；服务没启动时回答 503 并说明怎样启动。",
+     "In development (npm run dev): vite.config.ts keeps the development server on 127.0.0.1 and forwards /api and /open to the local Python service. The service address comes from EEG_API_TARGET, or from .eeglayoutlab/runtime.json of the workspace EEG_WORKSPACE names (checked by checkedRuntime of service-session.mjs and read again for each request); with no service running the answer is 503 with how to start one."
+    ],
+    [
+     [
+      "webapp/next.config.ts"
+     ],
+     "发布时（npm run build）：next.config.ts 的 output: 'export' 把界面导出为静态文件，写到 webapp/dist/client；设置 EEG_WEB_BUILD_ID（以及 vinext 读取的 NEXT_DEPLOYMENT_ID）后，同一份源码的两次构建字节相同，装与不装示例插件的构建比较靠的就是这一点。",
+     "For release (npm run build): output: 'export' in next.config.ts exports the interface as static files into webapp/dist/client; with EEG_WEB_BUILD_ID set (and NEXT_DEPLOYMENT_ID, which vinext reads), two builds of the same source are the same bytes, which the comparison of the build with and without the example plugins relies on."
+    ],
+    [
+     [
+      "webapp/scripts/precompress-models.mjs"
+     ],
+     "构建的第二步是 scripts/precompress-models.mjs：precompressModels 为 models/ 下的 .bin 文件、precompressAssets 为脚本、样式和 JSON 生成无损的 .br/.gz 压缩副本，只在副本更小时保留；原文件不动。",
+     "The second half of the build is scripts/precompress-models.mjs: precompressModels writes lossless .br/.gz sidecars for the .bin files under models/, and precompressAssets for scripts, styles and JSON, keeping a sidecar only when it is smaller; the original files are untouched."
+    ],
+    [
+     [
+      "src/eeglayoutlab/server/static.py"
+     ],
+     "运行时由本机服务的 server/static.py 提供这些页面：StaticExport 把 / 对应到 index.html、/<名称> 对应到 <名称>.html，只发送原文件（不发送 .br/.gz 副本）；界面还没构建时每个页面回答 503，并说明怎样构建。",
+     "At run time the local service serves these pages from server/static.py: StaticExport answers / with index.html and /<name> with <name>.html and sends the original bytes only (never the .br/.gz sidecars); until the interface is built every page answers 503 with how to build it."
+    ],
+    [
+     [
+      "webapp/scripts/build-showcase.mjs"
+     ],
+     "只读展示版是另一条路：scripts/build-showcase.mjs（npm run build:showcase）以 EEG_SHOWCASE=1 再构建一次，产物放在 showcase-dist/，详见 webapp/scripts 的流程“构建只读展示版”。",
+     "The read-only showcase is a separate route: scripts/build-showcase.mjs (npm run build:showcase) builds once more with EEG_SHOWCASE=1 into showcase-dist/; see the flow \"Building the read-only showcase\" of webapp/scripts."
+    ]
+   ]
   }
  ],
  "http": [
@@ -12549,7 +12738,8 @@
    "POST",
    "/api/local-compute/capacity",
    "询问在该请求的电极间距下，每个区域能容纳多少电极。",
-   "Asks how many electrodes each region of the request holds at its spacing."
+   "Asks how many electrodes each region of the request holds at its spacing.",
+   "readCapacity"
   ],
   [
    "webapp/client/record-labels.ts",
@@ -12557,7 +12747,8 @@
    "GET",
    "/api/record-labels",
    "读取工作区里各条记录的名称和预设标签。",
-   "Reads the names and preset labels the workspace keeps for records."
+   "Reads the names and preset labels the workspace keeps for records.",
+   "readRecordLabels"
   ],
   [
    "webapp/client/record-labels.ts",
@@ -12573,7 +12764,8 @@
    "GET",
    "/api/local-compute/library",
    "读取结果库的记录列表，并把记录名称标签合并进去。",
-   "Reads the result library's listing and joins the record labels to it."
+   "Reads the result library's listing and joins the record labels to it.",
+   "readLibrary"
   ],
   [
    "webapp/client/record-labels.ts",
@@ -12581,7 +12773,8 @@
    "GET",
    "/api/local-compute/library/{id}",
    "读取一条保存的布局记录（可带 ?annotation_id=），并合并它的名称标签。",
-   "Reads one saved layout record (optionally with ?annotation_id=) with its label joined."
+   "Reads one saved layout record (optionally with ?annotation_id=) with its label joined.",
+   "readLibraryRecord"
   ],
   [
    "webapp/features/decision/use-decision-controller.ts",
@@ -12813,7 +13006,8 @@
    "GET",
    "/api/design-evaluation/head-measurements",
    "读取各头模的测量数据（standard64-equator/1 列表）。",
-   "Reads the head measurements (a standard64-equator/1 listing)."
+   "Reads the head measurements (a standard64-equator/1 listing).",
+   "readHeadMeasurements"
   ],
   [
    "webapp/client/robustness.ts",
@@ -13252,7 +13446,7 @@
     ]
    ],
    [
-    "科学身份与请求键",
+    "科学身份与缓存键",
     "Identity and request keys",
     [
      "identity.py",
