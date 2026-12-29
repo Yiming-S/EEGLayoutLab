@@ -367,8 +367,14 @@ def test_a_running_sweep_resumes_after_a_restart_and_no_worker_outlives_the_serv
         id = create(client, sweep_body())['id']
         running = current_running(client, id)
         pid = serving_pid(root)
-        receipt = next(task for task in queue_file(workspace)['tasks'] if task['id'] == running['runs'][0]['receipt_id'])
-        assert receipt['worker_pid'] == pid
+
+        def receipt() -> dict:
+            wanted = running['runs'][0]['receipt_id']
+            return next(task for task in queue_file(workspace)['tasks'] if task['id'] == wanted)
+        # The worker can be answering before the queue has written its pid: that follows the start (the receipt
+        # says ``starting`` until then).
+        wait_until(lambda: 'worker_pid' in receipt())
+        assert receipt()['worker_pid'] == pid
     assert not alive(pid)
     stopped = record_file(workspace, id)
     assert stopped['status'] == 'running' and stopped['runs'][0]['status'] == 'submitted'
