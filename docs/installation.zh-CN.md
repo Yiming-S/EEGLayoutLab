@@ -227,7 +227,9 @@ eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除�
 
 ### 复现论文中的四个示例
 
-**图 2 和表 1 使用提交 `72eb035`。** 软件显示 1.1.0，搜索修复在 `v1.1.0` 发布后完成。请在 Apple 芯片的 Mac 上按[源码安装说明](source-installation.zh-CN.md)准备好环境，包括 Node.js 22.18 或更高版本和 npm。请保留本页。切换提交后，源码目录里的说明仍指向旧版。从空目录开始运行。
+从 [Zenodo](https://doi.org/10.5281/zenodo.25859526) 下载 `EEGLayoutLab-Zenodo-72eb035.zip`（版本 `72eb035-group.2`），解压到软件源码目录之外。压缩包根目录的 `REPRODUCE.md` 提供英文复跑说明。只核对表 2、表 S1 和表 S2 时，直接看下文“用群体数据核对研究结果”，无需安装软件或下载头模。
+
+**图 2 和表 1 使用提交 `72eb035`。** 软件显示 1.1.0，但修正搜索算法的提交晚于 `v1.1.0` 标签。修正后，布局 B 的右耳有两个位置变化。切换提交后源码里的说明仍指向旧版，请继续按本页操作。使用运行 macOS 14 或更高版本的 Apple 芯片 Mac，按[源码安装说明](source-installation.zh-CN.md)准备好环境，包括 Node.js 22.18 或更高版本和 npm。从空目录开始运行。
 
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git
@@ -269,10 +271,10 @@ printf '%s\n' '{"region_count":2,"radius_mm":35,"mode":"preset","mask_codes":["A
 
 在 `example-outputs/04-eight-channel` 和 `figure2-search/evaluation` 的 `request.result.json` 中读取 `result.nominal`。复评时关闭扰动，6 mm 的偏移半径不改变电极位置。两次搜索的最小点距可从 `search.result.json` 和 `search-B.result.json` 中的 `result.geometry.minimum_chord_distance_mm` 读取。A、B 共用 5 个位置，最小点距分别为 17.44 和 27.97 mm，场重建得分分别为 0.6286 和 0.6394，低灵敏度尾部得分分别为 0.1911 和 0.1895。
 
-**用随稿坐标复核。** 将 `EEGLayoutLab-reproduction-72eb035.zip` 解压到源码目录外，把下面的路径换成解压后的 `examples` 目录。
+**用随稿坐标复核。** 将 `EEGLayoutLab-Zenodo-72eb035.zip` 解压到源码目录外，把下面的路径换成解压后的 `examples` 目录。
 
 ```sh
-review_dir="/absolute/path/to/EEGLayoutLab-reproduction-72eb035/examples"
+review_dir="/absolute/path/to/EEGLayoutLab-Zenodo-72eb035/examples"
 (cd "$review_dir" && shasum -a 256 -c SHA256SUMS.txt)
 figure2_case="$review_dir/attachments/bilateral-ear-8-layouts"
 .venv/bin/python "$review_dir/attachments/table1/check_table1.py" \
@@ -283,7 +285,55 @@ cmp example-outputs/04-eight-channel/files/electrodes.tsv figure2-outputs/A/bids
 cmp figure2-search/files/electrodes.tsv figure2-outputs/B/bids/electrodes.tsv
 ```
 
-第一个脚本核对表 1 的 10 个数值和布局 A 的坐标。第二个脚本复评两套固定坐标并核对导出结果。两条 `cmp` 命令都没有输出，表示搜索得到的电极名称、坐标和区域编号与随稿记录一致。搜索若达到限时，仍可单独复评随稿坐标。随稿 CSV 没有区域边界，导入时网页把面积显示为“未提供”。复跑脚本用保存的区域顶点和 Ernie 头皮表面算出两套布局的区域面积均为 41.78 cm²。保存、重开与导出步骤见[双耳周 8 导案例](user-manual.zh-CN.md#双耳周-8-导图文案例)。真实脑电研究的复跑说明见随稿包内的 `tables/README.md`。
+第一个脚本核对表 1 的 10 个数值和布局 A 的坐标。第二个脚本复评两套固定坐标并核对导出结果。两条 `cmp` 命令都没有输出，表示搜索得到的电极名称、坐标和区域编号与随稿记录一致。搜索若达到限时，仍可单独复评随稿坐标。随稿 CSV 没有区域边界，导入时网页把面积显示为“未提供”。复跑脚本用保存的区域顶点和 Ernie 头皮表面算出两套布局的区域面积均为 41.78 cm²。保存、重开与导出步骤见[双耳周 8 导案例](user-manual.zh-CN.md#双耳周-8-导图文案例)。在同一终端中运行下列命令，即可根据随稿坐标和复评分数重画图 2。
+
+```sh
+.venv/bin/python "$figure2_case/draw_figure2.py" --out-svg "$PWD/figure2.svg"
+cmp "$PWD/figure2.svg" "$review_dir/figures/bilateral-ear-8-comparison.en.svg"
+```
+
+**浏览器复评。** 两套布局的搜索间距均为 4 mm。论文在搜索完成后用 17 mm 的安装要求核对余量。该版本的间距输入上限为 12 mm。请在源码目录中运行以下命令，每次检查都使用独立的工作区和数据目录，以免读到上次的评分。
+
+```sh
+run_dir="$(mktemp -d "$PWD/figure2-manual.XXXXXXXX")" || exit 1
+printf 'Manual replay directory: %s\n' "$run_dir"
+EEGLAYOUTLAB_DATA_DIR="$run_dir/data" .venv/bin/eeglayoutlab serve "$run_dir/workspace"
+```
+
+在同一个项目中导入两份 CSV，按 4 mm 间距、种子 42、半径 6 mm 复评，关闭位置扰动。保存两套布局和比较结果，重开项目，检查分数并导出报告和坐标。重新导入坐标后核对两套布局各自的八个点。要重复查看同一项目，请把终端打印的目录赋给 `run_dir`，只重跑最后一条命令。自动化检查请按研究包 `examples/attachments/bilateral-ear-8-layouts/README.md` 单独启动。
+
+**用群体数据核对研究结果。** 将 `EEGLayoutLab-Zenodo-72eb035.zip` 解压到新目录，在解压得到的 `EEGLayoutLab-Zenodo-72eb035` 目录内打开新终端。先在 macOS 上运行 `shasum -a 256 -c SHA256SUMS.txt`，在 Linux 上改用 `sha256sum -c SHA256SUMS.txt`。以下命令使用 Python 3.11。每次运行请换用新的输出目录。
+
+```sh
+cd tables
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -B verify_groups.py --out results-2
+.venv/bin/python -B table-s2/replay_table.py --out results-s2
+```
+
+- 表 2 和表 S1 的六行结果都能从各布局的仿真分数、几何距离与群体平均误差复算。打开 `results-2/table-2.md` 和 `results-2/table-s1.md`，核对两种方法的第一名、前十名单的重合数和误差差值。研究中的几何距离按实际留出的目标电极计算，网页的标准比较使用 64 个参考点。脚本还核对补充材料 S4 的三项比较。
+- 表 S2 的四行配对差值和 95% t 区间由样本量、各方法均值和配对差的标准差算出。结果在 `results-s2/table-s2.md`。四天记录完整的人群中，平衡准确率差值为 −1.68 个百分点，重建误差降低了 4.49 个百分点。核对每次分类预测需要试次数据和训练好的分类器。
+- 表 2、S4、Cho2017 和 Stieger 的补充自助抽样检验都保留了每个区间端点两侧的相邻数值，可以核对插值计算。重新抽样需要逐人输入。表 S2 的配对 t 区间可直接计算。
+
+继续在 `tables` 目录运行下列命令。第三条使用 Node.js 26.5.0。
+
+```sh
+.venv/bin/python -B ../studies/ranks/check_ranks.py
+.venv/bin/python -B ../studies/cho2017/check.py
+node ../studies/r04/replay_group.mjs
+```
+
+第一条重算四个秩相关系数，区间取自原研究。第二条从 43 套布局的平均误差核对 Cho2017 的四项比较。第三条用 R04 训练组和测试组的两张平均协方差矩阵重新选点并计算平均误差。S6 的额极分析只提供汇总，重新分解需要逐人的各目标误差。
+
+**从原始记录复跑 BETA。** 表 2 的六组分析中，只有 BETA 随包提供从原始记录开始的脚本。按 `tables/table2/BETA.md` 从[清华大学 BETA 数据库](https://bci.med.tsinghua.edu.cn/download.html)获取 `S1.mat` 至 `S70.mat`。回到上面的 `tables` 目录，设置数据路径后运行。
+
+```sh
+BETA_MAT=/absolute/path/to/extracted/mat
+.venv/bin/python -B table2/replay_table.py --beta-mat "$BETA_MAT" --out results-beta
+```
+
+脚本核对文件，重新筛查试次、拟合重建器，并在固定布局下重做 2,000 次自助抽样。查看 `results-beta/beta.json`，D1 和 D10 保留四位小数后分别为 +0.0057 和 −0.0389。此步骤不需要额外头模。补充材料 S5 记录了作者从原始脑电复跑六组分析的结果。其余五组若从头复跑，还需要对应的原始记录、研究流程和匹配的 Ernie 模型输入。
 
 **示例 3（可选）。** 跨头模比较涉及 11 个头模。完整运行四个示例需要 13 个数据包，约 15.1 GB。其中 10 套 IXI 头模尚未公开。已有镜像的用户需确认清单与当前版本的 `data/packages.json` 匹配。补充材料 S9 记录的是 `0.3.0` 版本（`bdabbff`）的历史运行，复跑时应另建源码目录并使用对应版本的清单。
 

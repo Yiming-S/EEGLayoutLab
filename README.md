@@ -98,7 +98,9 @@ See the [command-line reference](docs/command-line.md) and [`examples/`](example
 
 A local install downloads the public base data bundle automatically (`282.5 MiB`): [eeglayoutlab-data-v1.tar.gz](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz) ([SHA-256](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz.sha256)). The data packages `base`, `scalp-node-table` and `head-ernie_xh` are published on the GitHub Release [`data-1.0.0`](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/data-1.0.0), and `eeglayoutlab data install` downloads them by name ([data packages](docs/data-packages.md)).
 
-To reproduce SoftwareX Figure 2 and Table 1, follow the [instructions for commit `72eb035`](docs/reproduce-softwarex.md). The search correction came after the v1.1.0 release. On Apple Silicon macOS, the public Ernie base is enough to search for both layouts and check Table 1. The article’s archive adds the saved coordinates and verification scripts. The [optional cross-head example](docs/reproduce-softwarex.md#optional-cross-head-example) requires ten additional IXI head packages.
+For Figure 2 and Table 1, follow the [reproduction guide](docs/reproduce-softwarex.md) and use [commit `72eb035`](https://github.com/Yiming-S/EEGLayoutLab/tree/72eb035717cc4881adf722dc62a53d9c8d599f84). This build includes a search correction made after the v1.1.0 release. Both searches run on Apple Silicon macOS 14 or later with the public Ernie base. The [optional cross-head example](docs/reproduce-softwarex.md#optional-cross-head-example) requires ten additional IXI head packages.
+
+Download the [layouts, group results and scripts from Zenodo](https://doi.org/10.5281/zenodo.25859526) and open `REPRODUCE.md` at the top of the extracted archive. The group results let you check all six rows of Tables 2 and S1 and the four paired comparisons in Table S2 without installing EEGLayoutLab or downloading EEG recordings.
 
 ## Documentation
 
